@@ -5,7 +5,10 @@
 -- in rqap_logic.lua.
 
 if not RQAP then
-    print("[RoboquestAP] The native part (dlls/main.dll) is not loaded; Archipelago is off.\n")
+    -- Probe mode: without the native part, only log the game events the mod listens to, so the hooks
+    -- can be checked with a stock UE4SS before the mod DLL is built.
+    print("[RoboquestAP] The native part (dlls/main.dll) is not loaded; Archipelago is off. Probe mode: logging game events.\n")
+    require("rqap_probe")
     return
 end
 
