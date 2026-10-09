@@ -5,9 +5,12 @@ local Logic = require("rqap_logic")
 
 local R = names.PERMANENT_REWARD
 
-local function setup(slot_data)
+local function setup(slot_data, prepare)
     local rqap = fakes.rqap()
     local game = fakes.game()
+    if prepare then
+        prepare(game) -- what the save holds before the mod first sees it
+    end
     local logic = Logic.new(rqap, game, ids, names)
     -- The game's unlock hooks fire during the mod's own grants, like in the game.
     game.on_unlock = function(kind, value)
@@ -104,13 +107,14 @@ test("gadgets found in levels are checks and wait for Archipelago", function()
 end)
 
 test("stage entry, boss, crystal, data log and quest checks", function()
-    local logic, rqap = setup()
+    local logic, rqap, game = setup()
     logic:on_level("Mines")
     logic:on_boss_killed("Mines")
-    logic:on_crystal("Quarry_Corrupt")
+    game.add_crystal("Quarry_Corrupt")
     logic:on_story("Slim_Ruins_01")
-    logic:on_permanent_reward(R.SnapshotSam)
+    game.unlock_permanent_reward(R.SnapshotSam)
     logic:on_level("SomethingElse")
+    logic:tick(0)
     local sent = sent_names(rqap)
     check(sent["Enter Quarry"], "stage entry")
     check(sent["Defeat the Quarry Boss"], "boss")
@@ -118,6 +122,36 @@ test("stage entry, boss, crystal, data log and quest checks", function()
     check(sent["Data Log: Slim (Ruins 1)"], "data log")
     check(sent["Quest: Snapshot Sam"], "quest")
     check_eq(#rqap.sent, 5, "nothing else")
+end)
+
+test("unlocks the save already had are not checks, even when the game replays them", function()
+    local logic, rqap, game = setup(nil, function(game)
+        game.rewards[R.MineKey] = true
+        game.crystals.Quarry_Corrupt = true
+        game.achievements.FINISH_GAME = true
+    end)
+    -- The game replays saved unlocks on every load.
+    logic:on_permanent_reward(R.MineKey)
+    logic:on_crystal("Quarry_Corrupt")
+    logic:on_achievement("FINISH_GAME")
+    logic:tick(0)
+    check_eq(#rqap.sent, 0, "no checks from replays")
+    check(game.rewards[R.MineKey], "nothing taken back from the starting save")
+
+    -- A granted key replayed on the next load is not a check either.
+    receive(logic, rqap, { "Road Key" })
+    logic:on_permanent_reward(R.RoadKey)
+    logic:tick(0)
+    check_eq(#rqap.sent, 0, "granted key replay")
+end)
+
+test("unlocks are found by scanning even without a hook", function()
+    local logic, rqap, game = setup()
+    game.rewards[R.FieldsKey] = true -- changed without any hook firing
+    for _ = 1, Logic.SCAN_EVERY_TICKS do
+        logic:tick(0)
+    end
+    check(sent_names(rqap)["Find Fields Key"], "found by the periodic scan")
 end)
 
 test("basecamp purchases are checks; received upgrades apply at run start", function()
@@ -138,9 +172,11 @@ test("basecamp purchases are checks; received upgrades apply at run start", func
 end)
 
 test("achievements map through slot_data", function()
-    local logic, rqap = setup({ achievement_ids = { ["Achievement: Max Level"] = "MAX_LEVEL_REACHED" } })
+    local logic, rqap, game = setup({ achievement_ids = { ["Achievement: Max Level"] = "MAX_LEVEL_REACHED" } })
+    game.achievements.MAX_LEVEL_REACHED = true
+    game.achievements.FINISH_GAME = true
     logic:on_achievement("MAX_LEVEL_REACHED")
-    logic:on_achievement("FINISH_GAME")
+    logic:tick(0)
     check(sent_names(rqap)["Achievement: Max Level"], "sent")
     check_eq(#rqap.sent, 1, "only enabled achievements")
 end)

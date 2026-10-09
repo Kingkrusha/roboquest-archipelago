@@ -151,6 +151,75 @@ function A.message(text)
     log(text)
 end
 
+-- The profile save object (BP_SaveGame_Profile_C) that holds the player's unlocks.
+local function save_profile()
+    local gi = game_instance()
+    if not gi then
+        return nil
+    end
+    local ok, profile = pcall(function() return gi.SaveGameProfile end)
+    return (ok and valid(profile)) and profile or nil
+end
+
+local function unwrap(value)
+    local kind = type(value)
+    if (kind == "userdata" or kind == "table") and value.get then
+        return value:get()
+    end
+    return value
+end
+
+-- Reads one save collection into a set of strings. Returns nil if it can't be read.
+local function read_set(profile, property, is_map)
+    local ok, container = pcall(function() return profile[property] end)
+    if not ok or container == nil then
+        return nil
+    end
+    local result = {}
+    local ok_each, err = pcall(function()
+        container:ForEach(function(a, b)
+            if is_map then
+                if unwrap(b) == true then
+                    result[to_text(unwrap(a))] = true
+                end
+            elseif type(a) == "number" then -- TArray: index, element
+                result[to_text(unwrap(b))] = true
+            else -- TSet: element
+                result[to_text(unwrap(a))] = true
+            end
+        end)
+    end)
+    if not ok_each then
+        log("Reading " .. property .. " failed: " .. tostring(err))
+        return nil
+    end
+    return result
+end
+
+-- What the save holds, as sets of strings (permanent rewards by number). nil while unavailable.
+function A.snapshot()
+    local profile = save_profile()
+    if not profile then
+        return nil
+    end
+    local fields = {
+        { "rewards", "PermanentRewards" },
+        { "artefacts", "UnlockedArtefacts" },
+        { "classes", "UnlockedPlayerClasses" },
+        { "crystals", "CrystalsFound", true },
+        { "achievements", "Achievements" },
+    }
+    local snapshot = {}
+    for _, field in ipairs(fields) do
+        local values = read_set(profile, field[2], field[3])
+        if values == nil then
+            return nil
+        end
+        snapshot[field[1]] = values
+    end
+    return snapshot
+end
+
 function A.unlock_permanent_reward(value)
     return (call("UnlockPermanentReward", game_instance(), "UnlockPermanentReward", value))
 end

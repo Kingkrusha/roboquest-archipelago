@@ -15,6 +15,8 @@ Logic.__index = Logic
 -- One-shot pickup amounts. UNCONFIRMED balance; tune after playtesting.
 Logic.WRENCH_AMOUNT = 50
 Logic.POWER_CELL_AMOUNT = 10
+-- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
+Logic.SCAN_EVERY_TICKS = 8
 
 local function invert(map)
     local result = {}
@@ -57,6 +59,7 @@ function Logic.new(rqap, game, ids, names)
     self.items = {}         -- every item received, in server order (item names)
     self.counts = {}        -- item name -> how many received
     self.granting = false
+    self.dirty = true -- scan the save as soon as it can be read
     self.revoke_rewards = {} -- EPermanentReward values to take back from the game
     self.revoke_artefacts = false
     self.deathlink_pending_until = nil
@@ -131,6 +134,12 @@ function Logic:tick(now)
         end
     end
     if self.game.ready() then
+        -- Also scan now and then: not every way the game unlocks things goes through a hook.
+        self.ticks_since_scan = (self.ticks_since_scan or 0) + 1
+        if self.dirty or self.ticks_since_scan >= Logic.SCAN_EVERY_TICKS then
+            self.ticks_since_scan = 0
+            self:scan()
+        end
         self:apply_revocations()
         self:sync_grants()
         self:apply_one_shot_items()
@@ -174,6 +183,7 @@ function Logic:grant(fn)
     self.granting = true
     local ok, result = pcall(fn)
     self.granting = false
+    self:absorb()
     if not ok then
         self:log("Grant failed: " .. tostring(result))
         return false
@@ -350,12 +360,67 @@ function Logic:check(location_name)
     end
 end
 
-function Logic:on_permanent_reward(value)
-    if self.granting then
-        return
+-- Unlocks are read from the save, not from the hooks' arguments: the game replays every saved unlock
+-- (achievements, permanent rewards, basecamp upgrades) each time it loads the profile. A hook only
+-- marks the save as worth comparing; scan() compares it with what was seen before, and only what is
+-- new in the save counts.
+Logic.SNAPSHOT_KINDS = { "rewards", "artefacts", "classes", "crystals", "achievements" }
+
+function Logic:on_permanent_reward() self:mark_dirty() end
+function Logic:on_artefact() self:mark_dirty() end
+function Logic:on_class() self:mark_dirty() end
+function Logic:on_crystal() self:mark_dirty() end
+function Logic:on_achievement() self:mark_dirty() end
+
+function Logic:mark_dirty()
+    if not self.granting then
+        self.dirty = true
     end
+end
+
+-- Compares the save with the last snapshot and handles what is new. The first snapshot of a profile
+-- is the baseline: whatever a fresh save starts with is not a check.
+function Logic:scan()
+    local snapshot = self.game.snapshot()
+    if not snapshot then
+        return false
+    end
+    self.dirty = false
+    local seen = self.rqap.get("seen")
+    if seen then
+        local handlers = {
+            rewards = function(key) self:process_permanent_reward(tonumber(key)) end,
+            artefacts = function(key) self:process_artefact(key) end,
+            classes = function(key) self:process_class(key) end,
+            crystals = function(key) self:process_crystal(key) end,
+            achievements = function(key) self:process_achievement(key) end,
+        }
+        for _, kind in ipairs(Logic.SNAPSHOT_KINDS) do
+            local before = seen[kind] or {}
+            for _, key in ipairs(sorted_keys(snapshot[kind] or {})) do
+                if not before[key] then
+                    handlers[kind](key)
+                end
+            end
+        end
+    else
+        self:log("Recorded the save's starting unlocks")
+    end
+    self.rqap.set("seen", snapshot)
+    return true
+end
+
+-- Takes the save as it is now as seen, without checks (after the mod changed it itself).
+function Logic:absorb()
+    local snapshot = self.game.snapshot()
+    if snapshot and self.rqap.get("seen") then
+        self.rqap.set("seen", snapshot)
+    end
+end
+
+function Logic:process_permanent_reward(value)
     local name = self.names.PERMANENT_REWARD_NAME[value] or tostring(value)
-    self:log("Game unlocked permanent reward " .. name .. " (" .. value .. ")")
+    self:log("New permanent reward " .. name .. " (" .. value .. ")")
 
     local key = self.key_by_reward[value]
     if key then
@@ -377,12 +442,9 @@ function Logic:on_permanent_reward(value)
     end
 end
 
-function Logic:on_artefact(row)
-    if self.granting then
-        return
-    end
+function Logic:process_artefact(row)
     local gadget = self.names.ARTEFACT[row]
-    self:log("Game unlocked gadget " .. tostring(row))
+    self:log("New gadget " .. tostring(row))
     if not gadget then
         return
     end
@@ -392,12 +454,9 @@ function Logic:on_artefact(row)
     end
 end
 
-function Logic:on_class(row)
-    if self.granting then
-        return
-    end
+function Logic:process_class(row)
     local class = self.names.CLASS[row]
-    self:log("Game unlocked class " .. tostring(row))
+    self:log("New class " .. tostring(row))
     if class then
         self:check(self.ids.CLASS_SPOT[class])
         if not self:owns("Class: " .. class) and class ~= self:starting_class() then
@@ -406,12 +465,9 @@ function Logic:on_class(row)
     end
 end
 
-function Logic:on_crystal(level_row)
-    if self.granting then
-        return
-    end
+function Logic:process_crystal(level_row)
     local stage = self.names.LEVEL[level_row]
-    self:log("Game found the power crystal of " .. tostring(level_row))
+    self:log("New power crystal of " .. tostring(level_row))
     if stage then
         self:check(self.ids.CRYSTAL_BY_STAGE[stage])
     end
@@ -460,8 +516,8 @@ function Logic:on_meta_reward(row, just_bought)
     self:log("Bought unknown basecamp upgrade " .. tostring(row))
 end
 
-function Logic:on_achievement(game_id)
-    self:log("Game achievement " .. tostring(game_id))
+function Logic:process_achievement(game_id)
+    self:log("New achievement " .. tostring(game_id))
     for location, id in pairs(self:option("achievement_ids", {})) do
         if id == game_id then
             self:check(location)
@@ -548,27 +604,36 @@ function Logic:apply_revocations()
     if next(self.revoke_rewards) then
         local remove = self.revoke_rewards
         self.revoke_rewards = {}
-        self:grant(function()
+        local taken = self:grant(function()
             local keep = {}
             for value = 0, self.names.PERMANENT_REWARD_MAX do
                 if not remove[value] and game.has_permanent_reward(value) then
                     keep[#keep + 1] = value
                 end
             end
-            game.clear_permanent_rewards()
+            if not game.clear_permanent_rewards() then
+                return false
+            end
             for _, value in ipairs(keep) do
                 game.unlock_permanent_reward(value)
             end
             return true
         end)
         for value in pairs(remove) do
-            self:log("Took back " .. (self.names.PERMANENT_REWARD_NAME[value] or value) .. "; it comes from Archipelago")
+            local name = self.names.PERMANENT_REWARD_NAME[value] or tostring(value)
+            if taken then
+                self:log("Took back " .. name .. "; it comes from Archipelago")
+            else
+                self:log("Could not take back " .. name)
+            end
         end
     end
     if self.revoke_artefacts then
         self.revoke_artefacts = false
-        self:grant(function()
-            game.reset_artefacts()
+        local taken = self:grant(function()
+            if not game.reset_artefacts() then
+                return false
+            end
             for _, gadget in ipairs(self.ids.GADGETS) do
                 if self:owns(gadget) then
                     game.unlock_artefact(self.artefact_row_by_gadget[gadget])
@@ -576,7 +641,8 @@ function Logic:apply_revocations()
             end
             return true
         end)
-        self:log("Took back gadgets the game unlocked on its own; they come from Archipelago")
+        self:log(taken and "Took back gadgets the game unlocked on its own; they come from Archipelago"
+            or "Could not take back gadgets the game unlocked on its own")
     end
 end
 

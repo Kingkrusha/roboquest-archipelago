@@ -29,6 +29,10 @@ two parts that load together from `ue4ss/Mods/RoboquestAP`:
 | Steam achievements (the enabled groups) | `Achievement: ...` |
 | New weapon / enemy compendium cards | `Weapon Card N`, `Enemy Card N` |
 
+Unlocks are read from the save, not just from the hooks: the game replays every saved unlock each time
+it loads a profile, so the mod compares the save with what it saw before and only new entries count. The
+first time a profile is seen, whatever it already holds is the baseline.
+
 Received items: Power Crystals, gadgets, keys, classes, the Collector and Endless Mode are unlocked in the
 game once each. Basecamp upgrades are applied at the start of every run. Filler (wrenches, power cells,
 random items, cards, data logs) is applied once, during a run.

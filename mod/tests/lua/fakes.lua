@@ -56,6 +56,7 @@ function fakes.game()
         artefacts = {},
         classes = {},
         crystals = {},
+        achievements = {},
         stories = {},
         meta = {},
         calls = {},
@@ -74,6 +75,26 @@ function fakes.game()
         end
     end
     function game.ready() return game.is_ready end
+    -- Like the real adapter: the save's unlocks as sets of strings.
+    function game.snapshot()
+        if not game.is_ready then
+            return nil
+        end
+        local function strings(set)
+            local result = {}
+            for k, v in pairs(set) do
+                if v then result[tostring(k)] = true end
+            end
+            return result
+        end
+        return {
+            rewards = strings(game.rewards),
+            artefacts = strings(game.artefacts),
+            classes = strings(game.classes),
+            crystals = strings(game.crystals),
+            achievements = strings(game.achievements),
+        }
+    end
     function game.in_run() return game.running end
     function game.message(text) game.messages[#game.messages + 1] = text end
     function game.unlock_permanent_reward(v) game.rewards[v] = true; record("reward", v); return true end
