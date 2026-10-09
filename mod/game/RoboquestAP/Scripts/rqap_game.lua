@@ -581,6 +581,67 @@ local function update_hiding()
     end
 end
 
+-- Basecamp board ------------------------------------------------------------------------------------
+
+-- The board shows a DT_MetaRewards row's Description (an FText; MetaReward struct from the game's
+-- reflection data) for each upgrade level.
+local META_REWARDS_TABLE = "/Game/Data/DT_MetaRewards.DT_MetaRewards"
+local original_descriptions = {} -- row -> the game's own text, read before the first change
+local description_error_logged = false
+
+-- spec: row -> { text = ..., from_row = row whose original description goes under the text }.
+-- Returns how many rows were changed, or nil and why not.
+function A.set_upgrade_descriptions(spec)
+    local table_object = StaticFindObject(META_REWARDS_TABLE)
+    if not valid(table_object) then
+        return nil, "DT_MetaRewards is not loaded"
+    end
+    local function original(row)
+        if original_descriptions[row] == nil then
+            local ok, text = pcall(function() return to_text(table_object:FindRow(row).Description) end)
+            original_descriptions[row] = ok and text or false
+            if not ok then
+                log("Reading the description of " .. row .. " failed: " .. tostring(text))
+            end
+        end
+        return original_descriptions[row] or nil
+    end
+    for row, entry in pairs(spec) do
+        original(row)
+        if entry.from_row then
+            original(entry.from_row)
+        end
+    end
+    local changed, first_error = 0, nil
+    for row, entry in pairs(spec) do
+        local text = entry.text
+        local extra = entry.from_row and original(entry.from_row)
+        if extra and extra ~= "" then
+            text = text .. "\n" .. extra
+        end
+        local ok, err = pcall(function()
+            local data = table_object:FindRow(row)
+            if data == nil then
+                error("no such row")
+            end
+            data.Description = FText(text)
+        end)
+        if ok then
+            changed = changed + 1
+        else
+            first_error = first_error or (row .. ": " .. tostring(err))
+        end
+    end
+    if first_error and not description_error_logged then
+        description_error_logged = true
+        log("Changing basecamp upgrade descriptions failed for " .. first_error)
+    end
+    if changed == 0 then
+        return nil, first_error or "nothing to change"
+    end
+    return changed
+end
+
 function A.kill_player()
     return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
 end

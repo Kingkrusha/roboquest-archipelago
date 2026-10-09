@@ -131,7 +131,9 @@ def main() -> int:
                     time.sleep(0.5)
 
             work = tmp / "mod"
+            scouts = locations[:5]
             events = run_harness(harness, work, port, [
+                "--scout", ",".join(map(str, scouts)),
                 "--check", ",".join(map(str, locations)),
                 "--expect-items", str(len(expected_items)),
                 "--death", "--goal",
@@ -145,7 +147,14 @@ def main() -> int:
             items = [e for e in events if e["event"] == "items"][-1]["items"]
             assert sorted(items) == expected_items, (len(items), len(expected_items))
             assert any(e["event"] == "goal_sent" for e in events)
-            print(f"first session: slot_data ok, {len(locations)} checks sent, {len(items)} items received")
+            scouted = {e["location"]: e for e in events if e["event"] == "scouted"}
+            assert sorted(scouted) == sorted(scouts), scouted
+            for location, e in scouted.items():
+                item, player, flags = multidata["locations"][1][location]
+                assert (e["item"], e["player"], e["flags"]) == (item, player, flags), e
+                assert e["own"] == (player == 1) and e["item_name"] and e["player_name"] == SLOT, e
+            print(f"first session: slot_data ok, {len(scouted)} locations scouted, {len(locations)} checks sent, "
+                  f"{len(items)} items received")
 
             # The profile now belongs to this seed and remembers every check.
             state = json.loads((work / "profiles" / "archipelago" / "ap_state.json").read_text())

@@ -29,6 +29,18 @@ namespace rqap
         std::vector<std::string> slot_data_keys;
     };
 
+    // What a location holds, from a scout.
+    struct ScoutedItem
+    {
+        int64_t location = 0;
+        int64_t item = 0;
+        int player = 0;  // who gets it
+        int flags = 0;   // 1 progression, 2 useful, 4 trap
+        bool own = false; // this slot gets it
+        std::string item_name;
+        std::string player_name;
+    };
+
     // What happened since the last poll.
     struct PollResult
     {
@@ -49,6 +61,9 @@ namespace rqap
 
         // Chat and item messages to show the player.
         std::vector<std::string> messages;
+
+        // Answers to scout().
+        std::vector<ScoutedItem> scouted;
     };
 
     // Owns the connection to the Archipelago server through APCpp.
@@ -72,6 +87,8 @@ namespace rqap
         void send_goal();
         void send_death(const std::string& cause);
         void say(const std::string& text);
+        // Asks what the locations hold, without hinting them; the answer comes with a later poll().
+        void scout(const std::vector<int64_t>& locations);
 
       private:
         ApClient() = default;
@@ -83,6 +100,7 @@ namespace rqap
         std::vector<int64_t> m_checked_on_server;
         std::vector<std::pair<std::string, std::string>> m_deaths;
         std::vector<std::pair<std::string, std::string>> m_slot_data; // key, raw JSON
+        std::vector<ScoutedItem> m_scouted;
 
         // Game thread only.
         bool m_started = false;

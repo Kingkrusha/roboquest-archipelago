@@ -66,6 +66,7 @@ unlock(nil, param(59))
 loops[1]()
 local ids = require("rqap_ids")
 assert(#RQAP.checked() == 0, "replayed unlock is not a check")
+RQAP.scout({ 1, 2 }) -- not connected: nothing happens
 table.insert(save.PermanentRewards.values, 8)
 unlock(nil, param(8))
 loops[1]()

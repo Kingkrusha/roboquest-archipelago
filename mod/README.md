@@ -58,6 +58,11 @@ the mod asks for the splash itself when the game didn't show one. A received gad
 the game unlocks something itself that the mod then takes back, its splash is kept invisible while it
 plays; the check shows in the corner.
 
+The basecamp board says what each upgrade holds: after connecting, the mod asks the server what every
+basecamp purchase holds and sets that upgrade's description to "[Player]'s [item]". A Roboquest
+basecamp upgrade keeps the game's description of it under that line. The answers are kept in the
+profile, so the board stays labelled when playing offline. Board images are unchanged.
+
 **Goal:** beat the final boss while holding the required number of Power Crystals received from
 Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
 
@@ -180,6 +185,8 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `IsFirstLevelOfRun`, with the Canyon as fallback).
 - Taking back gadgets with `ResetUnlockedArtefacts`, and crystals by removing them from the save
   (keys and classes are confirmed).
+- Basecamp descriptions: writing `Description` in `DT_MetaRewards` rows at runtime, and whether the
+  board reads it when shown (the board may need the basecamp to be re-entered).
 - Basecamp upgrades through `CreateMetaReward(row, false)`, and whether a bought upgrade still applies
   on its own (it should come from Archipelago instead).
 - Showing or hiding the game's unlock splash (`UnlockTextWidget`, from

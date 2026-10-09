@@ -67,6 +67,10 @@ function Logic.new(rqap, game, ids, names)
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
     self.slot_data = rqap.get("slot_data") or {}
+    -- DT_MetaRewards row -> what its basecamp purchase holds (kept for playing offline)
+    self.basecamp_scouts = rqap.get("basecamp_scouts") or {}
+    self.descriptions_pending = next(self.basecamp_scouts) ~= nil
+    self.description_tries = 0
     return self
 end
 
@@ -124,6 +128,10 @@ function Logic:tick(now)
             self.slot_data = update.slot_data or {}
             self.rqap.set("slot_data", self.slot_data)
             self:notify("Archipelago: connected")
+            self:scout_basecamp()
+        end
+        if update.scouted then
+            self:on_scouted(update.scouted)
         end
         if update.items then
             self:set_items(update.items)
@@ -160,6 +168,103 @@ function Logic:tick(now)
             self.stage_upgrades = nil
         end
         self:watch_wrenches()
+        self:apply_descriptions()
+    end
+end
+
+-- Basecamp board descriptions ---------------------------------------------------------------------
+
+Logic.DESCRIPTION_RETRY_TICKS = 40
+
+-- Basecamp purchase location id -> DT_MetaRewards row.
+function Logic:basecamp_locations()
+    local result = {}
+    for row, entry in pairs(self.names.META_REWARD) do
+        local purchases = self.ids.BASECAMP_PURCHASE[entry[1]]
+        local id = purchases and self.ids.LOCATIONS[purchases[entry[2]]]
+        if id then
+            result[id] = row
+        end
+    end
+    for row, bundle in pairs(self.names.GADGET_BUNDLE) do
+        local id = self.ids.LOCATIONS[self.ids.GADGET_BUNDLE_PURCHASE[bundle]]
+        if id then
+            result[id] = row
+        end
+    end
+    return result
+end
+
+-- Asks the server what every basecamp purchase holds. They are in every seed (scouting a location
+-- the seed doesn't have would fail on the server).
+function Logic:scout_basecamp()
+    local list = {}
+    for id in pairs(self:basecamp_locations()) do
+        list[#list + 1] = id
+    end
+    table.sort(list)
+    self.rqap.scout(list)
+end
+
+function Logic:on_scouted(scouted)
+    local rows = self:basecamp_locations()
+    local changed = false
+    for _, entry in ipairs(scouted) do
+        local row = rows[entry.location]
+        if row then
+            local item = entry.item_name
+            if entry.own then
+                item = self.item_names[entry.item] or item
+            end
+            if item == nil or item == "" or item:find("^Unknown") then
+                item = "an item"
+            end
+            self.basecamp_scouts[row] = { item = item, player = entry.player_name, own = entry.own == true }
+            changed = true
+        end
+    end
+    if changed then
+        self.rqap.set("basecamp_scouts", self.basecamp_scouts)
+        self.descriptions_pending = true
+        self.description_tries = 0
+    end
+end
+
+-- The description a basecamp upgrade gets: whose item it holds. A Roboquest basecamp upgrade keeps
+-- the game's own description of it under that line.
+function Logic:upgrade_description(scout)
+    local line = (scout.player or "Someone") .. "'s " .. scout.item
+    local description = { text = line }
+    if scout.own then
+        local upgrade = scout.item:match("^Basecamp: (.+)$")
+        local rows = upgrade and self.names.META_REWARD_ROWS[upgrade]
+        if rows and rows[1] then
+            description.from_row = rows[1]
+        end
+    end
+    return description
+end
+
+-- Writes the descriptions into the game's upgrade table once it is loaded.
+function Logic:apply_descriptions()
+    if not self.descriptions_pending or not self.game.set_upgrade_descriptions then
+        return
+    end
+    if self.description_tries > 0 then
+        self.description_tries = self.description_tries - 1
+        return
+    end
+    local spec = {}
+    for row, scout in pairs(self.basecamp_scouts) do
+        spec[row] = self:upgrade_description(scout)
+    end
+    local changed, problem = self.game.set_upgrade_descriptions(spec)
+    if changed then
+        self.descriptions_pending = false
+        self:log("Basecamp upgrade descriptions now name what each upgrade holds (" .. tostring(changed) .. " changed)")
+    else
+        self.description_tries = Logic.DESCRIPTION_RETRY_TICKS
+        self:log_once("descriptions", "Basecamp upgrade descriptions not changed yet: " .. tostring(problem))
     end
 end
 

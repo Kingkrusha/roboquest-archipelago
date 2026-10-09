@@ -42,6 +42,7 @@ namespace rqap
             m_checked_on_server.clear();
             m_deaths.clear();
             m_slot_data.clear();
+            m_scouted.clear();
         }
         m_slot_data_keys = settings.slot_data_keys;
         m_was_authenticated = false;
@@ -74,6 +75,22 @@ namespace rqap
         AP_SetDeathLinkRecvCallback([this](std::string source, std::string cause) {
             std::lock_guard lock(m_mutex);
             m_deaths.emplace_back(std::move(source), std::move(cause));
+        });
+        AP_SetLocationInfoCallback([this](std::vector<AP_NetworkItem> items) {
+            const int own_slot = AP_GetPlayerID();
+            std::lock_guard lock(m_mutex);
+            for (auto& item : items)
+            {
+                ScoutedItem scouted;
+                scouted.location = item.location;
+                scouted.item = item.item;
+                scouted.player = item.player;
+                scouted.flags = item.flags;
+                scouted.own = item.player == own_slot;
+                scouted.item_name = std::move(item.itemName);
+                scouted.player_name = std::move(item.playerName);
+                m_scouted.push_back(std::move(scouted));
+            }
         });
         for (const auto& key : m_slot_data_keys)
         {
@@ -154,6 +171,7 @@ namespace rqap
             }
             result.checked_on_server.swap(m_checked_on_server);
             result.deaths.swap(m_deaths);
+            result.scouted.swap(m_scouted);
 
             if (authenticated && !m_was_authenticated)
             {
@@ -199,6 +217,15 @@ namespace rqap
         {
             AP_DeathLinkSend(cause);
         }
+    }
+
+    void ApClient::scout(const std::vector<int64_t>& locations)
+    {
+        if (state() != ConnectionState::Connected || locations.empty())
+        {
+            return;
+        }
+        AP_SendLocationScouts(std::set<int64_t>(locations.begin(), locations.end()), 0);
     }
 
     void ApClient::say(const std::string& text)

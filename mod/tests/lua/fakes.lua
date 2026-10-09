@@ -12,6 +12,7 @@ function fakes.rqap(config)
         goals = 0,
         connected_with = nil,
         sent = sent,
+        scouts = {}, -- each scout() call's list
     }
     local function copy(value)
         if type(value) ~= "table" then
@@ -42,6 +43,7 @@ function fakes.rqap(config)
     function rqap.goal_done() return store.__goal == true end
     function rqap.death(cause) rqap.deaths[#rqap.deaths + 1] = cause end
     function rqap.say() end
+    function rqap.scout(list) rqap.scouts[#rqap.scouts + 1] = copy(list) end
     -- Values go through a copy, like the real bridge's JSON round trip.
     function rqap.get(key) return copy(store[key]) end
     function rqap.set(key, value) store[key] = copy(value) end
@@ -70,6 +72,8 @@ function fakes.game()
         equipped = {},
         announced = {}, -- grants made with announce (through the player, which shows the splash)
         tutorial = false,
+        descriptions = {},         -- DT_MetaRewards row -> description spec
+        upgrade_table_loaded = true,
         selected_class = "Guardian",
         on_unlock = nil, -- set by tests to simulate the hook firing during a grant
     }
@@ -135,6 +139,17 @@ function fakes.game()
     function game.grant_missing_card(category) game.card_category = category; return true end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
+    function game.set_upgrade_descriptions(spec)
+        if not game.upgrade_table_loaded then
+            return nil, "not loaded"
+        end
+        local count = 0
+        for row, description in pairs(spec) do
+            game.descriptions[row] = description
+            count = count + 1
+        end
+        return count
+    end
     function game.kill_player() game.killed = game.killed + 1; return true end
     return game
 end

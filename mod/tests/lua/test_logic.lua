@@ -383,6 +383,54 @@ test("splashes for things the mod takes back are hidden", function()
     check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.SnapshotSam), nil, "not an Archipelago item")
 end)
 
+test("basecamp upgrade descriptions name what each purchase holds", function()
+    local rqap = fakes.rqap()
+    local game = fakes.game()
+    game.upgrade_table_loaded = false
+    local logic = Logic.new(rqap, game, ids, names)
+    rqap.queue({ connected = true, items = {}, slot_data = { required_power_crystals = 6 } })
+    logic:tick(0)
+    check_eq(#rqap.scouts, 1, "scouted on connect")
+    local healbot = ids.LOCATIONS[ids.BASECAMP_PURCHASE["Healbot"][1]]
+    local bundle = ids.LOCATIONS[ids.GADGET_BUNDLE_PURCHASE[2]]
+    local chef = ids.LOCATIONS[ids.BASECAMP_PURCHASE["Chef Paul"][1]]
+    local listed = {}
+    for _, id in ipairs(rqap.scouts[1]) do
+        listed[id] = true
+    end
+    check(listed[healbot] and listed[bundle] and listed[chef], "every basecamp purchase is scouted")
+    local purchases = 0
+    for name in pairs(ids.LOCATIONS) do
+        if name:find("^Basecamp Purchase: ") then
+            purchases = purchases + 1
+        end
+    end
+    check_eq(#rqap.scouts[1], purchases, "count")
+    rqap.queue({ scouted = {
+        { location = healbot, item = 1, player = 2, flags = 1, own = false, item_name = "Hookshot", player_name = "Alice" },
+        { location = bundle, item = ids.ITEMS["Basecamp: Max Health"], player = 1, flags = 2, own = true,
+          item_name = "Unknown Item", player_name = "Dominic" },
+        { location = chef, item = ids.ITEMS["Jetpack"], player = 1, flags = 1, own = true, item_name = "Jetpack", player_name = "Dominic" },
+    } })
+    logic:tick(0)
+    check(next(game.descriptions) == nil, "waits for the table")
+    game.upgrade_table_loaded = true
+    for _ = 1, Logic.DESCRIPTION_RETRY_TICKS + 1 do
+        logic:tick(0)
+    end
+    check_eq(game.descriptions.Healbot1 and game.descriptions.Healbot1.text, "Alice's Hookshot", "another game's item")
+    check_eq(game.descriptions.GadgetBundle2.text, "Dominic's Basecamp: Max Health", "own upgrade")
+    check_eq(game.descriptions.GadgetBundle2.from_row, "MaxHealth1", "own upgrade keeps its description")
+    check_eq(game.descriptions.ChefPaul.text, "Dominic's Jetpack", "own item")
+    check_eq(game.descriptions.ChefPaul.from_row, nil, "no upgrade description")
+
+    -- Offline next time: the descriptions come from the profile.
+    local game2 = fakes.game()
+    local logic2 = Logic.new(rqap, game2, ids, names)
+    logic2:tick(0)
+    check_eq(game2.descriptions.Healbot1.text, "Alice's Hookshot", "kept in the profile")
+end)
+
 test("wrenches: multiplier on what the game gives in a run, bonus for bosses", function()
     local logic, _, game = setup({ wrench_multiplier = 250, boss_wrench_bonus = 40 }, function(game)
         game.wrenches = 100

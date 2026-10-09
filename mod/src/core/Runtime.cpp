@@ -164,6 +164,7 @@ namespace rqap
         update.items = std::move(result.items);
         update.deaths = std::move(result.deaths);
         update.messages = std::move(result.messages);
+        update.scouted = std::move(result.scouted);
         return update;
     }
 
@@ -210,6 +211,14 @@ namespace rqap
         if (!m_wrong_seed)
         {
             ApClient::instance().say(text);
+        }
+    }
+
+    void Runtime::scout(const std::vector<int64_t>& locations)
+    {
+        if (!m_wrong_seed)
+        {
+            ApClient::instance().scout(locations);
         }
     }
 

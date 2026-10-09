@@ -232,10 +232,12 @@ namespace rqap
         //   items = {id, id, ...}                  (full received list, when it changed)
         //   deaths = {{source=, cause=}, ...}
         //   messages = {"text", ...}
+        //   scouted = {{location=, item=, player=, flags=, own=, item_name=, player_name=}, ...}
         int l_poll(lua_State* L)
         {
             auto update = runtime(L).poll();
-            if (!update.just_connected && !update.items && update.deaths.empty() && update.messages.empty())
+            if (!update.just_connected && !update.items && update.deaths.empty() && update.messages.empty() &&
+                update.scouted.empty())
             {
                 lua_pushnil(L);
                 return 1;
@@ -289,6 +291,31 @@ namespace rqap
                 }
                 lua_setfield(L, -2, "messages");
             }
+            if (!update.scouted.empty())
+            {
+                lua_createtable(L, static_cast<int>(update.scouted.size()), 0);
+                lua_Integer i = 1;
+                for (const auto& scouted : update.scouted)
+                {
+                    lua_createtable(L, 0, 7);
+                    lua_pushinteger(L, static_cast<lua_Integer>(scouted.location));
+                    lua_setfield(L, -2, "location");
+                    lua_pushinteger(L, static_cast<lua_Integer>(scouted.item));
+                    lua_setfield(L, -2, "item");
+                    lua_pushinteger(L, scouted.player);
+                    lua_setfield(L, -2, "player");
+                    lua_pushinteger(L, scouted.flags);
+                    lua_setfield(L, -2, "flags");
+                    lua_pushboolean(L, scouted.own ? 1 : 0);
+                    lua_setfield(L, -2, "own");
+                    lua_pushstring(L, scouted.item_name.c_str());
+                    lua_setfield(L, -2, "item_name");
+                    lua_pushstring(L, scouted.player_name.c_str());
+                    lua_setfield(L, -2, "player_name");
+                    lua_rawseti(L, -2, i++);
+                }
+                lua_setfield(L, -2, "scouted");
+            }
             return 1;
         }
 
@@ -296,6 +323,13 @@ namespace rqap
         int l_check(lua_State* L)
         {
             runtime(L).check(integer_list(L, 1));
+            return 0;
+        }
+
+        // RQAP.scout({id, ...}): asks what the locations hold; answered in a later poll's "scouted".
+        int l_scout(lua_State* L)
+        {
+            runtime(L).scout(integer_list(L, 1));
             return 0;
         }
 
@@ -376,6 +410,7 @@ namespace rqap
                 {"status", l_status},
                 {"poll", l_poll},
                 {"check", l_check},
+                {"scout", l_scout},
                 {"is_checked", l_is_checked},
                 {"checked", l_checked},
                 {"goal", l_goal},

@@ -2,7 +2,8 @@
 // Used by tests/integration/run.py; prints one JSON object per line on stdout.
 //
 //   rqap_harness --dir <scratch dir> --server <host:port> --slot <name> [--password <pw>]
-//                [--keys k1,k2,...] [--check id,id,...] [--expect-items N] [--goal] [--death]
+//                [--keys k1,k2,...] [--check id,id,...] [--scout id,id,...] [--expect-items N]
+//                [--goal] [--death]
 //                [--timeout seconds]
 
 #include "core/Config.hpp"
@@ -63,6 +64,7 @@ int main(int argc, char** argv)
     std::string dir, server, slot, password;
     std::vector<std::string> keys;
     std::vector<int64_t> checks;
+    std::vector<int64_t> scouts;
     size_t expect_items = 0;
     bool goal = false, death = false;
     int timeout = 60;
@@ -88,6 +90,13 @@ int main(int argc, char** argv)
             for (const auto& id : split(next()))
             {
                 checks.push_back(std::stoll(id));
+            }
+        }
+        else if (arg == "--scout")
+        {
+            for (const auto& id : split(next()))
+            {
+                scouts.push_back(std::stoll(id));
             }
         }
         else if (arg == "--expect-items") expect_items = std::stoul(next());
@@ -125,6 +134,8 @@ int main(int argc, char** argv)
 
     bool connected = false;
     bool checks_sent = false;
+    bool scouts_sent = false;
+    size_t scouted = 0;
     std::vector<int64_t> items;
     while (true)
     {
@@ -162,13 +173,32 @@ int main(int argc, char** argv)
             emit(value);
         }
 
+        for (const auto& item : update.scouted)
+        {
+            Json::Value value;
+            value["event"] = "scouted";
+            value["location"] = static_cast<Json::Int64>(item.location);
+            value["item"] = static_cast<Json::Int64>(item.item);
+            value["player"] = item.player;
+            value["flags"] = item.flags;
+            value["own"] = item.own;
+            value["item_name"] = item.item_name;
+            value["player_name"] = item.player_name;
+            emit(value);
+            ++scouted;
+        }
+        if (connected && !scouts_sent)
+        {
+            runtime.scout(scouts);
+            scouts_sent = true;
+        }
         if (connected && !checks_sent)
         {
             runtime.check(checks);
             checks_sent = true;
             emit_event("checks_sent");
         }
-        if (connected && checks_sent && items.size() >= expect_items)
+        if (connected && checks_sent && items.size() >= expect_items && scouted >= scouts.size())
         {
             break;
         }

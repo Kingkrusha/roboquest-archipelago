@@ -48,6 +48,7 @@ namespace rqap
             std::optional<std::vector<int64_t>> items;
             std::vector<std::pair<std::string, std::string>> deaths;
             std::vector<std::string> messages;
+            std::vector<ScoutedItem> scouted;
         };
         Update poll();
 
@@ -57,6 +58,7 @@ namespace rqap
         void goal();
         void death(const std::string& cause);
         void say(const std::string& text);
+        void scout(const std::vector<int64_t>& locations);
 
         const std::filesystem::path& mod_dir() const { return m_mod_dir; }
 
