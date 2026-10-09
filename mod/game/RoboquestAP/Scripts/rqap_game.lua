@@ -8,6 +8,8 @@ local Game = {}
 
 local MODULE = "/Script/RoboQuest."
 local BP_GAME_INSTANCE = "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstance.BP_AGameInstance_C"
+local BP_GAME_STATE = "/Game/Blueprint/GameSystem/GameState/BP_GameState_Generator.BP_GameState_Generator_C"
+local BP_INGAME_CONTROLLER = "/Game/Blueprint/Player/BP_IngamePlayerController.BP_IngamePlayerController_C"
 
 local log = function(text) print("[RoboquestAP] " .. tostring(text) .. "\n") end
 
@@ -410,10 +412,12 @@ function Game.install(logic, now)
     add_hook(MODULE .. "APlayerController:UnlockStory", function(_, row)
         logic:on_story(to_text(param(row)))
     end)
-    add_hook(MODULE .. "Character_Player:OnMulticastLevelGenerationFinished", function()
-        -- Fires for every player in co-op; one report per level is enough.
+    -- Stage start. The first test showed Character_Player:OnMulticastLevelGenerationFinished never
+    -- fires, so several candidates found in the object dump are hooked; the first to fire for a level
+    -- wins and the rest are ignored for it. UNCONFIRMED which of them fire.
+    local function level_started()
         local level = A.current_level()
-        if not level or (level == last_level and now() - last_level_time < 30) then
+        if not level or level == "None" or (level == last_level and now() - last_level_time < 30) then
             return
         end
         last_level, last_level_time = level, now()
@@ -421,17 +425,41 @@ function Game.install(logic, now)
         if A.is_first_level_of_run() then
             logic:on_run_start()
         end
-    end)
+    end
+    for _, path in ipairs({
+        "/Game/Blueprint/HUD/Player/HUD_Ingame.HUD_Ingame_C:DelegateOnLevelGenerationFinished_Event_0",
+        BP_GAME_STATE .. ":OnBlueprintLevelGenerationEnd",
+        MODULE .. "AGameState:OnStartLevel",
+        MODULE .. "Character_Player:OnMulticastLevelGenerationFinished",
+    }) do
+        add_hook(path, level_started)
+    end
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())
     end)
     add_hook(MODULE .. "Character_Player:CreateMetaReward", function(_, row, just_bought)
         logic:on_meta_reward(to_text(param(row)), param(just_bought) == true)
     end)
+    -- End of a run. OnClientEndGame never fired in the first test; the Blueprint end-game events
+    -- carry bVictory directly. Several can fire for one ending, so one report per 10 seconds.
+    local last_end_time = -100
+    local function game_ended(victory)
+        if now() - last_end_time < 10 then
+            return
+        end
+        last_end_time = now()
+        logic:on_end_game(victory == true)
+    end
+    add_hook(BP_INGAME_CONTROLLER .. ":OnBlueprintEndGame", function(_, victory)
+        game_ended(param(victory))
+    end)
+    add_hook(MODULE .. "AGameMode:OnEndGame", function(_, victory)
+        game_ended(param(victory))
+    end)
     add_hook(MODULE .. "APlayerController:OnClientEndGame", function(_, data)
         local ok, victory = pcall(function() return param(data).bVictory end)
         if ok then
-            logic:on_end_game(victory == true)
+            game_ended(victory)
         else
             log("OnClientEndGame: could not read bVictory: " .. tostring(victory))
         end
