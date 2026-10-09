@@ -1,0 +1,428 @@
+"""
+Static game data for the Roboquest world.
+
+Every name here comes from the game's own files (the IoStore asset index and the
+game executable's reflected enums / achievement IDs), not from memory.
+
+Row names come from the data tables extracted on 2026-10-09 (see /research/datatables). Entries
+marked "UNCONFIRMED" depend on row *values* (links between levels, where things spawn), which
+weren't exported yet.
+
+IDs: once a version of this world is released, never renumber an existing entry.
+Add new entries at the end of their group instead.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import NamedTuple
+
+GAME_NAME = "Roboquest"
+BASE_ID = 0x5251_0000  # "RQ"
+
+# Region names that are not stages.
+BASECAMP = "Basecamp"
+ACT_2_START = "Act 2 Start"
+ACT_3_START = "Act 3 Start"
+ENDLESS = "Endless Mode"
+
+FINAL_BOSS_EVENT = "Defeat the Final Boss"
+VICTORY = "Victory"
+POWER_CRYSTAL = "Power Crystal"
+POWER_CRYSTAL_COUNT = 6  # all six are always in the pool; the goal may need fewer
+GRAPPLING_HOOK = "Grappling Hook"
+JETPACK = "Jetpack"
+ENDLESS_MODE = "Endless Mode"
+STARTING_CLASS = "Guardian"
+
+
+# ---------------------------------------------------------------------------
+# Stages (DT_Levels rows, cross-checked with the /Game/GeneratedBlueprints tile folders)
+# ---------------------------------------------------------------------------
+
+class Stage(NamedTuple):
+    name: str
+    act: int
+    # Item needed to enter. None = no vanilla unlock condition, so never gated.
+    unlock: str | None
+    # Stages this one leads to directly (within the act). Act transitions are separate.
+    leads_to: tuple[str, ...] = ()
+    # True if finishing this stage ends the act (it has a boss or end tile).
+    ends_act: bool = False
+
+
+# The 9 keys are DT_Collectables rows; each key's name matches the stage it opens.
+# UNCONFIRMED (needs DT_Levels row values, which weren't exported): the NextLevel / SidePaths /
+# CorruptedLevelPaths links between stages, and whether corrupted stages have an unlock condition.
+# Corrupted stages are treated as open, per the rule that only stages with a vanilla lock are gated.
+STAGES: tuple[Stage, ...] = (
+    # Act 1. Canyon branches via End_CanyonToOasis / ToQuarry / ToRuins.
+    Stage("Canyon", 1, None, ("Road", "Oasis", "Quarry", "Ruins", "Canyon Corrupted")),
+    Stage("Road", 1, "Road Key"),
+    Stage("Oasis", 1, None, ends_act=True),
+    Stage("Quarry", 1, "Quarry Key", ends_act=True),
+    Stage("Ruins", 1, "Ruins Key", ends_act=True),
+    Stage("Canyon Corrupted", 1, None, ("Oasis Corrupted", "Quarry Corrupted", "Ruins Corrupted")),
+    Stage("Oasis Corrupted", 1, None, ends_act=True),
+    Stage("Quarry Corrupted", 1, None, ends_act=True),
+    Stage("Ruins Corrupted", 1, None, ends_act=True),
+    # Act 2. Water leads to Electrical (End_WaterToElec / End_WaterToElecCorrupt).
+    Stage("Fields", 2, "Fields Key", ends_act=True),
+    Stage("Water", 2, None, ("Electrical", "Electrical Corrupted", "Water Corrupted")),
+    Stage("Electrical", 2, "Electrical Key", ends_act=True),
+    Stage("Fields Corrupted", 2, None, ends_act=True),
+    Stage("Water Corrupted", 2, "Secret Water Key", ("Electrical", "Electrical Corrupted")),
+    Stage("Electrical Corrupted", 2, None, ends_act=True),
+    # Act 3. Museum, Stadium and Cinema are districts behind walls in the City (Wall_City_* tiles).
+    Stage("City", 3, None, ("Museum", "Stadium", "Cinema", "Bugged City", "Nasa", "Moon")),
+    Stage("Museum", 3, "Museum Key"),
+    Stage("Stadium", 3, "Stadium Key"),
+    Stage("Cinema", 3, "Cinema Key"),
+    Stage("Bugged City", 3, None),
+    Stage("Nasa", 3, None),
+    # Act 4.
+    Stage("Moon", 4, None),
+)
+# Left out: Purification_Air (a DT_Levels row with no tiles in the game, likely cut content).
+
+STAGES_BY_NAME = {stage.name: stage for stage in STAGES}
+ACT_ENTRY_STAGES = {
+    1: ("Canyon",),
+    2: ("Fields", "Water", "Fields Corrupted"),
+    3: ("City",),
+}
+
+# First-kill checks per boss tile (Boss_* folders). Which of the 10 story bosses (Beetle, Billy Boom,
+# Caterpillar, Disco Ball, Duke, Iris, Mole, Moskito, Printer, Tower) appears is drawn from each
+# level's boss pool, so checks are per boss stage. Iris (two phases on the Moon) is the goal.
+BOSSES: tuple[tuple[str, str], ...] = (
+    ("the Oasis Boss", "Oasis"),
+    ("the Quarry Boss", "Quarry"),
+    ("the Quarry Corrupted Boss", "Quarry Corrupted"),
+    ("the Ruins Boss", "Ruins"),
+    ("the Electrical Boss", "Electrical"),
+    ("the Electrical Corrupted Boss", "Electrical Corrupted"),
+    ("the City Boss", "City"),
+)
+
+# DT_Crystals: Blue, Violet, Red, Yellow, Green, Cyan, one per corrupted stage.
+POWER_CRYSTAL_STAGES = (
+    "Oasis Corrupted",
+    "Quarry Corrupted",
+    "Ruins Corrupted",
+    "Fields Corrupted",
+    "Electrical Corrupted",
+    "Water Corrupted",
+)
+
+
+# ---------------------------------------------------------------------------
+# Items
+# ---------------------------------------------------------------------------
+
+STAGE_UNLOCK_ITEMS = tuple(stage.unlock for stage in STAGES if stage.unlock)
+
+# DT_PlayerClasses. Sentinel is called "Ranger" on its unlock art.
+CLASSES = ("Guardian", "Commando", "Recon", "Engineer", "Sentinel", "Magus", "Superbot")
+UNLOCKABLE_CLASSES = tuple(c for c in CLASSES if c != STARTING_CLASS)
+
+# DT_Artefacts. Grappling Hook and Jetpack are progression, the rest are useful.
+GADGETS = (
+    GRAPPLING_HOOK,
+    JETPACK,
+    "Battery Burger",  # row BackPack
+    "Bunny Crouch",
+    "Collier",
+    "Fire Boots",
+    "Glass Canon",
+    "Hero Landing",
+    "Powercell Health",
+    "Free Affix Reroll",
+    "Ride Speed Firerate",
+    "Story Detector",
+)
+# DT_Levels lists these two as found inside levels; the rest come from the Gadget Bundle upgrades.
+LEVEL_GADGETS = (GRAPPLING_HOOK, "Fire Boots")
+
+# DT_MetaRewards rows (plus the board-only AddMaxHealth, BazaarBob and ChefPaul), as
+# (name, number of levels). An upgrade with several levels is a progressive item.
+BASECAMP_UPGRADES: tuple[tuple[str, int], ...] = (
+    ("Add Max Health", 1),
+    ("Affix Elite Luck", 2),
+    ("Bazaar Bob", 1),
+    ("Better Base Weapon", 1),
+    ("Better Special Weapon", 1),
+    ("Chef Paul", 1),
+    ("Double Upgrade Weapon", 3),
+    ("Elite More Ticket", 1),
+    ("Healbot", 3),
+    ("Item Merchant Add Loot", 2),
+    ("Item Merchant Add Luck", 1),
+    ("Item Merchant Reduce Price", 1),
+    ("Max Better Affix", 2),
+    ("Max Fantastic Weapon", 1),
+    ("Max Weapon Upgrade Luck", 2),
+    ("Max Chest Legendary Item", 1),
+    ("Max Chest Rare Item", 1),
+    ("Max Chest Ticket", 1),
+    ("Max Chest Ticket Luck", 1),
+    ("Max Chest Weapon", 2),
+    ("Max Health", 2),
+    ("Merchant Add Amount", 2),
+    ("Casino Merchant", 1),
+    ("Heisenbot", 1),
+    ("Gamble Garry", 1),
+    ("Perfumer", 1),
+    ("Perk Choice", 2),
+    ("Perk Reroll", 3),
+    ("Price Reduction", 1),
+    ("Second Wind", 2),
+    ("Skill Cooldown", 1),
+    ("Smithing Joe", 1),
+    ("Speed", 1),
+    ("Starting Ticket", 2),
+    ("Starting Upgrade", 1),
+    ("Ticket Converter", 1),
+    ("Ticket Level Up", 2),
+    ("Triple Jump", 1),
+    ("Upgrade Special Chest", 1),
+    ("Weapon Merchant Add Affix", 2),
+    ("Weapon Merchant Add Loot", 2),
+    ("Starting Weapon", 3),
+    ("Weapon Upgrade Merchant Reroll", 1),
+)
+# The 5 Gadget Bundle upgrades are purchase checks, but not items: the gadgets are items themselves.
+GADGET_BUNDLE_COUNT = 5
+
+BASECAMP_NPCS = ("Collector", "Burger Bill")
+
+COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
+PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
+
+# Quests whose reward spots become checks: /Game/Blueprint/Interactive/Quest plus the in-level
+# quests from DT_Levels (Buddy Bot, Burger Bill, Lil Bot). The Collector is the Dead Cell Collector quest.
+NPC_QUESTS = (
+    "Alfred",
+    "Dead Cell Collector",
+    "Johnny",
+    "Leonardo",
+    "Papy Pawn",
+    "Randy",
+    "Slim",
+    "Smithing Ted",
+    "Snapshot Sam",
+    "Superbot",
+    "Buddy Bot",
+    "Burger Bill",
+    "Lil Bot",
+)
+
+# DT_StoryCapsule: all 54 data logs, named <speaker>_<place>_<n>.
+DATA_LOG_ROWS = (
+    "Alfred_HarmonySquare_01", "Alfred_Water_01", "Alliance_Oasis_01", "Alliance_Quarry_01", "Alliance_Ruins_01",
+    "BuddyBot_Canyon_01", "Captain_HarmonySquare_01", "Citizen_Canyon_01", "Citizen_City_01", "Citizen_City_02",
+    "Citizen_City_03", "Citizen_Fields_01", "Dany_CityCorrupted_01", "Dany_CityCorrupted_02", "Dany_Electrical_01",
+    "Dany_Electrical_02", "Dany_Oasis_01", "Dany_Quarry_01", "Dany_Ruins_01", "IRIS_City_01", "IRIS_City_02",
+    "IRIS_CityCorrupted_01", "IRIS_Electrical_01", "IRIS_Electrical_02", "IRIS_Fields_01", "IRIS_Fields_02",
+    "IRIS_Fields_03", "IRIS_Quarry_01", "IRIS_Ruins_01", "Johnny_Oasis_01", "Johnny_Oasis_02", "PapyPawn_Canyon_01",
+    "PapyPawn_Canyon_02", "Randy_Canyon_01", "Randy_City_01", "Randy_Electrical_01", "Randy_Fields_01",
+    "Randy_Oasis_01", "Randy_Quarry_01", "Randy_Ruins_01", "Randy_Water_01", "Reporter_Canyon_01",
+    "Reporter_Canyon_02", "Reporter_Water_01", "Scientist_Oasis_01", "Scientist_Quarry_01", "Scientist_Water_01",
+    "Scientist_Water_02", "Slim_Ruins_01", "Slim_Ruins_02", "Superbot_Canyon_01", "Superbot_City_01",
+    "Superbot_City_02", "Superbot_HarmonySquare_01",
+)
+# UNCONFIRMED: a log tagged with a stage may also appear in that stage's corrupted variant;
+# the plain stage is used. Harmony Square is assumed to be in the City.
+_DATA_LOG_PLACE_TO_REGION = {
+    "Canyon": "Canyon",
+    "Oasis": "Oasis",
+    "Quarry": "Quarry",
+    "Ruins": "Ruins",
+    "Fields": "Fields",
+    "Water": "Water",
+    "Electrical": "Electrical",
+    "City": "City",
+    "CityCorrupted": "Bugged City",
+    "HarmonySquare": "City",
+}
+
+
+def data_log_location_name(row: str) -> str:
+    speaker, place, number = row.split("_")
+    return f"Data Log: {speaker} ({place} {int(number)})"
+
+
+def data_log_region(row: str) -> str:
+    return _DATA_LOG_PLACE_TO_REGION[row.split("_")[1]]
+
+
+# ---------------------------------------------------------------------------
+# Achievements (IDs from the game executable)
+# ---------------------------------------------------------------------------
+
+class Achievement(NamedTuple):
+    name: str
+    game_id: str  # what the mod listens for
+    region: str
+    requires: tuple[str, ...] = ()  # items, all required
+    after_goal: bool = False  # also needs everything the goal needs
+    excluded: bool = False  # never holds progression (very hard or grindy)
+
+
+CLASS_ACHIEVEMENTS = (
+    # Class names in `requires` are turned into class items by rules.py (unless it's the starting class).
+    *(Achievement(f"Achievement: Finish as {c}", f"{c.upper()}_FINISH_GAME", "Moon", (c,), after_goal=True)
+      for c in CLASSES),
+    Achievement("Achievement: Engineer Summons", "ENGINEER_SUMMON", "Canyon", ("Engineer",)),
+    Achievement("Achievement: Guardian Ammo", "GUARDIAN_AMMO", "Canyon", ("Guardian",)),
+)
+
+STAT_ACHIEVEMENTS = (
+    Achievement("Achievement: Max Move Speed", "MOVESPEED_MAX", "Canyon"),
+    Achievement("Achievement: Max Level", "MAX_LEVEL_REACHED", ACT_2_START),
+    # UNCONFIRMED: internal ID of the Steam achievement "Iron Maiden" (max armor).
+    Achievement("Achievement: Iron Maiden", "IRON_MAIDEN", "Canyon"),
+)
+
+MISC_ACHIEVEMENTS = (
+    Achievement("Achievement: Act 1 Completed", "ACT1_COMPLETED", ACT_2_START),
+    Achievement("Achievement: Act 2 Completed", "ACT2_COMPLETED", ACT_3_START),
+    Achievement("Achievement: Act 3 Completed", "ACT3_COMPLETED", "Moon"),
+    Achievement("Achievement: Headbonk", "HEADBONK_STRAIGHT", "Canyon"),
+    Achievement("Achievement: Die in the Canyon", "CANYON_DEATH", "Canyon"),
+    Achievement("Achievement: Untouched Boss", "UNTOUCHED_BOSS", ACT_2_START),
+    Achievement("Achievement: 15 Items Equipped", "ITEMS_EQUIPPED", ACT_2_START),
+    Achievement("Achievement: Legendary Equipped", "LEGENDARY_EQUIP", "Canyon"),
+    Achievement("Achievement: Find the Shovel", "LOOT_SHOVEL", "Canyon"),
+    Achievement("Achievement: Find the Sword", "LOOT_SWORD", "Canyon"),
+    Achievement("Achievement: Find Buddybot", "LOOT_BUDDYBOT", "Canyon"),
+    Achievement("Achievement: Spend Power Cells", "POWERCELLS_SPENT", BASECAMP),
+    Achievement("Achievement: Slim's Power Cells", "SLIM_POWERCELL", BASECAMP),
+    Achievement("Achievement: Reboot Alfred", "ALFRED_REBOOT", BASECAMP),
+    Achievement("Achievement: Discover a Corrupted Level", "LEVEL_CORRUPTED_DISCOVERED", "Canyon"),
+    # Needs every Basecamp upgrade at every level; rules.py fills that in.
+    Achievement("Achievement: Full Basecamp", "BASECAMP_FULL", BASECAMP, excluded=True),
+    Achievement("Achievement: Finish the Game", "FINISH_GAME", "Moon", after_goal=True),
+    Achievement("Achievement: Finish with S Rank", "FINISH_GAME_RANK_S", "Moon", after_goal=True, excluded=True),
+    Achievement("Achievement: Finish on Max Difficulty", "FINISH_GAME_DIFF_MAX", "Moon",
+                after_goal=True, excluded=True),
+    Achievement("Achievement: Finish on Max Difficulty with S Rank", "FINISH_GAME_DIFF_MAX_RANK_S", "Moon",
+                after_goal=True, excluded=True),
+    Achievement("Achievement: Finish with Buddybot", "FINISH_GAME_BUDDYBOT", "Moon", after_goal=True),
+)
+# Left out on purpose: BROBOT_JOIN, BROBOT_REBOOTED and FINISH_GAME_MULTI need co-op.
+
+# Tiered stat achievements (ERankStatAchievement Bronze / Silver / Gold).
+GRIND_STATS = (
+    ("Gadgets Unlocked", "GADGET_UNLOCK"),
+    ("Data Logs Unlocked", "LOG_UNLOCK"),
+    ("Boss Takedowns", "BOSS_TAKEDOWN"),
+    ("Crystals Unlocked", "CRYSTAL_UNLOCK"),
+    ("Power Cells Gathered", "POWERCELL_GATHER"),
+    ("Wrenches Gathered", "WRENCH_GATHER"),
+    ("Damage Dealt", "DAMAGE_DEALT"),
+    ("Enemies Destroyed", "ENEMY_DESTROY"),
+)
+GRIND_ACHIEVEMENTS = tuple(
+    Achievement(f"Achievement: {label} ({tier})", f"{game_id}:{tier.upper()}", "Canyon", excluded=True)
+    for label, game_id in GRIND_STATS
+    for tier in ("Bronze", "Silver", "Gold")
+)
+
+ENDLESS_ACHIEVEMENTS = (
+    Achievement("Achievement: Endless Death", "ENDLESS_DEATH", ENDLESS),
+    Achievement("Achievement: Endless Mutator", "ENDLESS_MUTATOR", ENDLESS),
+    Achievement("Achievement: Endless Upgrade", "ENDLESS_UPGRADE", ENDLESS),
+    Achievement("Achievement: Endless Perks", "ENDLESS_PERKS", ENDLESS),
+)
+# ENDLESS_UNLOCK is not a check: it would fire when the Endless Mode item arrives.
+
+# Count-based card checks: "Weapon Card 3" is the third weapon card found, in any order (like RoR2's
+# item pickups). The game has about 95 weapons and 60 enemy types plus elites and bosses; the caps stay
+# safely below those totals.
+WEAPON_CARD_COUNT = 80
+ENEMY_CARD_COUNT = 60
+
+
+# ---------------------------------------------------------------------------
+# ID tables
+# ---------------------------------------------------------------------------
+
+@dataclass
+class _IdAllocator:
+    base: int
+    table: dict[str, int] = field(default_factory=dict)
+
+    def block(self, offset: int, names: tuple[str, ...] | list[str]) -> None:
+        for index, name in enumerate(names):
+            assert name not in self.table, f"duplicate name {name}"
+            self.table[name] = self.base + offset + index
+
+
+_items = _IdAllocator(BASE_ID)
+_items.block(0, [POWER_CRYSTAL])
+_items.block(100, list(GADGETS))
+_items.block(200, list(STAGE_UNLOCK_ITEMS))
+_items.block(300, [f"Class: {c}" for c in CLASSES])
+_items.block(400, [f"Basecamp: {u}" for u, _ in BASECAMP_UPGRADES])
+_items.block(500, [f"Basecamp: {n}" for n in BASECAMP_NPCS])
+_items.block(600, [ENDLESS_MODE])
+_items.block(900, list(COMPENDIUM_FILLER) + list(PICKUP_FILLER))
+ITEM_NAME_TO_ID = _items.table
+
+
+def stage_entry_name(stage: str) -> str:
+    return f"Enter {stage}"
+
+
+def boss_location_name(boss: str) -> str:
+    return f"Defeat {boss}"
+
+
+def crystal_location_name(stage: str) -> str:
+    return f"{stage} Power Crystal"
+
+
+def basecamp_purchase_names(upgrade: str, levels: int) -> list[str]:
+    if levels == 1:
+        return [f"Basecamp Purchase: {upgrade}"]
+    return [f"Basecamp Purchase: {upgrade} {level}" for level in range(1, levels + 1)]
+
+
+BASECAMP_PURCHASE_LOCATIONS = [
+    name for upgrade, levels in BASECAMP_UPGRADES for name in basecamp_purchase_names(upgrade, levels)
+] + [f"Basecamp Purchase: Gadget Bundle {i}" for i in range(1, GADGET_BUNDLE_COUNT + 1)]
+
+
+_locations = _IdAllocator(BASE_ID)
+_locations.block(0, [stage_entry_name(s.name) for s in STAGES])
+_locations.block(100, [boss_location_name(b) for b, _ in BOSSES])
+_locations.block(200, [crystal_location_name(s) for s in POWER_CRYSTAL_STAGES])
+_locations.block(300, [f"Find Gadget: {g}" for g in LEVEL_GADGETS])
+_locations.block(400, [f"Find {key}" for key in STAGE_UNLOCK_ITEMS])
+_locations.block(500, [f"Class Unlock Spot: {c}" for c in UNLOCKABLE_CLASSES])
+_locations.block(600, [f"Quest: {q}" for q in NPC_QUESTS])
+_locations.block(700, BASECAMP_PURCHASE_LOCATIONS)
+_locations.block(1000, [a.name for a in CLASS_ACHIEVEMENTS])
+_locations.block(1100, [a.name for a in STAT_ACHIEVEMENTS])
+_locations.block(1200, [a.name for a in MISC_ACHIEVEMENTS])
+_locations.block(1300, [a.name for a in GRIND_ACHIEVEMENTS])
+_locations.block(1400, [a.name for a in ENDLESS_ACHIEVEMENTS])
+_locations.block(2000, [data_log_location_name(row) for row in DATA_LOG_ROWS])
+_locations.block(2100, [f"Weapon Card {i + 1}" for i in range(WEAPON_CARD_COUNT)])
+_locations.block(2200, [f"Enemy Card {i + 1}" for i in range(ENEMY_CARD_COUNT)])
+LOCATION_NAME_TO_ID = _locations.table
+
+# UNCONFIRMED: which level each key is found in (needs DT_Levels row values). Each key is placed in
+# the act's open stage before the one it opens.
+KEY_SPOT_REGIONS = {
+    "Road Key": "Canyon",
+    "Quarry Key": "Canyon",
+    "Ruins Key": "Canyon",
+    "Fields Key": ACT_2_START,
+    "Electrical Key": "Water",
+    "Secret Water Key": "Water",
+    "Museum Key": "City",
+    "Stadium Key": "City",
+    "Cinema Key": "City",
+}

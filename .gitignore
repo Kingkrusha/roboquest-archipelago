@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Build outputs
+*.apworld
+build/
+dist/
+
+# Extracted game content stays out of the repo
+*.pak
+*.ucas
+*.utoc
+*.uasset
+*.uexp
+extracted/
+datatables/
+
+# C++ / Visual Studio (mod)
+.vs/
+out/
+x64/
+*.user
+*.dll
+*.pdb
+*.lib
+*.exp
+*.obj
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
