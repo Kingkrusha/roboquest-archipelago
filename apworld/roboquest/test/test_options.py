@@ -1,0 +1,42 @@
+from .. import data
+from .bases import RoboquestTestBase
+
+
+class TestEverythingOn(RoboquestTestBase):
+    options = {
+        "misc_achievements": True,
+        "grind_achievements": True,
+        "card_checks": True,
+        "endless_mode": True,
+        "filler_type": "pickups",
+    }
+
+    def test_endless_mode_item_exists(self) -> None:
+        self.assertEqual(len(self.get_items_by_name(data.ENDLESS_MODE)), 1)
+
+    def test_endless_achievements_need_endless_mode(self) -> None:
+        self.assertAccessDependency([a.name for a in data.ENDLESS_ACHIEVEMENTS], [[data.ENDLESS_MODE]])
+
+    def test_filler_is_pickups(self) -> None:
+        filler = {item.name for item in self.multiworld.itempool if item.name in data.COMPENDIUM_FILLER}
+        self.assertEqual(filler, set())
+
+
+class TestEverythingOff(RoboquestTestBase):
+    options = {
+        "boss_checks": False,
+        "stage_entry_checks": False,
+        "class_achievements": False,
+        "stat_achievements": False,
+        "data_log_checks": False,
+    }
+
+    def test_only_vanilla_spots(self) -> None:
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertNotIn(data.stage_entry_name("Canyon"), names)
+        self.assertNotIn(data.boss_location_name("the Oasis Boss"), names)
+        self.assertNotIn(data.data_log_location_name(data.DATA_LOG_ROWS[0]), names)
+        self.assertIn(data.crystal_location_name("Oasis Corrupted"), names)
+
+    def test_no_endless_mode(self) -> None:
+        self.assertEqual(len(self.get_items_by_name(data.ENDLESS_MODE)), 0)
