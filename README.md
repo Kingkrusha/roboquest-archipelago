@@ -6,9 +6,11 @@ Adds [Roboquest](https://store.steampowered.com/app/692890/Roboquest/) to the
 The project has two parts:
 
 - **`apworld/`**: the Archipelago world, which tells the generator what Roboquest's items, checks and logic are.
-  Usable now for generating seeds; the game side is not ready yet.
-- **`mod/`**: the in-game mod (planned). A UE4SS C++ mod using APCpp that connects Roboquest to the
-  Archipelago server, sends checks and hands out received items.
+  Usable now for generating seeds.
+- **`mod/`**: the in-game mod. A UE4SS mod (C++ with APCpp for the server connection, Lua for the game
+  hooks) that connects Roboquest to the Archipelago server, sends checks, hands out received items and
+  keeps randomizer progress in a separate save. First version, not yet playtested; see
+  [`mod/README.md`](mod/README.md).
 
 Design notes live in [`docs/`](docs/world_plan.md).
 

@@ -1,0 +1,214 @@
+local fakes = require("fakes")
+local ids = require("rqap_ids")
+local names = require("rqap_names")
+local Logic = require("rqap_logic")
+
+local R = names.PERMANENT_REWARD
+
+local function setup(slot_data)
+    local rqap = fakes.rqap()
+    local game = fakes.game()
+    local logic = Logic.new(rqap, game, ids, names)
+    -- The game's unlock hooks fire during the mod's own grants, like in the game.
+    game.on_unlock = function(kind, value)
+        if kind == "reward" then logic:on_permanent_reward(value)
+        elseif kind == "artefact" then logic:on_artefact(value)
+        elseif kind == "class" then logic:on_class(value)
+        elseif kind == "crystal" then logic:on_crystal(value)
+        end
+    end
+    rqap.queue({ connected = true, slot_data = slot_data or { required_power_crystals = 6, death_link = 1, data_log_checks = 1 } })
+    logic:tick(0)
+    return logic, rqap, game
+end
+
+local function receive(logic, rqap, item_names, now)
+    local list = {}
+    for i, name in ipairs(item_names) do
+        list[i] = assert(ids.ITEMS[name], name)
+    end
+    rqap.queue({ items = list })
+    logic:tick(now or 0)
+end
+
+local function sent_names(rqap)
+    local by_id = {}
+    for name, id in pairs(ids.LOCATIONS) do
+        by_id[id] = name
+    end
+    local result = {}
+    for _, id in ipairs(rqap.sent) do
+        result[by_id[id]] = true
+    end
+    return result
+end
+
+test("connects with every slot_data key", function()
+    local rqap = fakes.rqap()
+    local logic = Logic.new(rqap, fakes.game(), ids, names)
+    logic:start()
+    check_eq(#rqap.connected_with, #ids.SLOT_DATA_KEYS, "keys")
+end)
+
+test("received items are granted once", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Magus", "Power Crystal", "Basecamp: Collector" })
+    check(game.rewards[R.RoadKey], "road key")
+    check(game.artefacts.Jetpack, "jetpack")
+    check(game.artefacts.Grapple and game.rewards[R.Grapple], "grapple gadget and reward")
+    check(game.classes.Magus, "magus")
+    check(game.classes.Guardian, "starting class")
+    check(game.crystals.Oasis_Corrupt, "first crystal")
+    check(game.rewards[R.DeadCellCollector], "collector")
+    check_eq(#rqap.sent, 0, "the mod's own grants are not checks")
+
+    local calls = #game.calls
+    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Magus", "Power Crystal", "Basecamp: Collector" })
+    check_eq(#game.calls, calls, "nothing granted twice")
+end)
+
+test("starting class from slot_data", function()
+    local _, _, game = setup({ starting_class = 5 })
+    check(game.classes.Magus, "magus is the starting class")
+end)
+
+test("finding a key is a check and the key waits for Archipelago", function()
+    local logic, rqap, game = setup()
+    game.unlock_permanent_reward(R.KeyBot) -- something unrelated the game already had
+    game.unlock_permanent_reward(R.MineKey)
+    logic:tick(0)
+    check(sent_names(rqap)["Find Quarry Key"], "check sent")
+    check(not game.rewards[R.MineKey], "key taken back")
+    check(game.rewards[R.KeyBot], "other rewards kept")
+
+    receive(logic, rqap, { "Quarry Key" })
+    check(game.rewards[R.MineKey], "key granted once received")
+end)
+
+test("a key already received is not taken back", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Road Key" })
+    game.on_unlock("reward", R.RoadKey) -- the game unlocks it again on its own
+    logic:tick(0)
+    check(game.rewards[R.RoadKey], "kept")
+end)
+
+test("gadgets found in levels are checks and wait for Archipelago", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Jetpack" })
+    game.unlock_artefact("Grapple")
+    logic:tick(0)
+    check(sent_names(rqap)["Find Gadget: Grappling Hook"], "check sent")
+    check(not game.artefacts.Grapple, "grapple taken back")
+    check(game.artefacts.Jetpack, "jetpack kept")
+end)
+
+test("stage entry, boss, crystal, data log and quest checks", function()
+    local logic, rqap = setup()
+    logic:on_level("Mines")
+    logic:on_boss_killed("Mines")
+    logic:on_crystal("Quarry_Corrupt")
+    logic:on_story("Slim_Ruins_01")
+    logic:on_permanent_reward(R.SnapshotSam)
+    logic:on_level("SomethingElse")
+    local sent = sent_names(rqap)
+    check(sent["Enter Quarry"], "stage entry")
+    check(sent["Defeat the Quarry Boss"], "boss")
+    check(sent["Quarry Corrupted Power Crystal"], "crystal")
+    check(sent["Data Log: Slim (Ruins 1)"], "data log")
+    check(sent["Quest: Snapshot Sam"], "quest")
+    check_eq(#rqap.sent, 5, "nothing else")
+end)
+
+test("basecamp purchases are checks; received upgrades apply at run start", function()
+    local logic, rqap, game = setup()
+    logic:on_meta_reward("Healbot2", true)
+    logic:on_meta_reward("GadgetBundle3", true)
+    logic:on_meta_reward("Healbot1", false) -- applied at run start, not bought
+    local sent = sent_names(rqap)
+    check(sent["Basecamp Purchase: Healbot 2"], "healbot 2")
+    check(sent["Basecamp Purchase: Gadget Bundle 3"], "bundle")
+    check_eq(#rqap.sent, 2, "only purchases")
+
+    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul" })
+    logic:on_run_start()
+    table.sort(game.meta)
+    check_eq(table.concat(game.meta, ","), "ChefPaul,Healbot1,Healbot2", "upgrades")
+    check_eq(#rqap.sent, 2, "the mod's own upgrades are not purchases")
+end)
+
+test("achievements map through slot_data", function()
+    local logic, rqap = setup({ achievement_ids = { ["Achievement: Max Level"] = "MAX_LEVEL_REACHED" } })
+    logic:on_achievement("MAX_LEVEL_REACHED")
+    logic:on_achievement("FINISH_GAME")
+    check(sent_names(rqap)["Achievement: Max Level"], "sent")
+    check_eq(#rqap.sent, 1, "only enabled achievements")
+end)
+
+test("cards count up", function()
+    local logic, rqap = setup()
+    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
+    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
+    logic:on_card("Shotgun", names.COMPENDIUM.Weapons)
+    logic:on_card("Drone", names.COMPENDIUM.Enemies)
+    local sent = sent_names(rqap)
+    check(sent["Weapon Card 1"] and sent["Weapon Card 2"], "weapon cards")
+    check(not sent["Weapon Card 3"], "duplicates don't count")
+    check(sent["Enemy Card 1"], "enemy card")
+end)
+
+test("goal needs the required crystals", function()
+    local logic, rqap = setup({ required_power_crystals = 2 })
+    receive(logic, rqap, { "Power Crystal" })
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "one crystal is not enough")
+    receive(logic, rqap, { "Power Crystal", "Power Crystal" })
+    logic:on_end_game(false)
+    check_eq(rqap.goals, 0, "a loss is not the goal")
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 1, "goal")
+end)
+
+test("one-shot items apply once, in a run", function()
+    local logic, rqap, game = setup()
+    game.running = false
+    receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench" })
+    check_eq(game.wrenches, 0, "waits for a run")
+    game.running = true
+    logic:tick(0)
+    check_eq(game.wrenches, 2 * Logic.WRENCH_AMOUNT, "wrenches")
+    check_eq(game.power_cells, Logic.POWER_CELL_AMOUNT, "power cells")
+    -- The server resends the whole list on reconnect.
+    receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench", "Random Item" })
+    check_eq(game.wrenches, 2 * Logic.WRENCH_AMOUNT, "not applied twice")
+    check(game.item_range ~= nil, "random item")
+end)
+
+test("data log filler leaves logs that are still checks", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
+    receive(logic, rqap, { "Data Log" })
+    check(next(game.stories) == nil, "no log unlocked while they're all checks")
+    local logic2, rqap2, game2 = setup({ data_log_checks = 0 })
+    receive(logic2, rqap2, { "Data Log" })
+    check(next(game2.stories) ~= nil, "a log is unlocked when logs aren't checks")
+end)
+
+test("deathlink both ways without echo", function()
+    local logic, rqap, game = setup()
+    rqap.queue({ deaths = { { source = "Friend", cause = "fell" } } })
+    logic:tick(100)
+    check_eq(game.killed, 1, "killed by deathlink")
+    logic:on_local_death(101)
+    check_eq(#rqap.deaths, 0, "not sent back")
+    logic:on_local_death(200)
+    check_eq(#rqap.deaths, 1, "own death sent")
+end)
+
+test("no deathlink when off", function()
+    local logic, rqap, game = setup({ death_link = 0 })
+    rqap.queue({ deaths = { { source = "Friend", cause = "" } } })
+    logic:tick(0)
+    logic:on_local_death(5)
+    check_eq(game.killed, 0, "not killed")
+    check_eq(#rqap.deaths, 0, "not sent")
+end)

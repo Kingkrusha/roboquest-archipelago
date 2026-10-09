@@ -1,0 +1,10 @@
+{
+    "server": "archipelago.gg:38281",
+    "slot": "YourSlotName",
+    "password": "",
+    "profile": "archipelago",
+    "auto_connect": true,
+    "separate_save": true,
+    "save_games_dir": "",
+    "shared_save_patterns": ["*Controls*", "*Graphics*", "*Settings*"]
+}

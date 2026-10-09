@@ -1,0 +1,206 @@
+-- How the game names things, mapped to the apworld's names (rqap_ids.lua).
+--
+-- Game-side names come from the game executable's reflection data and its data tables
+-- (EPermanentReward, DT_Levels, DT_Artefacts, DT_PlayerClasses, DT_MetaRewards). Entries marked
+-- UNCONFIRMED are educated guesses that need checking in the game; the mod logs every unlock it sees
+-- so they can be corrected from a play session's log.
+
+local N = {}
+
+-- EPermanentReward values, as the game's reflection lists them.
+N.PERMANENT_REWARD = {
+    KeyBot = 0, RoadDoor = 1, WaterfallDoor = 2, HiddenSanctuary = 3, MineCodeDoor = 4, MineDoor = 5,
+    FieldsSasDoor = 6, RoadKey = 7, MineKey = 8, FieldsKey = 9, JonnhyPanties = 10, Shovel = 11, Junkyard = 12,
+    SecretRuinsKey = 13, SecretRuinsDoor = 14, ElectricalKey = 15, ElectricalDoor = 16, ElectricalCode = 17,
+    CinemaKey = 18, MuseumKey = 19, StadiumKey = 20, CinemaDoor = 21, MuseumDoor = 22, StadiumDoor = 23,
+    PapyPawn = 24, Slim = 25, LilBot = 26, SnapshotSam = 27, FieldCorruptedDoor = 28, Alfred = 29,
+    WaterCorruptedDoor = 30, SuperbotCave = 31, Leonardo = 32, RandyNose = 33, Randy = 34, JohnnyWaterfall = 35,
+    LeonardoBrush = 36, WaterCorruptedKey = 37, AlfredInteract = 38,
+    Map = 57, Magus = 58, Sentinel = 59, Fireboots = 60, Grapple = 61, ShootingRange = 62, AlfredCore = 63,
+    AlfredRebooted = 64, SuperbotCore = 65, Superbot = 66, Sword = 67, SuperbotAlive = 68, DeadCellCollector = 69,
+    InfiniteRun = 70,
+}
+N.PERMANENT_REWARD_NAME = {}
+for name, value in pairs(N.PERMANENT_REWARD) do
+    N.PERMANENT_REWARD_NAME[value] = name
+end
+-- 39-56 are the Zones, 71-73 the Snakes; not used by the mod.
+N.PERMANENT_REWARD_MAX = 73
+
+local R = N.PERMANENT_REWARD
+
+-- Keys: the item that opens a stage <-> the reward the game records when the key is picked up.
+N.KEY_REWARD = {
+    ["Road Key"] = R.RoadKey,
+    ["Quarry Key"] = R.MineKey,
+    ["Ruins Key"] = R.SecretRuinsKey,
+    ["Fields Key"] = R.FieldsKey,
+    ["Electrical Key"] = R.ElectricalKey,
+    ["Secret Water Key"] = R.WaterCorruptedKey,
+    ["Museum Key"] = R.MuseumKey,
+    ["Stadium Key"] = R.StadiumKey,
+    ["Cinema Key"] = R.CinemaKey,
+}
+
+-- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
+N.ITEM_REWARD = {
+    ["Grappling Hook"] = R.Grapple,
+    ["Fire Boots"] = R.Fireboots,
+    ["Collector"] = R.DeadCellCollector,
+    ["Endless Mode"] = R.InfiniteRun,
+}
+
+-- The reward that marks a quest as done -> quest name in the apworld.
+-- UNCONFIRMED: which step of each quest is its last one. Smithing Ted, Buddy Bot and Burger Bill have no
+-- EPermanentReward value; they are detected elsewhere or not yet.
+N.QUEST_REWARD = {
+    [R.AlfredRebooted] = "Alfred",
+    [R.DeadCellCollector] = "Dead Cell Collector",
+    [R.JohnnyWaterfall] = "Johnny",
+    [R.LeonardoBrush] = "Leonardo",
+    [R.PapyPawn] = "Papy Pawn",
+    [R.Randy] = "Randy",
+    [R.Slim] = "Slim",
+    [R.SnapshotSam] = "Snapshot Sam",
+    [R.SuperbotAlive] = "Superbot",
+    [R.LilBot] = "Lil Bot",
+}
+
+-- DT_Artefacts row -> gadget item.
+N.ARTEFACT = {
+    BackPack = "Battery Burger",
+    BunnyCrouch = "Bunny Crouch",
+    Collier = "Collier",
+    FireBoots = "Fire Boots",
+    GlassCanon = "Glass Canon",
+    Grapple = "Grappling Hook",
+    HeroLanding = "Hero Landing",
+    Jetpack = "Jetpack",
+    Powercellhealth = "Powercell Health",
+    RerollAffixFree = "Free Affix Reroll",
+    RideSpeedFirerate = "Ride Speed Firerate",
+    StoryDetector = "Story Detector",
+}
+
+-- DT_PlayerClasses row -> class name.
+N.CLASS = {
+    Guardian = "Guardian",
+    Commando = "Commando",
+    Recon = "Recon",
+    Engineer = "Engineer",
+    Sentinel = "Sentinel",
+    Magus = "Magus",
+    SuperBot = "Superbot",
+}
+
+-- starting_class option value (0-6) -> class name.
+N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Sentinel", "Magus", "Superbot" }
+
+-- DT_Levels row -> stage. UNCONFIRMED: Museum, Stadium and Cinema are City zones and may report the
+-- City's row; they are matched by these guessed row names until a play session shows the real ones.
+N.LEVEL = {
+    Canyon = "Canyon",
+    Road = "Road",
+    Oasis = "Oasis",
+    Mines = "Quarry",
+    Ruins = "Ruins",
+    Canyon_Corrupt = "Canyon Corrupted",
+    Oasis_Corrupt = "Oasis Corrupted",
+    Quarry_Corrupt = "Quarry Corrupted",
+    Ruins_Corrupt = "Ruins Corrupted",
+    Fields = "Fields",
+    Purification_Water = "Water",
+    Energy_Electrical = "Electrical",
+    Fields_Corrupt = "Fields Corrupted",
+    Purification_Water_Corrupted = "Water Corrupted",
+    Electrical_Corrupt = "Electrical Corrupted",
+    City = "City",
+    Museum = "Museum",
+    Stadium = "Stadium",
+    Cinema = "Cinema",
+    BuggedCity = "Bugged City",
+    Nasa = "Nasa",
+    Moon = "Moon",
+}
+
+-- DT_MetaRewards row -> {upgrade, level}. Gadget bundles are purchases only (their gadgets are items).
+N.META_REWARD = {
+    AddMaxHealth = { "Add Max Health", 1 },
+    AffixEliteLuck1 = { "Affix Elite Luck", 1 },
+    AffixEliteLuck2 = { "Affix Elite Luck", 2 },
+    BazaarBob = { "Bazaar Bob", 1 },
+    BetterBaseWeapon = { "Better Base Weapon", 1 },
+    BetterSpecialWeapon = { "Better Special Weapon", 1 },
+    ChefPaul = { "Chef Paul", 1 },
+    DoubleUpgradeWeapon1 = { "Double Upgrade Weapon", 1 },
+    DoubleUpgradeWeapon2 = { "Double Upgrade Weapon", 2 },
+    DoubleUpgradeWeapon3 = { "Double Upgrade Weapon", 3 },
+    EliteMoreTicket = { "Elite More Ticket", 1 },
+    Healbot1 = { "Healbot", 1 },
+    Healbot2 = { "Healbot", 2 },
+    Healbot3 = { "Healbot", 3 },
+    ItemMerchant_AddLoot1 = { "Item Merchant Add Loot", 1 },
+    ItemMerchant_AddLoot2 = { "Item Merchant Add Loot", 2 },
+    ItemMerchant_AddLuck = { "Item Merchant Add Luck", 1 },
+    ItemMerchant_ReducePrice = { "Item Merchant Reduce Price", 1 },
+    Max_BetterAffixFlat1 = { "Max Better Affix", 1 },
+    Max_BetterAffixFlat2 = { "Max Better Affix", 2 },
+    Max_FantasticWeapon1 = { "Max Fantastic Weapon", 1 },
+    Max_WeaponUpgradeLuck1 = { "Max Weapon Upgrade Luck", 1 },
+    Max_WeaponUpgradeLuck2 = { "Max Weapon Upgrade Luck", 2 },
+    MaxChestLegendaryItem = { "Max Chest Legendary Item", 1 },
+    MaxChestRareItem = { "Max Chest Rare Item", 1 },
+    MaxChestTicket1 = { "Max Chest Ticket", 1 },
+    MaxChestTicketLuck1 = { "Max Chest Ticket Luck", 1 },
+    MaxChestWeapon1 = { "Max Chest Weapon", 1 },
+    MaxChestWeapon2 = { "Max Chest Weapon", 2 },
+    MaxHealth1 = { "Max Health", 1 },
+    MaxHealth2 = { "Max Health", 2 },
+    Merchant_AddAmount1 = { "Merchant Add Amount", 1 },
+    Merchant_AddAmount2 = { "Merchant Add Amount", 2 },
+    Merchant_AddCasino = { "Casino Merchant", 1 },
+    Merchant_AddHeisenbot = { "Heisenbot", 1 },
+    Merchant_GambleGarry = { "Gamble Garry", 1 },
+    Perfumer = { "Perfumer", 1 },
+    PerkChoice1 = { "Perk Choice", 1 },
+    PerkChoice2 = { "Perk Choice", 2 },
+    PerkReroll1 = { "Perk Reroll", 1 },
+    PerkReroll2 = { "Perk Reroll", 2 },
+    PerkReroll3 = { "Perk Reroll", 3 },
+    PriceReduction = { "Price Reduction", 1 },
+    SecondWind1 = { "Second Wind", 1 },
+    SecondWind2 = { "Second Wind", 2 },
+    SkillCoodown = { "Skill Cooldown", 1 },
+    SmithingJoe = { "Smithing Joe", 1 },
+    Speed1 = { "Speed", 1 },
+    StartingTicket1 = { "Starting Ticket", 1 },
+    StartingTicket2 = { "Starting Ticket", 2 },
+    StartingUpgrade = { "Starting Upgrade", 1 },
+    TicketConverter = { "Ticket Converter", 1 },
+    TicketLevelUp1 = { "Ticket Level Up", 1 },
+    TicketLevelUp2 = { "Ticket Level Up", 2 },
+    TripleJump = { "Triple Jump", 1 },
+    UpgradeSpecialChest = { "Upgrade Special Chest", 1 },
+    WeaponMerchant_AddAffix1 = { "Weapon Merchant Add Affix", 1 },
+    WeaponMerchant_AddAffix2 = { "Weapon Merchant Add Affix", 2 },
+    WeaponMerchant_AddLoot1 = { "Weapon Merchant Add Loot", 1 },
+    WeaponMerchant_AddLoot2 = { "Weapon Merchant Add Loot", 2 },
+    WeaponStart1 = { "Starting Weapon", 1 },
+    WeaponStart2 = { "Starting Weapon", 2 },
+    WeaponStart3 = { "Starting Weapon", 3 },
+    WeaponUpgradeMerchant_AddReroll = { "Weapon Upgrade Merchant Reroll", 1 },
+}
+N.GADGET_BUNDLE = { GadgetBundle1 = 1, GadgetBundle2 = 2, GadgetBundle3 = 3, GadgetBundle4 = 4, GadgetBundle5 = 5 }
+
+-- upgrade name -> {row for level 1, row for level 2, ...}
+N.META_REWARD_ROWS = {}
+for row, entry in pairs(N.META_REWARD) do
+    local rows = N.META_REWARD_ROWS[entry[1]] or {}
+    rows[entry[2]] = row
+    N.META_REWARD_ROWS[entry[1]] = rows
+end
+
+-- ECompendiumCategoryWithLevel
+N.COMPENDIUM = { Weapons = 0, Enemies = 1, Levels = 2 }
+
+return N

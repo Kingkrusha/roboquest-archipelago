@@ -1,4 +1,155 @@
 # Roboquest Archipelago mod
 
-Not started yet. This folder will hold the UE4SS C++ mod that hooks Roboquest's unlock functions and
-talks to the Archipelago server through APCpp (Option A in the connection design).
+The in-game half of Roboquest Archipelago. It is a [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) mod in
+two parts that load together from `ue4ss/Mods/RoboquestAP`:
+
+- **`dlls/main.dll`** (C++, `src/`): the connection to the Archipelago server through
+  [APCpp](https://github.com/N00byKing/APCpp), the AP profile (which checks were sent, which seed this
+  save belongs to), and the separate save. It gives the Lua scripts a small API, the `RQAP` table.
+- **`Scripts/`** (Lua, `game/RoboquestAP/Scripts`): hooks on the game's unlock functions that turn
+  unlocks into checks, and the calls that hand out received items.
+
+> **Status: first version, not yet run in the game.** The connection, profile, separate save and the
+> rules are tested here (including a full seed against a real Archipelago server). The game hooks use
+> function names recovered from the game's executable and still need a play session to confirm; see
+> [Not confirmed yet](#not-confirmed-yet).
+
+## What it does
+
+| Game event | Check sent |
+|---|---|
+| Entering a stage | `Enter <stage>` |
+| Beating a stage boss | `Defeat the <stage> Boss` |
+| Finding a power crystal | `<stage> Power Crystal` |
+| Picking up a key, the Grappling Hook or the Fire Boots | `Find <key>`, `Find Gadget: ...` |
+| Unlocking a class in a level | `Class Unlock Spot: <class>` |
+| Finishing an NPC quest | `Quest: <quest>` |
+| Buying a basecamp upgrade | `Basecamp Purchase: ...` |
+| Reading a data log | `Data Log: ...` |
+| Steam achievements (the enabled groups) | `Achievement: ...` |
+| New weapon / enemy compendium cards | `Weapon Card N`, `Enemy Card N` |
+
+Received items: Power Crystals, gadgets, keys, classes, the Collector and Endless Mode are unlocked in the
+game once each. Basecamp upgrades are applied at the start of every run. Filler (wrenches, power cells,
+random items, cards, data logs) is applied once, during a run.
+
+Things the game unlocks on its own that are Archipelago items (keys, gadgets, the Collector, Endless Mode)
+are taken back, so they only come from Archipelago. Classes and crystals can't be taken back yet.
+
+**Goal:** beat the final boss while holding the required number of Power Crystals received from
+Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
+
+**DeathLink** works both ways when the seed has it on.
+
+## Installing (Windows)
+
+1. Download `RoboquestAP-<version>.zip` (from the CI run's artifacts until there are releases).
+2. Unzip it into `RoboQuest\RoboQuest\Binaries\Win64` of the game install
+   (Steam: `C:\Program Files (x86)\Steam\steamapps\common\RoboQuest\RoboQuest\Binaries\Win64`).
+   It contains UE4SS itself (`dwmapi.dll` and `ue4ss/`) and the mod; the two must come from the same build.
+3. Copy `ue4ss/Mods/RoboquestAP/config.example.json` to `config.json` next to it and set your slot name
+   and server. Or start the game and use the console (below); the mod writes `config.json` itself.
+4. Start the game. The mod connects on its own when `auto_connect` is on.
+
+To uninstall, delete `dwmapi.dll` and the `ue4ss` folder. Your normal save is untouched (see below).
+
+### Console commands
+
+Open the console with `~` (UE4SS enables it).
+
+| Command | |
+|---|---|
+| `ap_connect <server:port> <slot> [password]` | Saves the connection in `config.json` and connects |
+| `ap_connect` | Reconnects with the saved settings |
+| `ap_status` | Connection, items received, crystals held, goal |
+| `ap_say <text>` | Chat to the multiworld |
+| `ap_disconnect` | |
+| `ap_resync` | Grants every received item again (e.g. after the save was reset) |
+
+The mod logs to `ue4ss/Mods/RoboquestAP/RoboquestAP.log` and the UE4SS console.
+
+### config.json
+
+| Key | Default | |
+|---|---|---|
+| `server` | `archipelago.gg:38281` | `host:port`; `ws://` / `wss://` prefixes are fine |
+| `slot`, `password` | | |
+| `profile` | `archipelago` | Names the AP profile. One profile belongs to one seed: use a new name for a new seed |
+| `auto_connect` | `true` | |
+| `separate_save` | `true` | Use the profile's own save files instead of the normal ones |
+| `save_games_dir` | | Empty means `%LOCALAPPDATA%\RoboQuest\Saved\SaveGames` |
+| `shared_save_patterns` | `*Controls*`, `*Graphics*`, `*Settings*` | Save files that stay shared (settings, key bindings) |
+
+### Separate save
+
+A randomizer run must not touch your normal progress. When the game starts, the mod moves the game's
+save files aside and puts the profile's in their place (a fresh save the first time); when the game
+closes it puts everything back. Settings files stay shared. Before the first swap it also keeps a
+one-time copy of the original folder in `profiles/_save_swap/save_before_archipelago`. If the game
+crashes, the next start notices the swap was still active and recovers before swapping again.
+
+Files live in `ue4ss/Mods/RoboquestAP/profiles/<profile>/` (`ap_state.json` and `SaveGames/`).
+
+## Building
+
+The C++ core builds anywhere with CMake 3.28+ and a C++23 compiler; APCpp and its dependencies are
+fetched by CMake.
+
+```sh
+cmake -S mod -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/rqap_tests                                  # native tests
+lua5.4 mod/tests/lua/run.lua                        # rules tests (fake game)
+./build/rqap_lua_host /tmp/host mod/tests/lua/host_main.lua mod/game/RoboquestAP/Scripts
+python mod/tests/integration/run.py --archipelago <Archipelago checkout> --harness build/rqap_harness
+```
+
+The integration test generates a seed with `apworld/roboquest`, hosts it with Archipelago's MultiServer,
+and plays it with the mod's real connection code: every location checked, every item received, DeathLink
+and goal sent, then a reconnect.
+
+### The mod DLL
+
+`main.dll` is built together with UE4SS on Windows (MSVC), against the RE-UE4SS commit pinned in
+`.github/workflows/mod.yml`:
+
+```powershell
+cmake -S mod -B build-dll -G Ninja -DCMAKE_BUILD_TYPE=Game__Shipping__Win64 -DRQAP_UE4SS_DIR=<RE-UE4SS checkout> -DRQAP_BUILD_TESTS=OFF
+cmake --build build-dll --target RoboquestAP UE4SS proxy
+python mod/tools/package.py --ue4ss-src <RE-UE4SS checkout> --build-dir build-dll --out dist/RoboquestAP.zip
+```
+
+RE-UE4SS needs its private `UEPseudo` submodule, which only GitHub accounts linked to an Epic Games
+account can read ([UE4SS docs](https://docs.ue4ss.com)). For CI, add a
+GitHub token from such an account (classic, `repo` scope) as the repository secret `UEPSEUDO_PAT`; the
+`mod-dll` job builds and packages the zip when it is set and is skipped otherwise.
+
+### Names and IDs
+
+`Scripts/rqap_ids.lua` is generated from `apworld/roboquest/data.py` and the slot data keys in
+`world.py`; CI fails if it is stale. After changing the world, run:
+
+```sh
+python mod/tools/gen_lua_data.py
+```
+
+`Scripts/rqap_names.lua` maps the game's own names (data table rows, `EPermanentReward`) to the
+apworld's; `tests/lua/test_names.lua` checks the two agree.
+
+## Not confirmed yet
+
+These need a play session with UE4SS (and its object dump) to confirm or correct. The mod logs every
+unlock it sees, so one session's `RoboquestAP.log` answers most of them.
+
+- That each hook fires where expected (the Blueprint events on `BP_AGameInstance_C`, native functions
+  called from Blueprints), and the parameter values they carry.
+- Taking back a vanilla unlock with `ClearPermanentRewards` + re-unlocking, and `ResetUnlockedArtefacts`.
+- Basecamp upgrades through `CreateMetaReward(row, false)`, and whether a bought upgrade still applies
+  on its own (it should come from Archipelago instead).
+- Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no
+  reward value, and how to unlock Burger Bill at the basecamp.
+- Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of
+  counter achievements.
+- The save folder (`%LOCALAPPDATA%\RoboQuest\Saved\SaveGames`), that the swap happens before the game
+  reads its save, and whether Steam Cloud interferes with it.
+- Random-item rarity ranges, and wrench / power cell amounts.

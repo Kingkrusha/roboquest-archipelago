@@ -1,0 +1,380 @@
+-- The game side: UE4SS hooks that report unlocks to the logic, and the calls that grant items.
+--
+-- Function and class names come from the game's reflection data (/Script/RoboQuest). Hooks on
+-- Blueprint events use the Blueprint class path. Every game call is wrapped in pcall so a wrong
+-- guess shows up in the log instead of breaking the mod.
+
+local Game = {}
+
+local MODULE = "/Script/RoboQuest."
+local BP_GAME_INSTANCE = "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstance.BP_AGameInstance_C"
+
+local log = function(text) print("[RoboquestAP] " .. tostring(text) .. "\n") end
+
+local ok_helpers, UEHelpers = pcall(require, "UEHelpers")
+if not ok_helpers then
+    UEHelpers = nil
+end
+
+local function valid(object)
+    return object ~= nil and object.IsValid ~= nil and object:IsValid()
+end
+
+local function to_text(value)
+    local kind = type(value)
+    if (kind == "userdata" or kind == "table") and value.ToString then
+        return value:ToString()
+    end
+    return tostring(value)
+end
+
+-- UEHelpers (shipped with UE4SS) first, then a fallback.
+local function from_helpers(name)
+    if UEHelpers and UEHelpers[name] then
+        local ok, result = pcall(UEHelpers[name])
+        if ok and valid(result) then
+            return result
+        end
+    end
+    return nil
+end
+
+local function world()
+    local result = from_helpers("GetWorld")
+    if result then
+        return result
+    end
+    local result = FindFirstOf("World")
+    return valid(result) and result or nil
+end
+
+local function game_instance()
+    local helper = from_helpers("GetGameInstance")
+    if helper then
+        return helper
+    end
+    local w = world()
+    if w then
+        local ok, gi = pcall(function() return w.OwningGameInstance end)
+        if ok and valid(gi) then
+            return gi
+        end
+    end
+    local gi = FindFirstOf("BP_AGameInstance_C")
+    return valid(gi) and gi or nil
+end
+
+local function game_state()
+    local helper = from_helpers("GetGameStateBase")
+    if helper then
+        return helper
+    end
+    local w = world()
+    if not w then
+        return nil
+    end
+    local ok, gs = pcall(function() return w.GameState end)
+    return (ok and valid(gs)) and gs or nil
+end
+
+local function local_player()
+    local gs = game_state()
+    if not gs then
+        return nil
+    end
+    local ok, player = pcall(function() return gs:GetLocalPlayerRef() end)
+    return (ok and valid(player)) and player or nil
+end
+
+local function player_controller()
+    local pc = from_helpers("GetPlayerController")
+    if pc then
+        return pc
+    end
+    pc = FindFirstOf("BP_IngamePlayerController_C")
+    if valid(pc) then
+        return pc
+    end
+    pc = FindFirstOf("BP_APlayerController_C")
+    return valid(pc) and pc or nil
+end
+
+local function game_mode()
+    local helper = from_helpers("GetGameModeBase")
+    if helper then
+        return helper
+    end
+    local w = world()
+    if w then
+        local ok, gm = pcall(function() return w.AuthorityGameMode end)
+        if ok and valid(gm) then
+            return gm
+        end
+    end
+    return nil
+end
+
+-- Calls object:fn(...) and reports failures. Returns ok, result.
+local function call(what, object, fn, ...)
+    if not valid(object) then
+        log(what .. ": object not available")
+        return false
+    end
+    local args = { ... }
+    local ok, result = pcall(function() return object[fn](object, table.unpack(args)) end)
+    if not ok then
+        log(what .. " failed: " .. tostring(result))
+    end
+    return ok, result
+end
+
+-- The adapter rqap_logic.lua uses -------------------------------------------------------------------
+
+Game.adapter = {}
+local A = Game.adapter
+
+function A.ready()
+    return game_instance() ~= nil
+end
+
+-- In a run (not the basecamp or the menu). AGameState.bGameStateGenerator marks the run's game state.
+function A.in_run()
+    local gs = game_state()
+    if not gs or not local_player() then
+        return false
+    end
+    local ok, generator = pcall(function() return gs.bGameStateGenerator end)
+    return ok and generator == true
+end
+
+function A.message(text)
+    log(text)
+end
+
+function A.unlock_permanent_reward(value)
+    return (call("UnlockPermanentReward", game_instance(), "UnlockPermanentReward", value))
+end
+
+function A.has_permanent_reward(value)
+    local ok, result = call("HasPermanentReward", game_instance(), "HasPermanentReward", value)
+    return ok and result == true
+end
+
+function A.clear_permanent_rewards()
+    return (call("ClearPermanentRewards", game_instance(), "ClearPermanentRewards"))
+end
+
+function A.unlock_artefact(row)
+    return (call("UnlockArtefact", game_instance(), "UnlockArtefact", FName(row)))
+end
+
+function A.reset_artefacts()
+    return (call("ResetUnlockedArtefacts", game_instance(), "ResetUnlockedArtefacts"))
+end
+
+function A.unlock_class(row)
+    return (call("UnlockPlayerClass", game_instance(), "UnlockPlayerClass", FName(row)))
+end
+
+function A.add_crystal(level_row)
+    return (call("AddCrystalFound", game_instance(), "AddCrystalFound", FName(level_row)))
+end
+
+function A.create_meta_reward(row)
+    return (call("CreateMetaReward", local_player(), "CreateMetaReward", FName(row), false))
+end
+
+function A.grant_wrench(amount)
+    local player = local_player()
+    if player then
+        return (call("OnGrantWrench", player, "OnGrantWrench", amount, true))
+    end
+    return (call("UpdateWrenchAmount", game_instance(), "UpdateWrenchAmount", amount, "Archipelago"))
+end
+
+function A.grant_power_cells(amount)
+    return (call("OnGrantPowerCell", local_player(), "OnGrantPowerCell", amount))
+end
+
+-- UNCONFIRMED: assumes LootRange is a rarity range (0 common, 1 rare, 2 legendary).
+function A.spawn_random_item(low, high)
+    local player = local_player()
+    local gm = game_mode()
+    if not player or not gm then
+        return false
+    end
+    local ok_loc, location = pcall(function() return player:K2_GetActorLocation() end)
+    if not ok_loc then
+        return false
+    end
+    local ok = call("SpawnPickupWeaponByPowerLevel", gm, "SpawnPickupWeaponByPowerLevel",
+        { X = low, Y = high },
+        { X = location.X, Y = location.Y, Z = location.Z + 50 },
+        { Pitch = 0, Yaw = 0, Roll = 0 },
+        0, 1, {})
+    return ok
+end
+
+function A.grant_missing_card(category)
+    local gs = game_state()
+    local fn = category == 0 and "GetMissingWeaponCards" or "GetMissingEnemyCards"
+    local ok, missing = call(fn, gs, fn)
+    if not ok or missing == nil then
+        return false
+    end
+    local first
+    pcall(function()
+        missing:ForEach(function(_, element)
+            if not first then
+                first = to_text(element:get())
+            end
+        end)
+    end)
+    if not first then
+        return false
+    end
+    return (call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(first), category))
+end
+
+function A.is_story_unlocked(row)
+    local ok, result = call("IsStoryUnlocked", game_instance(), "IsStoryUnlocked", FName(row))
+    return ok and result == true
+end
+
+function A.unlock_story(row)
+    return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
+end
+
+function A.kill_player()
+    return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
+end
+
+function A.current_level()
+    local ok, name = call("GetCurrentLevelName", game_state(), "GetCurrentLevelName")
+    return ok and to_text(name) or nil
+end
+
+function A.is_first_level_of_run()
+    local gs = game_state()
+    if not gs then
+        return false
+    end
+    local ok, generator = pcall(function() return gs.LevelGeneratorRef end)
+    if not ok or not valid(generator) then
+        return false
+    end
+    local ok_call, first = call("IsFirstLevelOfRun", generator, "IsFirstLevelOfRun")
+    return ok_call and first == true
+end
+
+-- Hooks ---------------------------------------------------------------------------------------------
+
+local pending_hooks = {}
+local registered = {}
+
+local function param(p)
+    local kind = type(p)
+    if (kind == "userdata" or kind == "table") and p.get then
+        return p:get()
+    end
+    return p
+end
+
+local function add_hook(path, handler)
+    pending_hooks[#pending_hooks + 1] = { path = path, handler = handler }
+end
+
+-- Registers the hooks whose functions are loaded now. Called again until all are in place, since
+-- Blueprint classes load after the mod starts.
+function Game.register_pending_hooks()
+    if #pending_hooks == 0 then
+        return true
+    end
+    local still_pending = {}
+    for _, hook in ipairs(pending_hooks) do
+        local ok, err = pcall(RegisterHook, hook.path, function(...)
+            local ok_handler, handler_err = pcall(hook.handler, ...)
+            if not ok_handler then
+                log("Hook " .. hook.path .. " failed: " .. tostring(handler_err))
+            end
+        end)
+        if ok then
+            registered[#registered + 1] = hook.path
+            log("Hooked " .. hook.path)
+        else
+            still_pending[#still_pending + 1] = hook
+            hook.error = err
+        end
+    end
+    pending_hooks = still_pending
+    return #pending_hooks == 0
+end
+
+function Game.report_pending_hooks()
+    for _, hook in ipairs(pending_hooks) do
+        log("Could not hook " .. hook.path .. ": " .. tostring(hook.error))
+    end
+end
+
+-- Connects the game's events to the logic. now() returns seconds.
+function Game.install(logic, now)
+    local last_level, last_level_time = nil, -100
+
+    add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
+        logic:on_permanent_reward(param(reward))
+    end)
+    add_hook(BP_GAME_INSTANCE .. ":UnlockArtefact", function(_, row)
+        logic:on_artefact(to_text(param(row)))
+    end)
+    add_hook(BP_GAME_INSTANCE .. ":UnlockPlayerClass", function(_, class)
+        logic:on_class(to_text(param(class)))
+    end)
+    add_hook(BP_GAME_INSTANCE .. ":AddCrystalFound", function(_, level)
+        logic:on_crystal(to_text(param(level)))
+    end)
+    add_hook(MODULE .. "AGameInstance:UnlockAchievement", function(_, id)
+        logic:on_achievement(to_text(param(id)))
+    end)
+    add_hook(MODULE .. "AGameInstance:OnLootCompendiumCard", function(_, card, category)
+        logic:on_card(to_text(param(card)), param(category))
+    end)
+    add_hook(MODULE .. "APlayerController:UnlockStory", function(_, row)
+        logic:on_story(to_text(param(row)))
+    end)
+    add_hook(MODULE .. "Character_Player:OnMulticastLevelGenerationFinished", function()
+        -- Fires for every player in co-op; one report per level is enough.
+        local level = A.current_level()
+        if not level or (level == last_level and now() - last_level_time < 30) then
+            return
+        end
+        last_level, last_level_time = level, now()
+        logic:on_level(level)
+        if A.is_first_level_of_run() then
+            logic:on_run_start()
+        end
+    end)
+    add_hook(MODULE .. "ABossTile:OnBossDeath", function()
+        logic:on_boss_killed(A.current_level())
+    end)
+    add_hook(MODULE .. "Character_Player:CreateMetaReward", function(_, row, just_bought)
+        logic:on_meta_reward(to_text(param(row)), param(just_bought) == true)
+    end)
+    add_hook(MODULE .. "APlayerController:OnClientEndGame", function(_, data)
+        local ok, victory = pcall(function() return param(data).bVictory end)
+        if ok then
+            logic:on_end_game(victory == true)
+        else
+            log("OnClientEndGame: could not read bVictory: " .. tostring(victory))
+        end
+    end)
+    add_hook(MODULE .. "Character_Player:OnPlayerDeath", function(_, dead)
+        local player = local_player()
+        local who = param(dead)
+        if player and valid(who) and who:GetAddress() ~= player:GetAddress() then
+            return -- a co-op partner
+        end
+        logic:on_local_death(now())
+    end)
+end
+
+return Game

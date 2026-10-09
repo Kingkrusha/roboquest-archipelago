@@ -1,0 +1,97 @@
+-- Fakes for testing rqap_logic.lua outside the game.
+local fakes = {}
+
+-- Stands in for the native RQAP bridge. Tests push server updates with queue().
+function fakes.rqap(config)
+    local store, checked, sent = {}, {}, {}
+    local queue = {}
+    local rqap = {
+        version = "test",
+        logs = {},
+        deaths = {},
+        goals = 0,
+        connected_with = nil,
+        sent = sent,
+    }
+    local function copy(value)
+        if type(value) ~= "table" then
+            return value
+        end
+        local result = {}
+        for k, v in pairs(value) do
+            result[k] = copy(v)
+        end
+        return result
+    end
+    function rqap.config()
+        return config or { server = "localhost:38281", slot = "Tester", auto_connect = true }
+    end
+    function rqap.connect(keys) rqap.connected_with = keys end
+    function rqap.disconnect() end
+    function rqap.status() return "connected" end
+    function rqap.poll() return table.remove(queue, 1) end
+    function rqap.queue(update) queue[#queue + 1] = update end
+    function rqap.check(id)
+        if not checked[id] then
+            checked[id] = true
+            sent[#sent + 1] = id
+        end
+    end
+    function rqap.is_checked(id) return checked[id] == true end
+    function rqap.goal() rqap.goals = rqap.goals + 1; store.__goal = true end
+    function rqap.goal_done() return store.__goal == true end
+    function rqap.death(cause) rqap.deaths[#rqap.deaths + 1] = cause end
+    function rqap.say() end
+    -- Values go through a copy, like the real bridge's JSON round trip.
+    function rqap.get(key) return copy(store[key]) end
+    function rqap.set(key, value) store[key] = copy(value) end
+    function rqap.log(text) rqap.logs[#rqap.logs + 1] = text end
+    return rqap
+end
+
+-- A game that records what was done to it.
+function fakes.game()
+    local game = {
+        rewards = {},
+        artefacts = {},
+        classes = {},
+        crystals = {},
+        stories = {},
+        meta = {},
+        calls = {},
+        is_ready = true,
+        running = true,
+        wrenches = 0,
+        power_cells = 0,
+        killed = 0,
+        messages = {},
+        on_unlock = nil, -- set by tests to simulate the hook firing during a grant
+    }
+    local function record(name, value)
+        game.calls[#game.calls + 1] = name .. ":" .. tostring(value)
+        if game.on_unlock then
+            game.on_unlock(name, value)
+        end
+    end
+    function game.ready() return game.is_ready end
+    function game.in_run() return game.running end
+    function game.message(text) game.messages[#game.messages + 1] = text end
+    function game.unlock_permanent_reward(v) game.rewards[v] = true; record("reward", v); return true end
+    function game.has_permanent_reward(v) return game.rewards[v] == true end
+    function game.clear_permanent_rewards() game.rewards = {}; record("clear", ""); return true end
+    function game.unlock_artefact(row) game.artefacts[row] = true; record("artefact", row); return true end
+    function game.reset_artefacts() game.artefacts = {}; record("reset_artefacts", ""); return true end
+    function game.unlock_class(row) game.classes[row] = true; record("class", row); return true end
+    function game.add_crystal(level) game.crystals[level] = true; record("crystal", level); return true end
+    function game.create_meta_reward(row) game.meta[#game.meta + 1] = row; return true end
+    function game.grant_wrench(n) game.wrenches = game.wrenches + n; return true end
+    function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
+    function game.spawn_random_item(low, high) game.item_range = { low, high }; return true end
+    function game.grant_missing_card(category) game.card_category = category; return true end
+    function game.is_story_unlocked(row) return game.stories[row] == true end
+    function game.unlock_story(row) game.stories[row] = true; return true end
+    function game.kill_player() game.killed = game.killed + 1; return true end
+    return game
+end
+
+return fakes

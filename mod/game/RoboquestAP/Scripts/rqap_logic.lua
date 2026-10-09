@@ -1,0 +1,598 @@
+-- The mod's rules: which game events are checks, how received items are granted, and the goal.
+--
+-- Pure Lua with no UE4SS calls, so it can be tested outside the game. It talks to:
+--   rqap  - the native bridge (the RQAP global: connection, AP profile, saved values)
+--   game  - an adapter over the game (rqap_game.lua in the game, a fake in tests/lua)
+--   ids   - rqap_ids.lua (generated from the apworld)
+--   names - rqap_names.lua (game names -> apworld names)
+--
+-- The game adapter's functions return true when they did what was asked. Everything the mod grants
+-- runs with self.granting set, so the unlock hooks it triggers are not mistaken for checks.
+
+local Logic = {}
+Logic.__index = Logic
+
+-- One-shot pickup amounts. UNCONFIRMED balance; tune after playtesting.
+Logic.WRENCH_AMOUNT = 50
+Logic.POWER_CELL_AMOUNT = 10
+
+local function invert(map)
+    local result = {}
+    for k, v in pairs(map) do
+        result[v] = k
+    end
+    return result
+end
+
+local function sorted_keys(map)
+    local keys = {}
+    for k in pairs(map) do
+        keys[#keys + 1] = k
+    end
+    table.sort(keys)
+    return keys
+end
+
+function Logic.new(rqap, game, ids, names)
+    local self = setmetatable({}, Logic)
+    self.rqap = rqap
+    self.game = game
+    self.ids = ids
+    self.names = names
+
+    self.item_names = invert(ids.ITEMS)
+    self.level_row_by_stage = invert(names.LEVEL)
+    self.artefact_row_by_gadget = invert(names.ARTEFACT)
+    self.class_row_by_name = invert(names.CLASS)
+    self.key_by_reward = invert(names.KEY_REWARD)
+    self.item_by_reward = invert(names.ITEM_REWARD)
+    self.filler = {}
+    for _, name in ipairs(ids.COMPENDIUM_FILLER) do
+        self.filler[name] = true
+    end
+    for _, name in ipairs(ids.PICKUP_FILLER) do
+        self.filler[name] = true
+    end
+
+    self.items = {}         -- every item received, in server order (item names)
+    self.counts = {}        -- item name -> how many received
+    self.granting = false
+    self.revoke_rewards = {} -- EPermanentReward values to take back from the game
+    self.revoke_artefacts = false
+    self.deathlink_pending_until = nil
+    self.reported = {}      -- one-time log lines
+    self.slot_data = rqap.get("slot_data") or {}
+    return self
+end
+
+-- Logging ------------------------------------------------------------------------------------------
+
+function Logic:log(text)
+    self.rqap.log(text)
+end
+
+function Logic:log_once(key, text)
+    if not self.reported[key] then
+        self.reported[key] = true
+        self:log(text)
+    end
+end
+
+function Logic:notify(text)
+    self:log(text)
+    self.game.message(text)
+end
+
+-- Connection ---------------------------------------------------------------------------------------
+
+function Logic:connect()
+    self.rqap.connect(self.ids.SLOT_DATA_KEYS)
+end
+
+function Logic:start()
+    local config = self.rqap.config()
+    if config.auto_connect and config.slot ~= "" then
+        self:connect()
+    else
+        self:notify("Archipelago: not connected. Use the console: ap_connect <server:port> <slot> [password]")
+    end
+end
+
+function Logic:option(key, default)
+    local value = self.slot_data[key]
+    if value == nil then
+        return default
+    end
+    return value
+end
+
+function Logic:option_on(key)
+    local value = self:option(key, 0)
+    return value == true or (type(value) == "number" and value ~= 0)
+end
+
+-- Called often from the game thread: picks up what the server sent and applies it.
+function Logic:tick(now)
+    local update = self.rqap.poll()
+    if update then
+        if update.connected then
+            self.slot_data = update.slot_data or {}
+            self.rqap.set("slot_data", self.slot_data)
+            self:notify("Archipelago: connected")
+        end
+        if update.items then
+            self:set_items(update.items)
+        end
+        for _, message in ipairs(update.messages or {}) do
+            self.game.message(message)
+        end
+        for _, death in ipairs(update.deaths or {}) do
+            self:receive_death(death, now)
+        end
+    end
+    if self.game.ready() then
+        self:apply_revocations()
+        self:sync_grants()
+        self:apply_one_shot_items()
+    end
+end
+
+-- Received items -----------------------------------------------------------------------------------
+
+function Logic:set_items(item_ids)
+    self.items = {}
+    self.counts = {}
+    for index, id in ipairs(item_ids) do
+        local name = self.item_names[id]
+        if not name then
+            self:log_once("unknown_item_" .. id, "Received an unknown item id " .. id)
+            name = "?"
+        end
+        self.items[index] = name
+        self.counts[name] = (self.counts[name] or 0) + 1
+    end
+end
+
+function Logic:owns(item)
+    return (self.counts[item] or 0) > 0
+end
+
+function Logic:crystal_count()
+    return self.counts[self.ids.POWER_CRYSTAL] or 0
+end
+
+function Logic:required_crystals()
+    return self:option("required_power_crystals", self.ids.POWER_CRYSTAL_COUNT)
+end
+
+function Logic:starting_class()
+    return self.names.STARTING_CLASS[self:option("starting_class", 0)] or self.ids.STARTING_CLASS
+end
+
+-- Runs fn with the unlock hooks muted. Returns fn's result, false if it raised.
+function Logic:grant(fn)
+    self.granting = true
+    local ok, result = pcall(fn)
+    self.granting = false
+    if not ok then
+        self:log("Grant failed: " .. tostring(result))
+        return false
+    end
+    return result
+end
+
+-- Grants each permanent item once per profile. The game saves what it was given in the profile's
+-- separate save, so "granted" (kept in the AP profile) stays in step with it.
+function Logic:grant_once(key, fn)
+    local granted = self.rqap.get("granted") or {}
+    if granted[key] then
+        return
+    end
+    if self:grant(fn) then
+        granted[key] = true
+        self.rqap.set("granted", granted)
+        self:log("Granted " .. key)
+    end
+end
+
+function Logic:sync_grants()
+    local game = self.game
+    local names = self.names
+
+    local start_class = self:starting_class()
+    self:grant_once("class:" .. start_class, function()
+        return game.unlock_class(self.class_row_by_name[start_class])
+    end)
+
+    for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
+        local stage = self.ids.POWER_CRYSTAL_STAGES[i]
+        self:grant_once("crystal:" .. i, function()
+            return game.add_crystal(self.level_row_by_stage[stage])
+        end)
+    end
+
+    for _, gadget in ipairs(self.ids.GADGETS) do
+        if self:owns(gadget) then
+            self:grant_once("gadget:" .. gadget, function()
+                local ok = game.unlock_artefact(self.artefact_row_by_gadget[gadget])
+                if names.ITEM_REWARD[gadget] then
+                    ok = game.unlock_permanent_reward(names.ITEM_REWARD[gadget]) and ok
+                end
+                return ok
+            end)
+        end
+    end
+
+    for _, key in ipairs(self.ids.STAGE_UNLOCK_ITEMS) do
+        if self:owns(key) then
+            self:grant_once("key:" .. key, function()
+                return game.unlock_permanent_reward(names.KEY_REWARD[key])
+            end)
+        end
+    end
+
+    for _, class in ipairs(self.ids.CLASSES) do
+        if self:owns("Class: " .. class) then
+            self:grant_once("class:" .. class, function()
+                return game.unlock_class(self.class_row_by_name[class])
+            end)
+        end
+    end
+
+    if self:owns("Basecamp: Collector") then
+        self:grant_once("npc:Collector", function()
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"])
+        end)
+    end
+    if self:owns("Basecamp: Burger Bill") then
+        self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
+    end
+    if self:owns(self.ids.ENDLESS_MODE) then
+        self:grant_once("endless", function()
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Endless Mode"])
+        end)
+    end
+end
+
+-- Basecamp upgrades received from Archipelago, as DT_MetaRewards rows.
+function Logic:owned_meta_rewards()
+    local rows = {}
+    for _, upgrade in ipairs(self.ids.BASECAMP_UPGRADES) do
+        local count = self.counts["Basecamp: " .. upgrade.name] or 0
+        local level_rows = self.names.META_REWARD_ROWS[upgrade.name] or {}
+        for level = 1, math.min(count, upgrade.levels) do
+            if level_rows[level] then
+                rows[#rows + 1] = level_rows[level]
+            end
+        end
+    end
+    return rows
+end
+
+-- A run started: apply the basecamp upgrades received from Archipelago for this run.
+-- EXPERIMENTAL: assumes CreateMetaReward(row, false) applies an upgrade the way the board does.
+function Logic:on_run_start()
+    local rows = self:owned_meta_rewards()
+    for _, row in ipairs(rows) do
+        self:grant(function()
+            return self.game.create_meta_reward(row)
+        end)
+    end
+    if #rows > 0 then
+        self:log("Applied " .. #rows .. " Archipelago basecamp upgrades for this run")
+    end
+end
+
+-- One-shot items (filler) are applied once each, in order, while a run is going.
+function Logic:apply_one_shot_items()
+    if not self.game.in_run() then
+        return
+    end
+    local applied = self.rqap.get("items_applied") or 0
+    local start = applied
+    while applied < #self.items do
+        local name = self.items[applied + 1]
+        if self.filler[name] and not self:apply_filler(name) then
+            break
+        end
+        applied = applied + 1
+    end
+    if applied ~= start then
+        self.rqap.set("items_applied", applied)
+    end
+end
+
+function Logic:apply_filler(name)
+    local game = self.game
+    if name == "Wrench" then
+        return self:grant(function() return game.grant_wrench(Logic.WRENCH_AMOUNT) end)
+    elseif name == "Power Cells" then
+        return self:grant(function() return game.grant_power_cells(Logic.POWER_CELL_AMOUNT) end)
+    elseif name == "Random Item" then
+        local low = self:option("pickup_min_rarity", 0)
+        local high = math.max(low, self:option("pickup_max_rarity", 2))
+        return self:grant(function() return game.spawn_random_item(low, high) end)
+    elseif name == "Weapon Card" then
+        self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Weapons) end)
+        return true
+    elseif name == "Enemy Card" then
+        self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Enemies) end)
+        return true
+    elseif name == "Data Log" then
+        -- A data log that is still a check stays in the level for the player to find.
+        local logs_are_checks = self:option_on("data_log_checks")
+        for _, row in ipairs(sorted_keys(self.ids.DATA_LOG)) do
+            local location = self.ids.LOCATIONS[self.ids.DATA_LOG[row]]
+            if not game.is_story_unlocked(row) and (not logs_are_checks or self.rqap.is_checked(location)) then
+                self:grant(function() return game.unlock_story(row) end)
+                break
+            end
+        end
+        return true
+    end
+    return true
+end
+
+-- Locations ----------------------------------------------------------------------------------------
+
+function Logic:check(location_name)
+    if not location_name then
+        return
+    end
+    local id = self.ids.LOCATIONS[location_name]
+    if not id then
+        self:log("Unknown location " .. location_name)
+        return
+    end
+    if not self.rqap.is_checked(id) then
+        self:log("Check: " .. location_name)
+        self.rqap.check(id)
+    end
+end
+
+function Logic:on_permanent_reward(value)
+    if self.granting then
+        return
+    end
+    local name = self.names.PERMANENT_REWARD_NAME[value] or tostring(value)
+    self:log("Game unlocked permanent reward " .. name .. " (" .. value .. ")")
+
+    local key = self.key_by_reward[value]
+    if key then
+        self:check(self.ids.KEY_FIND[key])
+        if not self:owns(key) then
+            self.revoke_rewards[value] = true
+        end
+    end
+    local item = self.item_by_reward[value]
+    if item then
+        self:check(self.ids.GADGET_FIND[item])
+        if not self:owns(item == "Collector" and "Basecamp: Collector" or item) then
+            self.revoke_rewards[value] = true
+        end
+    end
+    local quest = self.names.QUEST_REWARD[value]
+    if quest then
+        self:check(self.ids.QUEST[quest])
+    end
+end
+
+function Logic:on_artefact(row)
+    if self.granting then
+        return
+    end
+    local gadget = self.names.ARTEFACT[row]
+    self:log("Game unlocked gadget " .. tostring(row))
+    if not gadget then
+        return
+    end
+    self:check(self.ids.GADGET_FIND[gadget])
+    if not self:owns(gadget) then
+        self.revoke_artefacts = true
+    end
+end
+
+function Logic:on_class(row)
+    if self.granting then
+        return
+    end
+    local class = self.names.CLASS[row]
+    self:log("Game unlocked class " .. tostring(row))
+    if class then
+        self:check(self.ids.CLASS_SPOT[class])
+        if not self:owns("Class: " .. class) and class ~= self:starting_class() then
+            self:log_once("class_kept_" .. class, "The game unlocked " .. class .. " on its own; the mod can't take it back yet")
+        end
+    end
+end
+
+function Logic:on_crystal(level_row)
+    if self.granting then
+        return
+    end
+    local stage = self.names.LEVEL[level_row]
+    self:log("Game found the power crystal of " .. tostring(level_row))
+    if stage then
+        self:check(self.ids.CRYSTAL_BY_STAGE[stage])
+    end
+end
+
+function Logic:on_story(row)
+    if self.granting then
+        return
+    end
+    self:check(self.ids.DATA_LOG[row])
+end
+
+function Logic:on_level(level_row)
+    local stage = self.names.LEVEL[level_row]
+    if not stage then
+        self:log_once("level_" .. tostring(level_row), "Entered level " .. tostring(level_row) .. " (not a stage the mod knows)")
+        return
+    end
+    self:check(self.ids.STAGE_ENTRY[stage])
+end
+
+function Logic:on_boss_killed(level_row)
+    local stage = self.names.LEVEL[level_row]
+    self:log("Boss defeated in " .. tostring(level_row))
+    if stage then
+        self:check(self.ids.BOSS_BY_STAGE[stage])
+    end
+end
+
+function Logic:on_meta_reward(row, just_bought)
+    if self.granting or not just_bought then
+        return
+    end
+    local entry = self.names.META_REWARD[row]
+    if entry then
+        local purchases = self.ids.BASECAMP_PURCHASE[entry[1]]
+        self:check(purchases and purchases[entry[2]])
+        self:log_once("meta_" .. row, "Bought basecamp upgrade " .. row .. "; its effect comes from Archipelago instead (experimental)")
+        return
+    end
+    local bundle = self.names.GADGET_BUNDLE[row]
+    if bundle then
+        self:check(self.ids.GADGET_BUNDLE_PURCHASE[bundle])
+        return
+    end
+    self:log("Bought unknown basecamp upgrade " .. tostring(row))
+end
+
+function Logic:on_achievement(game_id)
+    self:log("Game achievement " .. tostring(game_id))
+    for location, id in pairs(self:option("achievement_ids", {})) do
+        if id == game_id then
+            self:check(location)
+        end
+    end
+end
+
+function Logic:on_card(card, category)
+    if self.granting then
+        return
+    end
+    local kind
+    if category == self.names.COMPENDIUM.Weapons then
+        kind = "weapon"
+    elseif category == self.names.COMPENDIUM.Enemies then
+        kind = "enemy"
+    else
+        return
+    end
+    local cards = self.rqap.get(kind .. "_cards") or {}
+    if cards[card] then
+        return
+    end
+    cards[card] = true
+    self.rqap.set(kind .. "_cards", cards)
+    local count = 0
+    for _ in pairs(cards) do
+        count = count + 1
+    end
+    local cap = kind == "weapon" and self.ids.WEAPON_CARD_COUNT or self.ids.ENEMY_CARD_COUNT
+    local prefix = kind == "weapon" and "Weapon Card " or "Enemy Card "
+    for i = 1, math.min(count, cap) do
+        self:check(prefix .. i)
+    end
+end
+
+-- Goal ---------------------------------------------------------------------------------------------
+
+function Logic:on_end_game(victory)
+    if not victory then
+        return
+    end
+    local have, need = self:crystal_count(), self:required_crystals()
+    if have >= need then
+        if not self.rqap.goal_done() then
+            self:notify("Archipelago: goal complete!")
+        end
+        self.rqap.goal()
+    else
+        self:notify(("Archipelago: final boss beaten, but you hold %d of %d Power Crystals. Find the rest and win again."):format(have, need))
+    end
+end
+
+-- DeathLink ----------------------------------------------------------------------------------------
+
+function Logic:receive_death(death, now)
+    if not self:option_on("death_link") then
+        return
+    end
+    self:notify(("DeathLink: %s died%s"):format(death.source or "someone",
+        (death.cause and death.cause ~= "") and (" (" .. death.cause .. ")") or ""))
+    if self.game.in_run() then
+        self.deathlink_pending_until = (now or 0) + 10
+        self:grant(function() return self.game.kill_player() end)
+    end
+end
+
+function Logic:on_local_death(now)
+    if self.deathlink_pending_until and (now or 0) <= self.deathlink_pending_until then
+        -- This death came from a DeathLink; don't send it back.
+        self.deathlink_pending_until = nil
+        return
+    end
+    if self:option_on("death_link") then
+        self.rqap.death("Roboquest: " .. self.rqap.config().slot .. " was destroyed")
+    end
+end
+
+-- Taking back vanilla unlocks ----------------------------------------------------------------------
+
+-- Run from tick, outside the game's own unlock call.
+function Logic:apply_revocations()
+    local game = self.game
+    if next(self.revoke_rewards) then
+        local remove = self.revoke_rewards
+        self.revoke_rewards = {}
+        self:grant(function()
+            local keep = {}
+            for value = 0, self.names.PERMANENT_REWARD_MAX do
+                if not remove[value] and game.has_permanent_reward(value) then
+                    keep[#keep + 1] = value
+                end
+            end
+            game.clear_permanent_rewards()
+            for _, value in ipairs(keep) do
+                game.unlock_permanent_reward(value)
+            end
+            return true
+        end)
+        for value in pairs(remove) do
+            self:log("Took back " .. (self.names.PERMANENT_REWARD_NAME[value] or value) .. "; it comes from Archipelago")
+        end
+    end
+    if self.revoke_artefacts then
+        self.revoke_artefacts = false
+        self:grant(function()
+            game.reset_artefacts()
+            for _, gadget in ipairs(self.ids.GADGETS) do
+                if self:owns(gadget) then
+                    game.unlock_artefact(self.artefact_row_by_gadget[gadget])
+                end
+            end
+            return true
+        end)
+        self:log("Took back gadgets the game unlocked on its own; they come from Archipelago")
+    end
+end
+
+-- Console helpers ----------------------------------------------------------------------------------
+
+function Logic:status_text()
+    local config = self.rqap.config()
+    return ("Archipelago %s: %s as %s on %s, %d items, %d/%d Power Crystals, goal %s"):format(
+        self.rqap.version, self.rqap.status(), config.slot ~= "" and config.slot or "(no slot)", config.server,
+        #self.items, self:crystal_count(), self:required_crystals(), self.rqap.goal_done() and "done" or "not done")
+end
+
+-- Forget what was granted, so everything received is granted again (e.g. after the save was reset).
+function Logic:resync()
+    self.rqap.set("granted", nil)
+    self:log("Will grant all received items again")
+end
+
+return Logic
