@@ -374,6 +374,75 @@ function A.unlock_story(row)
     return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
 end
 
+-- Tutorial ------------------------------------------------------------------------------------------
+
+-- True or false; nil while the game instance can't be asked.
+function A.tutorial_done()
+    local gi = game_instance()
+    if not gi then
+        return nil
+    end
+    local ok, done = pcall(function() return gi:IsTutorialValidated() end)
+    if ok and type(done) == "boolean" then
+        return done
+    end
+    return nil
+end
+
+-- Marks the tutorial level and every tutorial tip as done, as if the player had seen them.
+function A.skip_tutorial()
+    local gi = game_instance()
+    local ok = call("SetTutorialCompleted", gi, "SetTutorialCompleted")
+    for _, tip in ipairs({ "Class", "Crystal", "Difficulty", "Gadget", "InfiniteRun", "Sunglasses", "WeaponSorting", "Wrench" }) do
+        local fn = "SetTutorial" .. tip .. "Validate"
+        call(fn, gi, fn)
+    end
+    return ok and A.tutorial_done() ~= false
+end
+
+-- Classes -------------------------------------------------------------------------------------------
+
+function A.current_class()
+    local ok, row = call("GetPlayerClass", game_instance(), "GetPlayerClass")
+    return ok and to_text(row) or nil
+end
+
+function A.select_class(row)
+    return (call("SetPlayerClass", game_instance(), "SetPlayerClass", FName(row)))
+end
+
+-- Unlock splashes -----------------------------------------------------------------------------------
+
+-- The in-game "unlocked" splash (UnlockTextWidget), handed out by the player. nil outside a level.
+local function unlock_widget()
+    local player = local_player()
+    if not player then
+        return nil
+    end
+    local ok, widget = pcall(function() return player:OnBlueprintGetUnlockTextWidget() end)
+    return (ok and valid(widget)) and widget or nil
+end
+
+local SPLASH = {
+    class = function(w, value) w:OnUnlockedClass(FName(value)) end,
+    artefact = function(w, value) w:OnUnlockedArtefact(FName(value), false) end,
+    reward = function(w, value) w:OnUnlockedPermanentReward(value) end,
+    crystal = function(w, value) w:OnUnlockedCrystal(FName(value)) end,
+}
+
+-- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
+function A.show_unlock(kind, value)
+    local widget = unlock_widget()
+    if not widget or not SPLASH[kind] then
+        return false
+    end
+    local ok, err = pcall(SPLASH[kind], widget, value)
+    if not ok then
+        log("Unlock splash for " .. kind .. " " .. tostring(value) .. " failed: " .. tostring(err))
+    end
+    return ok
+end
+
 function A.kill_player()
     return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
 end
@@ -415,8 +484,9 @@ local function param(p)
     return p
 end
 
-local function add_hook(path, handler)
-    pending_hooks[#pending_hooks + 1] = { path = path, handler = handler }
+-- handler runs before a native function (after a Blueprint one); post_handler, if given, after it.
+local function add_hook(path, handler, post_handler)
+    pending_hooks[#pending_hooks + 1] = { path = path, handler = handler, post_handler = post_handler }
 end
 
 -- Registers the hooks whose functions are loaded now. Called again until all are in place, since
@@ -427,12 +497,20 @@ function Game.register_pending_hooks()
     end
     local still_pending = {}
     for _, hook in ipairs(pending_hooks) do
-        local ok, err = pcall(RegisterHook, hook.path, function(...)
-            local ok_handler, handler_err = pcall(hook.handler, ...)
-            if not ok_handler then
-                log("Hook " .. hook.path .. " failed: " .. tostring(handler_err))
+        local function wrap(handler)
+            return function(...)
+                local ok_handler, handler_err = pcall(handler, ...)
+                if not ok_handler then
+                    log("Hook " .. hook.path .. " failed: " .. tostring(handler_err))
+                end
             end
-        end)
+        end
+        local ok, err
+        if hook.post_handler then
+            ok, err = pcall(RegisterHook, hook.path, wrap(hook.handler), wrap(hook.post_handler))
+        else
+            ok, err = pcall(RegisterHook, hook.path, wrap(hook.handler))
+        end
         if ok then
             registered[#registered + 1] = hook.path
             log("Hooked " .. hook.path)
@@ -509,6 +587,39 @@ function Game.install(logic, now)
     }) do
         add_hook(path, level_started)
     end
+    -- Unlock splashes: hidden for things the game unlocks on its own that the mod takes back (the
+    -- splash comes when the item arrives from Archipelago instead).
+    local function splash_hook(fn, kind, value_of)
+        add_hook(MODULE .. "UnlockTextWidget:" .. fn, function() end, function(context, ...)
+            local value = value_of(...)
+            if logic:on_splash(kind, value) == "hide" then
+                local widget = param(context)
+                local ok, err = pcall(function() widget:HideMe() end)
+                log((ok and "Hid the splash for " or "Could not hide the splash for ") .. kind .. " " .. tostring(value)
+                    .. (ok and "" or (": " .. tostring(err))))
+            end
+        end)
+    end
+    splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end)
+    splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end)
+    splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
+    splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end)
+
+    -- Wrench multiplier: scales what the game adds to the wrench total (not what the mod adds).
+    local wrench_contexts = {}
+    add_hook(MODULE .. "AGameInstance:UpdateWrenchAmount", function(_, amount, context)
+        local added = param(amount)
+        local source = to_text(param(context))
+        if not wrench_contexts[source] then
+            wrench_contexts[source] = true
+            log("Wrenches added by the game, from " .. source .. ": " .. tostring(added))
+        end
+        local scaled = logic:scale_wrenches(added)
+        if scaled ~= added then
+            amount:set(scaled)
+        end
+    end)
+
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())
     end)

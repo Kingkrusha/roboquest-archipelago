@@ -145,6 +145,13 @@ function Logic:tick(now)
         self:apply_revocations()
         self:apply_save_revocations()
         self:sync_grants()
+        if not self.save_set_up and self.items_known and self:has_slot_data() then
+            local snapshot = self.game.snapshot()
+            if snapshot then
+                self.save_set_up = true
+                self:setup_save(snapshot)
+            end
+        end
         self:apply_one_shot_items()
     end
 end
@@ -152,6 +159,7 @@ end
 -- Received items -----------------------------------------------------------------------------------
 
 function Logic:set_items(item_ids)
+    self.items_known = true
     self.items = {}
     self.counts = {}
     for index, id in ipairs(item_ids) do
@@ -196,15 +204,106 @@ end
 
 -- Grants each permanent item once per profile. The game saves what it was given in the profile's
 -- separate save, so "granted" (kept in the AP profile) stays in step with it.
-function Logic:grant_once(key, fn)
+-- splash = { kind, value }: the game's unlock splash to show for it, unless the game showed one itself.
+function Logic:grant_once(key, fn, splash)
     local granted = self.rqap.get("granted") or {}
     if granted[key] then
         return
     end
+    self.splashed = {}
     if self:grant(fn) then
         granted[key] = true
         self.rqap.set("granted", granted)
         self:log("Granted " .. key)
+        if splash and not self.splashed[splash[1] .. ":" .. tostring(splash[2])] then
+            self:grant(function() return self.game.show_unlock(splash[1], splash[2]) end)
+        end
+    end
+end
+
+function Logic:forget_grant(key)
+    local granted = self.rqap.get("granted") or {}
+    if granted[key] then
+        granted[key] = nil
+        self.rqap.set("granted", granted)
+    end
+end
+
+-- The seed's options are known (from this session's connection or the last one).
+function Logic:has_slot_data()
+    return next(self.slot_data) ~= nil
+end
+
+-- A class the player may have: the starting class or one received.
+function Logic:class_allowed(row)
+    local class = self.names.CLASS[row]
+    return class == nil or class == self:starting_class() or self:owns("Class: " .. class)
+end
+
+-- Unlock splashes ----------------------------------------------------------------------------------
+
+-- The game is showing its unlock splash. During a grant this is the item arriving, so the mod doesn't
+-- show it again. Otherwise "hide" when it is for something the mod takes back.
+function Logic:on_splash(kind, value)
+    if self.granting then
+        self.splashed = self.splashed or {}
+        self.splashed[kind .. ":" .. tostring(value)] = true
+        return nil
+    end
+    local hide = false
+    if kind == "class" then
+        hide = not self:class_allowed(value)
+    elseif kind == "artefact" then
+        local gadget = self.names.ARTEFACT[value]
+        hide = gadget ~= nil and not self:owns(gadget)
+    elseif kind == "reward" then
+        local item = self.key_by_reward[value] or self.item_by_reward[value]
+        if item == "Collector" then
+            item = "Basecamp: Collector"
+        end
+        hide = item ~= nil and not self:owns(item)
+    elseif kind == "crystal" then
+        hide = not self:granted_crystal_rows()[value]
+    end
+    return hide and "hide" or nil
+end
+
+-- Wrenches -----------------------------------------------------------------------------------------
+
+-- What the game adds to the wrench total, after the seed's multiplier (percent). The mod's own grants
+-- are not scaled.
+function Logic:scale_wrenches(amount)
+    local percent = self:option("wrench_multiplier", 100)
+    if self.granting or type(amount) ~= "number" or amount <= 0 or percent == 100 then
+        return amount
+    end
+    return math.floor(amount * percent / 100 + 0.5)
+end
+
+-- First-time setup of a new save, once the seed's options are known: past the tutorial, and only
+-- the classes the seed allows.
+function Logic:setup_save(snapshot)
+    if not self:has_slot_data() or not self.items_known then
+        return
+    end
+    if self:option("skip_tutorial", 1) ~= 0 and self.game.tutorial_done() == false then
+        local done = self:grant(function() return self.game.skip_tutorial() end)
+        self:log(done and "Skipped the tutorial" or "Could not skip the tutorial")
+    end
+    local pending = {}
+    for row in pairs((snapshot or {}).classes or {}) do
+        if not self:class_allowed(row) then
+            pending[row] = true
+        end
+    end
+    if next(pending) then
+        self:revoke_from_save(pending, self.game.remove_class, "class")
+    end
+    local current = self.game.current_class()
+    if current and not self:class_allowed(current) then
+        local start = self.class_row_by_name[self:starting_class()]
+        self:grant(function() return self.game.select_class(start) end)
+        self:log("Switched to the starting class " .. self:starting_class())
     end
 end
 
@@ -212,16 +311,19 @@ function Logic:sync_grants()
     local game = self.game
     local names = self.names
 
+    if not self:has_slot_data() then
+        return -- the starting class isn't known yet
+    end
     local start_class = self:starting_class()
     self:grant_once("class:" .. start_class, function()
         return game.unlock_class(self.class_row_by_name[start_class])
     end)
 
     for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
-        local stage = self.ids.POWER_CRYSTAL_STAGES[i]
+        local level = self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]
         self:grant_once("crystal:" .. i, function()
-            return game.add_crystal(self.level_row_by_stage[stage])
-        end)
+            return game.add_crystal(level)
+        end, { "crystal", level })
     end
 
     for _, gadget in ipairs(self.ids.GADGETS) do
@@ -232,7 +334,7 @@ function Logic:sync_grants()
                     ok = game.unlock_permanent_reward(names.ITEM_REWARD[gadget]) and ok
                 end
                 return ok
-            end)
+            end, { "artefact", self.artefact_row_by_gadget[gadget] })
         end
     end
 
@@ -240,7 +342,7 @@ function Logic:sync_grants()
         if self:owns(key) then
             self:grant_once("key:" .. key, function()
                 return game.unlock_permanent_reward(names.KEY_REWARD[key])
-            end)
+            end, { "reward", names.KEY_REWARD[key] })
         end
     end
 
@@ -248,14 +350,14 @@ function Logic:sync_grants()
         if self:owns("Class: " .. class) then
             self:grant_once("class:" .. class, function()
                 return game.unlock_class(self.class_row_by_name[class])
-            end)
+            end, { "class", self.class_row_by_name[class] })
         end
     end
 
     if self:owns("Basecamp: Collector") then
         self:grant_once("npc:Collector", function()
             return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"])
-        end)
+        end, { "reward", names.ITEM_REWARD["Collector"] })
     end
     if self:owns("Basecamp: Burger Bill") then
         self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
@@ -466,7 +568,7 @@ function Logic:process_class(row)
     self:log("New class " .. tostring(row))
     if class then
         self:check(self.ids.CLASS_SPOT[class])
-        if not self:owns("Class: " .. class) and class ~= self:starting_class() then
+        if not self:class_allowed(row) then
             self.revoke_classes[row] = true
         end
     end
@@ -514,6 +616,10 @@ function Logic:on_boss_killed(level_row)
     self:log("Boss defeated in " .. tostring(level_row))
     if stage then
         self:check(self.ids.BOSS_BY_STAGE[stage])
+    end
+    local bonus = self:option("boss_wrench_bonus", 0)
+    if bonus > 0 and self:grant(function() return self.game.grant_wrench(bonus) end) then
+        self:notify(("Boss bonus: %d Wrenches"):format(bonus))
     end
 end
 
@@ -672,6 +778,10 @@ function Logic:revoke_from_save(pending, remove, what)
     for _, row in ipairs(sorted_keys(pending)) do
         local taken = self:grant(function() return remove(row) end)
         self:log((taken and "Took back " or "Could not take back ") .. what .. " " .. row .. "; it comes from Archipelago")
+        if taken and what == "class" and self.names.CLASS[row] then
+            -- If it was granted before (e.g. as the default starting class), grant it again when received.
+            self:forget_grant("class:" .. self.names.CLASS[row])
+        end
     end
 end
 

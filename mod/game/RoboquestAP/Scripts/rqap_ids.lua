@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "required_power_crystals", "filler_type", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "death_link", "achievement_ids" },
+    SLOT_DATA_KEYS = { "required_power_crystals", "filler_type", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "boss_wrench_bonus", "death_link", "achievement_ids" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,

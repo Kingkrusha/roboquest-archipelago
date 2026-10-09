@@ -40,3 +40,22 @@ class TestEverythingOff(RoboquestTestBase):
 
     def test_no_endless_mode(self) -> None:
         self.assertEqual(len(self.get_items_by_name(data.ENDLESS_MODE)), 0)
+
+
+class TestRandomStartingClass(RoboquestTestBase):
+    options = {"starting_class": "random", "skip_tutorial": False, "wrench_multiplier": 300}
+
+    def test_starting_class_is_handed_out(self) -> None:
+        start = data.CLASSES[self.world.options.starting_class.value]
+        precollected = {item.name for item in self.multiworld.precollected_items[self.player]}
+        pool = {item.name for item in self.multiworld.itempool}
+        if start != data.STARTING_CLASS:
+            self.assertIn(f"Class: {start}", precollected)
+            self.assertIn(f"Class: {data.STARTING_CLASS}", pool)
+        self.assertNotIn(f"Class: {start}", pool)
+
+    def test_quality_of_life_in_slot_data(self) -> None:
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual(slot_data["skip_tutorial"], 0)
+        self.assertEqual(slot_data["wrench_multiplier"], 300)
+        self.assertEqual(slot_data["boss_wrench_bonus"], 0)

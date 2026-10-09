@@ -114,7 +114,10 @@ class EndlessMode(Toggle):
 
 
 class StartingClass(Choice):
-    """The class you start with. The other classes are items."""
+    """
+    The class you start with. The other classes are items.
+    Sentinel is the Ranger. Set this to "random" for a random starting class.
+    """
 
     display_name = "Starting Class"
     option_guardian = 0
@@ -124,7 +127,32 @@ class StartingClass(Choice):
     option_sentinel = 4
     option_magus = 5
     option_superbot = 6
+    alias_ranger = 4
     default = option_guardian
+
+
+class SkipTutorial(DefaultOnToggle):
+    """A new save starts past the tutorial level and the tutorial tips."""
+
+    display_name = "Skip Tutorial"
+
+
+class WrenchMultiplier(Range):
+    """Multiplies the Wrenches you collect, in percent: 200 doubles them, 100 leaves them as they are."""
+
+    display_name = "Wrench Multiplier"
+    range_start = 100
+    range_end = 1000
+    default = 200
+
+
+class BossWrenchBonus(Range):
+    """Wrenches given for each stage boss you beat, on top of what the game gives."""
+
+    display_name = "Boss Wrench Bonus"
+    range_start = 0
+    range_end = 500
+    default = 0
 
 
 @dataclass
@@ -143,6 +171,9 @@ class RoboquestOptions(PerGameCommonOptions):
     card_checks: CardChecks
     endless_mode: EndlessMode
     starting_class: StartingClass
+    skip_tutorial: SkipTutorial
+    wrench_multiplier: WrenchMultiplier
+    boss_wrench_bonus: BossWrenchBonus
     death_link: DeathLink
 
 
@@ -163,4 +194,5 @@ option_groups = [
         ],
     ),
     OptionGroup("Items", [FillerType, PickupMinRarity, PickupMaxRarity, StartingClass]),
+    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, BossWrenchBonus]),
 ]

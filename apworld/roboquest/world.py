@@ -59,6 +59,9 @@ class RoboquestWorld(World):
             "card_checks",
             "endless_mode",
             "starting_class",
+            "skip_tutorial",
+            "wrench_multiplier",
+            "boss_wrench_bonus",
             "death_link",
         )
         # Lets the mod map achievement checks to the game's own achievement IDs.

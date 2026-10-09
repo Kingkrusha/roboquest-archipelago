@@ -20,7 +20,8 @@ local function setup(slot_data, prepare)
         elseif kind == "crystal" then logic:on_crystal(value)
         end
     end
-    rqap.queue({ connected = true, slot_data = slot_data or { required_power_crystals = 6, death_link = 1, data_log_checks = 1 } })
+    -- On connect the server always sends the received items, even when there are none.
+    rqap.queue({ connected = true, items = {}, slot_data = slot_data or { required_power_crystals = 6, death_link = 1, data_log_checks = 1 } })
     logic:tick(0)
     return logic, rqap, game
 end
@@ -299,4 +300,65 @@ test("a filler item that can't be given yet holds the queue and is logged once",
     logic:tick(0)
     check_eq(game.wrenches, Logic.WRENCH_AMOUNT, "wrench given")
     check_eq(game.power_cells, Logic.POWER_CELL_AMOUNT, "then the power cells")
+end)
+
+test("a new save skips the tutorial unless the seed says otherwise", function()
+    local _, _, game = setup({ skip_tutorial = 1 })
+    check(game.tutorial, "tutorial skipped")
+    local _, _, kept = setup({ skip_tutorial = 0 })
+    check(not kept.tutorial, "tutorial kept")
+end)
+
+test("a random starting class replaces the default one", function()
+    local logic, rqap, game = setup({ starting_class = 2 }, function(game)
+        game.classes.Guardian = true -- every new save starts with the Guardian
+    end)
+    receive(logic, rqap, { "Class: Recon" }) -- the seed hands out the starting class
+    logic:tick(0)
+    check(game.classes.Recon, "Recon unlocked")
+    check(not game.classes.Guardian, "Guardian taken back")
+    check_eq(game.selected_class, "Recon", "Recon selected")
+    -- Guardian is an item in this seed; receiving it unlocks it again.
+    receive(logic, rqap, { "Class: Recon", "Class: Guardian" })
+    check(game.classes.Guardian, "Guardian received")
+end)
+
+test("received items show the game's unlock splash once", function()
+    local logic, rqap, game = setup()
+    -- The game shows the class splash by itself when the class is unlocked; gadgets it doesn't.
+    local unlock_class = game.unlock_class
+    game.unlock_class = function(row)
+        logic:on_splash("class", row)
+        return unlock_class(row)
+    end
+    receive(logic, rqap, { "Class: Engineer", "Jetpack" })
+    local shown = table.concat(game.splashes, ",")
+    check(not shown:find("class:Engineer", 1, true), "the game's own splash is not repeated")
+    check(shown:find("artefact:Jetpack", 1, true), "the mod shows the gadget's splash")
+end)
+
+test("splashes for things the mod takes back are hidden", function()
+    local logic, rqap = setup()
+    receive(logic, rqap, { "Class: Engineer" })
+    check_eq(logic:on_splash("class", "Sentinel"), "hide", "class not received")
+    check_eq(logic:on_splash("class", "Engineer"), nil, "class received")
+    check_eq(logic:on_splash("class", "Guardian"), nil, "starting class")
+    check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.RoadKey), "hide", "key not received")
+    check_eq(logic:on_splash("artefact", "Grapple"), "hide", "gadget not received")
+    check_eq(logic:on_splash("crystal", "Oasis_Corrupt"), "hide", "crystal not received")
+    check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.SnapshotSam), nil, "not an Archipelago item")
+end)
+
+test("wrenches: multiplier on the game's own, bonus for bosses", function()
+    local logic = setup({ wrench_multiplier = 250, boss_wrench_bonus = 40 })
+    check_eq(logic:scale_wrenches(10), 25, "scaled")
+    check_eq(logic:scale_wrenches(-30), -30, "spending is not scaled")
+    local game = logic.game
+    logic:on_boss_killed("Mines")
+    check_eq(game.wrenches, 40, "boss bonus")
+    logic.granting = true
+    check_eq(logic:scale_wrenches(10), 10, "the mod's own grants are not scaled")
+    logic.granting = false
+    local plain = setup({})
+    check_eq(plain:scale_wrenches(10), 10, "no multiplier without the option")
 end)

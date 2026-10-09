@@ -43,6 +43,14 @@ the Collector, Endless Mode) are taken back, so they only come from Archipelago.
 Messages from the multiworld (items received and sent, DeathLink, connection) appear for a few seconds
 in the top-left corner of the screen, and in the log.
 
+**Quality of life** (seed options): a new save skips the tutorial (`skip_tutorial`, on by default);
+the wrenches the game gives are multiplied (`wrench_multiplier`, 200% by default); each stage boss can
+give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class; the
+mod unlocks and selects it and takes the default Guardian away when it isn't the starting class.
+
+The game's own "unlocked" splash appears when an item arrives from Archipelago. When the game unlocks
+something itself that the mod then takes back, its splash is hidden; the check shows in the corner.
+
 **Goal:** beat the final boss while holding the required number of Power Crystals received from
 Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
 
@@ -169,7 +177,10 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   on its own (it should come from Archipelago instead).
 - Which call adds wrenches (`OnGrantWrench` on the player or `UpdateWrenchAmount`; the log shows the
   amounts before and after).
-- The on-screen messages (a UMG widget built at runtime).
+- The on-screen messages (a UMG widget built at runtime), and showing or hiding the game's unlock
+  splash (`UnlockTextWidget`, from `Character_Player:OnBlueprintGetUnlockTextWidget`).
+- Skipping the tutorial (`SetTutorialCompleted` and the `SetTutorial*Validate` tips), the wrench
+  multiplier (on `AGameInstance:UpdateWrenchAmount`) and switching the selected class.
 - The save guard, and Steam Cloud waiting for it.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.

@@ -66,6 +66,9 @@ function fakes.game()
         power_cells = 0,
         killed = 0,
         messages = {},
+        splashes = {},
+        tutorial = false,
+        selected_class = "Guardian",
         on_unlock = nil, -- set by tests to simulate the hook firing during a grant
     }
     local function record(name, value)
@@ -97,6 +100,14 @@ function fakes.game()
     end
     function game.in_run() return game.running end
     function game.current_level() return game.level end
+    function game.tutorial_done() return game.tutorial end
+    function game.skip_tutorial() game.tutorial = true; record("skip_tutorial", ""); return true end
+    function game.current_class() return game.selected_class end
+    function game.select_class(row) game.selected_class = row; record("select_class", row); return true end
+    function game.show_unlock(kind, value)
+        game.splashes[#game.splashes + 1] = kind .. ":" .. tostring(value)
+        return true
+    end
     function game.remove_class(row) game.classes[row] = nil; record("remove_class", row); return true end
     function game.remove_crystal(level) game.crystals[level] = nil; record("remove_crystal", level); return true end
     function game.message(text) game.messages[#game.messages + 1] = text end
