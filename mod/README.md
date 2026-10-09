@@ -82,7 +82,7 @@ The mod logs to `ue4ss/Mods/RoboquestAP/RoboquestAP.log` and the UE4SS console.
 | `auto_connect` | `true` | |
 | `separate_save` | `true` | Use the profile's own save files instead of the normal ones |
 | `save_games_dir` | | Empty means `%LOCALAPPDATA%\RoboQuest\Saved\SaveGames` |
-| `shared_save_patterns` | `*Controls*`, `*Graphics*`, `*Settings*` | Save files that stay shared (settings, key bindings) |
+| `shared_save_patterns` | `*Controls*`, `*Graphics*`, `*Settings*`, `steam_autocloud.vdf` | Files that stay shared (settings, key bindings, Steam's cloud marker) |
 
 ### Separate save
 
@@ -93,6 +93,13 @@ one-time copy of the original folder in `profiles/_save_swap/save_before_archipe
 crashes, the next start notices the swap was still active and recovers before swapping again.
 
 Files live in `ue4ss/Mods/RoboquestAP/profiles/<profile>/` (`ap_state.json` and `SaveGames/`).
+
+**Steam Cloud** syncs the SaveGames folder (`RQProfile.sav` and friends) when the game starts and after
+it exits. The mod swaps the profile's files in after Steam's download at startup and puts the normal
+ones back before the game exits, so Steam only ever uploads the normal save. If the game crashes, the
+randomizer save is still in place when Steam uploads; the next start with the mod notices and puts the
+normal save back (and Steam uploads that). Don't uninstall the mod right after a crash without starting
+the game once; the one-time copy in `profiles/_save_swap/save_before_archipelago` is the fallback.
 
 ## Building
 

@@ -6,5 +6,5 @@
     "auto_connect": true,
     "separate_save": true,
     "save_games_dir": "",
-    "shared_save_patterns": ["*Controls*", "*Graphics*", "*Settings*"]
+    "shared_save_patterns": ["*Controls*", "*Graphics*", "*Settings*", "steam_autocloud.vdf"]
 }

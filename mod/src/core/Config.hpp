@@ -21,7 +21,7 @@ namespace rqap
         // Empty = %LOCALAPPDATA%\RoboQuest\Saved\SaveGames.
         std::string save_games_dir;
         // Save files that stay shared with the normal game (settings, key bindings, graphics).
-        std::vector<std::string> shared_save_patterns = {"*Controls*", "*Graphics*", "*Settings*"};
+        std::vector<std::string> shared_save_patterns = {"*Controls*", "*Graphics*", "*Settings*", "steam_autocloud.vdf"};
 
         static Config load(const std::filesystem::path& file);
         void save(const std::filesystem::path& file) const;
