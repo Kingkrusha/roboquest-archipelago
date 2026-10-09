@@ -61,8 +61,8 @@ class TestRandomStartingClass(RoboquestTestBase):
         self.assertEqual(slot_data["boss_wrench_bonus"], 0)
 
 
-class TestStartingClassByGameName(RoboquestTestBase):
+class TestStartingClassElementalist(RoboquestTestBase):
     options = {"starting_class": "elementalist"}
 
-    def test_elementalist_is_magus(self) -> None:
-        self.assertEqual(data.CLASSES[self.world.options.starting_class.value], "Magus")
+    def test_elementalist(self) -> None:
+        self.assertEqual(data.CLASSES[self.world.options.starting_class.value], "Elementalist")

@@ -56,7 +56,7 @@ end)
 
 test("received items are granted once", function()
     local logic, rqap, game = setup()
-    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Magus", "Power Crystal", "Basecamp: Collector" })
+    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
     check(game.rewards[R.RoadKey], "road key")
     check(game.artefacts.Jetpack, "jetpack")
     check(game.artefacts.Grapple and game.rewards[R.Grapple], "grapple gadget and reward")
@@ -67,7 +67,7 @@ test("received items are granted once", function()
     check_eq(#rqap.sent, 0, "the mod's own grants are not checks")
 
     local calls = #game.calls
-    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Magus", "Power Crystal", "Basecamp: Collector" })
+    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
     check_eq(#game.calls, calls, "nothing granted twice")
 end)
 
@@ -268,7 +268,7 @@ test("a class the game unlocks on its own is a check and is taken back", functio
     receive(logic, rqap, { "Class: Engineer" })
     game.unlock_class("Sentinel")
     logic:tick(0)
-    check(sent_names(rqap)["Class Unlock Spot: Sentinel"], "check sent")
+    check(sent_names(rqap)["Class Unlock Spot: Ranger"], "check sent")
     check(not game.classes.Sentinel, "Sentinel taken back")
     check(game.classes.Engineer, "received class kept")
     check(game.classes.Guardian, "starting class kept")

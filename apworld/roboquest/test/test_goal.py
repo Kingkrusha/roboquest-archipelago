@@ -25,11 +25,11 @@ class TestDefaults(RoboquestTestBase):
 
 
 class TestStartingClass(RoboquestTestBase):
-    options = {"starting_class": "magus"}
+    options = {"starting_class": "magus"}  # the old name still works
 
     def test_starting_class_precollected_and_guardian_in_pool(self) -> None:
-        self.assertIn("Class: Magus", [item.name for item in self.multiworld.precollected_items[self.player]])
-        self.assertEqual(len(self.get_items_by_name("Class: Magus")), 0)
+        self.assertIn("Class: Elementalist", [item.name for item in self.multiworld.precollected_items[self.player]])
+        self.assertEqual(len(self.get_items_by_name("Class: Elementalist")), 0)
         self.assertEqual(len(self.get_items_by_name("Class: Guardian")), 1)
 
 

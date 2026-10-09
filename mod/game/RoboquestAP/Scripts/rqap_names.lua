@@ -82,19 +82,19 @@ N.ARTEFACT = {
     StoryDetector = "Story Detector",
 }
 
--- DT_PlayerClasses row -> class name.
+-- DT_PlayerClasses row -> class name (the game's files call the Ranger Sentinel and the Elementalist Magus).
 N.CLASS = {
     Guardian = "Guardian",
     Commando = "Commando",
     Recon = "Recon",
     Engineer = "Engineer",
-    Sentinel = "Sentinel",
-    Magus = "Magus",
+    Sentinel = "Ranger",
+    Magus = "Elementalist",
     SuperBot = "Superbot",
 }
 
 -- starting_class option value (0-6) -> class name.
-N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Sentinel", "Magus", "Superbot" }
+N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Ranger", "Elementalist", "Superbot" }
 
 -- DT_Levels row -> stage. UNCONFIRMED: Museum, Stadium and Cinema are City zones and may report the
 -- City's row; they are matched by these guessed row names until a play session shows the real ones.

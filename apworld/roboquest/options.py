@@ -116,7 +116,6 @@ class EndlessMode(Toggle):
 class StartingClass(Choice):
     """
     The class you start with. The other classes are items.
-    Sentinel is the Ranger and Magus the Elementalist (their names in the game; either name works).
     Set this to "random" for a random starting class.
     """
 
@@ -125,11 +124,12 @@ class StartingClass(Choice):
     option_commando = 1
     option_recon = 2
     option_engineer = 3
-    option_sentinel = 4
-    option_magus = 5
+    option_ranger = 4
+    option_elementalist = 5
     option_superbot = 6
-    alias_ranger = 4
-    alias_elementalist = 5
+    # The names in the game's files, accepted for older settings.
+    alias_sentinel = 4
+    alias_magus = 5
     default = option_guardian
 
 

@@ -122,8 +122,14 @@ POWER_CRYSTAL_STAGES = (
 
 STAGE_UNLOCK_ITEMS = tuple(stage.unlock for stage in STAGES if stage.unlock)
 
-# DT_PlayerClasses. Sentinel is called "Ranger" on its unlock art.
-CLASSES = ("Guardian", "Commando", "Recon", "Engineer", "Sentinel", "Magus", "Superbot")
+# DT_PlayerClasses, by their names in the game. The game's files call the Ranger "Sentinel" and the
+# Elementalist "Magus" (row names and achievement IDs); the mod maps them.
+CLASSES = ("Guardian", "Commando", "Recon", "Engineer", "Ranger", "Elementalist", "Superbot")
+CLASS_GAME_NAMES = {"Ranger": "Sentinel", "Elementalist": "Magus"}
+
+
+def class_game_name(name: str) -> str:
+    return CLASS_GAME_NAMES.get(name, name)
 UNLOCKABLE_CLASSES = tuple(c for c in CLASSES if c != STARTING_CLASS)
 
 # DT_Artefacts. Grappling Hook and Jetpack are progression, the rest are useful.
@@ -271,7 +277,8 @@ class Achievement(NamedTuple):
 
 CLASS_ACHIEVEMENTS = (
     # Class names in `requires` are turned into class items by rules.py (unless it's the starting class).
-    *(Achievement(f"Achievement: Finish as {c}", f"{c.upper()}_FINISH_GAME", "Moon", (c,), after_goal=True)
+    *(Achievement(f"Achievement: Finish as {c}", f"{class_game_name(c).upper()}_FINISH_GAME", "Moon", (c,),
+                  after_goal=True)
       for c in CLASSES),
     Achievement("Achievement: Engineer Summons", "ENGINEER_SUMMON", "Canyon", ("Engineer",)),
     Achievement("Achievement: Guardian Ammo", "GUARDIAN_AMMO", "Canyon", ("Guardian",)),
