@@ -96,6 +96,9 @@ function fakes.game()
         }
     end
     function game.in_run() return game.running end
+    function game.current_level() return game.level end
+    function game.remove_class(row) game.classes[row] = nil; record("remove_class", row); return true end
+    function game.remove_crystal(level) game.crystals[level] = nil; record("remove_crystal", level); return true end
     function game.message(text) game.messages[#game.messages + 1] = text end
     function game.unlock_permanent_reward(v) game.rewards[v] = true; record("reward", v); return true end
     function game.has_permanent_reward(v) return game.rewards[v] == true end

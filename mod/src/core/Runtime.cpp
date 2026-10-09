@@ -1,6 +1,7 @@
 #include "Runtime.hpp"
 
 #include "Log.hpp"
+#include "SaveGuard.hpp"
 
 namespace fs = std::filesystem;
 
@@ -39,21 +40,24 @@ namespace rqap
 
         if (m_config.separate_save)
         {
-            fs::path save_games = m_config.save_games_dir.empty() ? default_save_games_dir() : fs::path(m_config.save_games_dir);
-            if (save_games.empty())
+            m_save_swap = make_save_swap(m_mod_dir, profile_dir(), m_config);
+            if (!m_save_swap)
             {
                 log("Separate save: no SaveGames folder known on this system; set save_games_dir in config.json");
             }
+            else if (!m_save_swap->activate())
+            {
+                log("Separate save: could not swap in the profile's save files; the normal save stays in use");
+                m_save_swap.reset();
+            }
+            else if (start_save_guard(m_mod_dir, profile_dir()))
+            {
+                log("Separate save: the save guard puts the normal save back after the game closes");
+            }
             else
             {
-                m_save_swap = std::make_unique<SaveSwap>(
-                        SaveSwap::Paths{save_games, profile_dir() / "SaveGames", m_mod_dir / "profiles" / "_save_swap"},
-                        m_config.shared_save_patterns);
-                if (!m_save_swap->activate())
-                {
-                    log("Separate save: could not swap in the profile's save files; the normal save stays in use");
-                    m_save_swap.reset();
-                }
+                log("Separate save: could not start " + save_guard_path(m_mod_dir).string() +
+                    "; the normal save comes back on the next start of the game with the mod");
             }
         }
     }

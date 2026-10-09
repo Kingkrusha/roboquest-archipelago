@@ -132,7 +132,7 @@ jobs:
           cmake -S mod -B build-dll -G Ninja -DCMAKE_BUILD_TYPE=Game__Shipping__Win64 `
             -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
             -DRQAP_UE4SS_DIR="${{ github.workspace }}/RE-UE4SS" -DRQAP_BUILD_TESTS=OFF
-          cmake --build build-dll --target RoboquestAP UE4SS proxy
+          cmake --build build-dll --target RoboquestAP RoboquestAP-SaveGuard UE4SS proxy
 
       - name: Package
         if: steps.access.outputs.ok == 'true'

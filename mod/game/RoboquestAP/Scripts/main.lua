@@ -42,6 +42,7 @@ local function tick()
     if not ok then
         RQAP.log("tick failed: " .. tostring(err))
     end
+    Game.update_overlay()
 end
 
 if LoopInGameThreadWithDelay then

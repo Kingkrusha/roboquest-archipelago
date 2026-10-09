@@ -62,6 +62,8 @@ function Logic.new(rqap, game, ids, names)
     self.dirty = true -- scan the save as soon as it can be read
     self.revoke_rewards = {} -- EPermanentReward values to take back from the game
     self.revoke_artefacts = false
+    self.revoke_classes = {} -- DT_PlayerClasses rows to take back
+    self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
     self.slot_data = rqap.get("slot_data") or {}
@@ -141,6 +143,7 @@ function Logic:tick(now)
             self:scan()
         end
         self:apply_revocations()
+        self:apply_save_revocations()
         self:sync_grants()
         self:apply_one_shot_items()
     end
@@ -302,8 +305,12 @@ function Logic:apply_one_shot_items()
     local start = applied
     while applied < #self.items do
         local name = self.items[applied + 1]
-        if self.filler[name] and not self:apply_filler(name) then
-            break
+        if self.filler[name] then
+            if not self:apply_filler(name) then
+                self:log_once("filler_wait_" .. (applied + 1), "Could not give " .. name .. " yet; trying again")
+                break
+            end
+            self:log("Gave " .. name)
         end
         applied = applied + 1
     end
@@ -460,7 +467,7 @@ function Logic:process_class(row)
     if class then
         self:check(self.ids.CLASS_SPOT[class])
         if not self:owns("Class: " .. class) and class ~= self:starting_class() then
-            self:log_once("class_kept_" .. class, "The game unlocked " .. class .. " on its own; the mod can't take it back yet")
+            self.revoke_classes[row] = true
         end
     end
 end
@@ -471,6 +478,19 @@ function Logic:process_crystal(level_row)
     if stage then
         self:check(self.ids.CRYSTAL_BY_STAGE[stage])
     end
+    if not self:granted_crystal_rows()[level_row] then
+        self.revoke_crystals[level_row] = true
+    end
+end
+
+-- The game's crystals stand for the Power Crystals received: the first N stages' crystals for N
+-- received, so the game's own count matches.
+function Logic:granted_crystal_rows()
+    local rows = {}
+    for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
+        rows[self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]] = true
+    end
+    return rows
 end
 
 function Logic:on_story(row)
@@ -586,6 +606,7 @@ function Logic:receive_death(death, now)
 end
 
 function Logic:on_local_death(now)
+    self:log("Died")
     if self.deathlink_pending_until and (now or 0) <= self.deathlink_pending_until then
         -- This death came from a DeathLink; don't send it back.
         self.deathlink_pending_until = nil
@@ -646,6 +667,27 @@ function Logic:apply_revocations()
     end
 end
 
+-- Classes and crystals the game unlocked on its own: removed from the save.
+function Logic:revoke_from_save(pending, remove, what)
+    for _, row in ipairs(sorted_keys(pending)) do
+        local taken = self:grant(function() return remove(row) end)
+        self:log((taken and "Took back " or "Could not take back ") .. what .. " " .. row .. "; it comes from Archipelago")
+    end
+end
+
+function Logic:apply_save_revocations()
+    if next(self.revoke_classes) then
+        local pending = self.revoke_classes
+        self.revoke_classes = {}
+        self:revoke_from_save(pending, self.game.remove_class, "class")
+    end
+    if next(self.revoke_crystals) then
+        local pending = self.revoke_crystals
+        self.revoke_crystals = {}
+        self:revoke_from_save(pending, self.game.remove_crystal, "the Power Crystal of")
+    end
+end
+
 -- Console helpers ----------------------------------------------------------------------------------
 
 function Logic:status_text()
@@ -653,6 +695,7 @@ function Logic:status_text()
     return ("Archipelago %s: %s as %s on %s, %d items, %d/%d Power Crystals, goal %s"):format(
         self.rqap.version, self.rqap.status(), config.slot ~= "" and config.slot or "(no slot)", config.server,
         #self.items, self:crystal_count(), self:required_crystals(), self.rqap.goal_done() and "done" or "not done")
+        .. (", %s, level %s"):format(self.game.in_run() and "in a run" or "not in a run", tostring(self.game.current_level()))
 end
 
 -- Forget what was granted, so everything received is granted again (e.g. after the save was reset).

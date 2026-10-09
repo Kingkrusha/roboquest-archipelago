@@ -13,6 +13,9 @@ local BP_INGAME_CONTROLLER = "/Game/Blueprint/Player/BP_IngamePlayerController.B
 
 local log = function(text) print("[RoboquestAP] " .. tostring(text) .. "\n") end
 
+local Overlay = require("rqap_overlay")
+local clock = os.clock
+
 local ok_helpers, UEHelpers = pcall(require, "UEHelpers")
 if not ok_helpers then
     UEHelpers = nil
@@ -139,18 +142,24 @@ function A.ready()
     return game_instance() ~= nil
 end
 
--- In a run (not the basecamp or the menu). AGameState.bGameStateGenerator marks the run's game state.
+-- In a run (not the basecamp or the menu): the player exists and the game state is the run's
+-- (AGameState.bGameStateGenerator) or reports a level (the basecamp reports "None").
 function A.in_run()
     local gs = game_state()
     if not gs or not local_player() then
         return false
     end
     local ok, generator = pcall(function() return gs.bGameStateGenerator end)
-    return ok and generator == true
+    if ok and generator == true then
+        return true
+    end
+    local level = A.current_level()
+    return level ~= nil and level ~= "" and level ~= "None"
 end
 
 function A.message(text)
     log(text)
+    Overlay.show(text, clock())
 end
 
 -- The profile save object (BP_SaveGame_Profile_C) that holds the player's unlocks.
@@ -251,16 +260,65 @@ function A.add_crystal(level_row)
     return (call("AddCrystalFound", game_instance(), "AddCrystalFound", FName(level_row)))
 end
 
+-- Removes one element from a save collection (TSet or TMap) and the player's runtime copy if it
+-- has one. True if it is gone from the save afterwards.
+local function remove_from(property, key)
+    local profile = save_profile()
+    if not profile then
+        return false
+    end
+    local ok, err = pcall(function() profile[property]:Remove(FName(key)) end)
+    if not ok then
+        log("Removing " .. key .. " from " .. property .. " failed: " .. tostring(err))
+        return false
+    end
+    local player = local_player()
+    if player then
+        pcall(function() player[property]:Remove(FName(key)) end)
+    end
+    local ok_check, still = pcall(function() return profile[property]:Contains(FName(key)) end)
+    return not (ok_check and still == true)
+end
+
+function A.remove_class(row)
+    return remove_from("UnlockedPlayerClasses", row)
+end
+
+function A.remove_crystal(level_row)
+    return remove_from("CrystalsFound", level_row)
+end
+
 function A.create_meta_reward(row)
     return (call("CreateMetaReward", local_player(), "CreateMetaReward", FName(row), false))
 end
 
+local function wrench_amounts()
+    local ok_gi, gi_amount = pcall(function() return game_instance():GetWrenchAmount() end)
+    local ok_player, player_amount = pcall(function() return local_player():GetWrenchAmount() end)
+    return ok_gi and gi_amount or nil, ok_player and player_amount or nil
+end
+
+-- UNCONFIRMED which of the two adds wrenches; the amounts before and after are logged to find out.
 function A.grant_wrench(amount)
+    local gi_before, player_before = wrench_amounts()
     local player = local_player()
     if player then
-        return (call("OnGrantWrench", player, "OnGrantWrench", amount, true))
+        call("OnGrantWrench", player, "OnGrantWrench", amount, true)
     end
-    return (call("UpdateWrenchAmount", game_instance(), "UpdateWrenchAmount", amount, "Archipelago"))
+    local gi_after, player_after = wrench_amounts()
+    local function grew(before, after)
+        return before ~= nil and after ~= nil and after > before
+    end
+    if not grew(gi_before, gi_after) and not grew(player_before, player_after) then
+        call("UpdateWrenchAmount", game_instance(), "UpdateWrenchAmount", amount, "Archipelago")
+        gi_after, player_after = wrench_amounts()
+    end
+    log(("Wrenches: game %s -> %s, player %s -> %s"):format(tostring(gi_before), tostring(gi_after),
+        tostring(player_before), tostring(player_after)))
+    if gi_before == nil and player_before == nil then
+        return true -- can't tell; don't hold up the items after it
+    end
+    return grew(gi_before, gi_after) or grew(player_before, player_after)
 end
 
 function A.grant_power_cells(amount)
@@ -325,17 +383,23 @@ function A.current_level()
     return ok and to_text(name) or nil
 end
 
+-- True or false from the level generator; nil when the generator can't be found.
 function A.is_first_level_of_run()
-    local gs = game_state()
-    if not gs then
-        return false
+    local sources = {
+        function() return game_state().LevelGeneratorRef end,
+        function() return player_controller():GetLevelGeneratorRef() end,
+        function() return local_player():GetLevelGeneratorRef() end,
+    }
+    for _, source in ipairs(sources) do
+        local ok, generator = pcall(source)
+        if ok and valid(generator) then
+            local ok_call, first = pcall(function() return generator:IsFirstLevelOfRun() end)
+            if ok_call and type(first) == "boolean" then
+                return first
+            end
+        end
     end
-    local ok, generator = pcall(function() return gs.LevelGeneratorRef end)
-    if not ok or not valid(generator) then
-        return false
-    end
-    local ok_call, first = call("IsFirstLevelOfRun", generator, "IsFirstLevelOfRun")
-    return ok_call and first == true
+    return nil
 end
 
 -- Hooks ---------------------------------------------------------------------------------------------
@@ -387,8 +451,14 @@ function Game.report_pending_hooks()
     end
 end
 
+-- Shows and expires on-screen messages. Call from the game thread.
+function Game.update_overlay()
+    Overlay.update(clock(), game_instance())
+end
+
 -- Connects the game's events to the logic. now() returns seconds.
 function Game.install(logic, now)
+    clock = now
     local last_level, last_level_time = nil, -100
 
     add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
@@ -422,7 +492,12 @@ function Game.install(logic, now)
         end
         last_level, last_level_time = level, now()
         logic:on_level(level)
-        if A.is_first_level_of_run() then
+        -- Every run starts in the Canyon; that stands in when the level generator can't be asked.
+        local first = A.is_first_level_of_run()
+        if first == nil then
+            first = level == "Canyon"
+        end
+        if first then
             logic:on_run_start()
         end
     end

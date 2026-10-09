@@ -24,8 +24,10 @@ add_library(rqap_core STATIC
     src/core/Config.cpp
     src/core/Json.cpp
     src/core/Log.cpp
+    src/core/Process.cpp
     src/core/Profile.cpp
     src/core/Runtime.cpp
+    src/core/SaveGuard.cpp
     src/core/SaveSwap.cpp
 )
 target_include_directories(rqap_core PUBLIC src)
@@ -34,6 +36,14 @@ if(MSVC)
     target_compile_options(rqap_core PRIVATE /W4 /utf-8 /permissive-)
 else()
     target_compile_options(rqap_core PRIVATE -Wall -Wextra)
+endif()
+
+# Restores the normal save after the game closes; ships next to main.dll.
+add_executable(RoboquestAP-SaveGuard src/guard/main.cpp)
+target_link_libraries(RoboquestAP-SaveGuard PRIVATE rqap_core)
+if(MSVC)
+    # No console window: it is a Windows-subsystem program with a wmain entry point.
+    target_link_options(RoboquestAP-SaveGuard PRIVATE /SUBSYSTEM:WINDOWS /ENTRY:wmainCRTStartup)
 endif()
 
 if(RQAP_UE4SS_DIR)
@@ -60,9 +70,12 @@ if(RQAP_BUILD_TESTS)
         tests/cpp/test_main.cpp
         tests/cpp/test_profile.cpp
         tests/cpp/test_save_swap.cpp
+        tests/cpp/test_save_guard.cpp
         tests/cpp/test_runtime.cpp
     )
     target_link_libraries(rqap_tests PRIVATE rqap_core)
+    add_dependencies(rqap_tests RoboquestAP-SaveGuard)
+    target_compile_definitions(rqap_tests PRIVATE RQAP_SAVE_GUARD_EXE="$<TARGET_FILE:RoboquestAP-SaveGuard>")
     add_test(NAME rqap_tests COMMAND rqap_tests)
 
     # Connects to a real Archipelago server; driven by tests/integration/run.py.

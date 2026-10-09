@@ -19,6 +19,7 @@ namespace rqap
     fs::path SaveSwap::backup_dir() const { return m_paths.state_dir / "normal_save_backup"; }
     fs::path SaveSwap::pristine_dir() const { return m_paths.state_dir / "save_before_archipelago"; }
     fs::path SaveSwap::marker_file() const { return m_paths.state_dir / "swap_active.txt"; }
+    fs::path SaveSwap::stored_marker_file() const { return m_paths.state_dir / "swap_profile_stored.txt"; }
 
     bool SaveSwap::is_active() const
     {
@@ -148,10 +149,12 @@ namespace rqap
             // The previous session ended without restoring (crash or forced exit). SaveGames holds this
             // profile's progress and the normal save is still in the backup folder.
             log("Save swap: previous session did not exit cleanly; keeping its Archipelago progress");
-            if (!copy_swappable(m_paths.save_games, m_paths.profile_store))
+            // Unless an interrupted restore already stored it (SaveGames may then hold part of the normal save).
+            if (!fs::exists(stored_marker_file()) && !copy_swappable(m_paths.save_games, m_paths.profile_store))
             {
                 return false;
             }
+            fs::remove(stored_marker_file(), ec);
         }
         else
         {
@@ -181,16 +184,24 @@ namespace rqap
             return true;
         }
         std::error_code ec;
-        fs::create_directories(m_paths.profile_store, ec);
-        if (!remove_swappable(m_paths.profile_store) || !copy_swappable(m_paths.save_games, m_paths.profile_store))
+        // Two steps, each safe to repeat: store the profile's files, then put the normal ones back. A
+        // second marker records that the first step is done, so retrying after a failed second step
+        // never stores a half-restored SaveGames as the profile's progress.
+        if (!fs::exists(stored_marker_file()))
         {
-            return false;
+            fs::create_directories(m_paths.profile_store, ec);
+            if (!remove_swappable(m_paths.profile_store) || !copy_swappable(m_paths.save_games, m_paths.profile_store))
+            {
+                return false;
+            }
+            std::ofstream(stored_marker_file()) << "The Archipelago profile's save files are stored; SaveGames is being restored.\n";
         }
         if (!remove_swappable(m_paths.save_games) || !copy_swappable(backup_dir(), m_paths.save_games))
         {
             return false;
         }
         fs::remove(marker_file(), ec);
+        fs::remove(stored_marker_file(), ec);
         log("Save swap: normal save restored");
         return true;
     }

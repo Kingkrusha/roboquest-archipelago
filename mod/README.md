@@ -9,10 +9,10 @@ two parts that load together from `ue4ss/Mods/RoboquestAP`:
 - **`Scripts/`** (Lua, `game/RoboquestAP/Scripts`): hooks on the game's unlock functions that turn
   unlocks into checks, and the calls that hand out received items.
 
-> **Status: first version, not yet run in the game.** The connection, profile, separate save and the
-> rules are tested here (including a full seed against a real Archipelago server). The game hooks use
-> function names recovered from the game's executable and still need a play session to confirm; see
-> [Not confirmed yet](#not-confirmed-yet).
+> **Status: early test builds.** The connection, profile, separate save and the rules are tested here
+> (including a full seed against a real Archipelago server). A first play session confirmed the
+> connection, stage entry, boss, class spot and basecamp purchase checks, and keys, gadgets and classes
+> arriving; the rest is listed under [Not confirmed yet](#not-confirmed-yet).
 
 ## What it does
 
@@ -37,8 +37,11 @@ Received items: Power Crystals, gadgets, keys, classes, the Collector and Endles
 game once each. Basecamp upgrades are applied at the start of every run. Filler (wrenches, power cells,
 random items, cards, data logs) is applied once, during a run.
 
-Things the game unlocks on its own that are Archipelago items (keys, gadgets, the Collector, Endless Mode)
-are taken back, so they only come from Archipelago. Classes and crystals can't be taken back yet.
+Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
+the Collector, Endless Mode) are taken back, so they only come from Archipelago.
+
+Messages from the multiworld (items received and sent, DeathLink, connection) appear for a few seconds
+in the top-left corner of the screen, and in the log.
 
 **Goal:** beat the final boss while holding the required number of Power Crystals received from
 Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
@@ -87,19 +90,25 @@ The mod logs to `ue4ss/Mods/RoboquestAP/RoboquestAP.log` and the UE4SS console.
 ### Separate save
 
 A randomizer run must not touch your normal progress. When the game starts, the mod moves the game's
-save files aside and puts the profile's in their place (a fresh save the first time); when the game
-closes it puts everything back. Settings files stay shared. Before the first swap it also keeps a
-one-time copy of the original folder in `profiles/_save_swap/save_before_archipelago`. If the game
-crashes, the next start notices the swap was still active and recovers before swapping again.
+save files aside and puts the profile's in their place (a fresh save the first time). Settings files
+stay shared. Before the first swap it also keeps a one-time copy of the original folder in
+`profiles/_save_swap/save_before_archipelago`.
+
+The game doesn't let mods run anything reliably while it exits, so the normal save is put back by a
+small helper, `dlls/RoboquestAP-SaveGuard.exe`: the mod starts it with the game, it waits until the game
+process has ended (a normal quit or a crash) and then restores, logging to `SaveGuard.log`. If even
+that doesn't happen (the helper was killed or is missing), the next start of the game with the mod
+notices the swap was still active and recovers before swapping again.
 
 Files live in `ue4ss/Mods/RoboquestAP/profiles/<profile>/` (`ap_state.json` and `SaveGames/`).
 
 **Steam Cloud** syncs the SaveGames folder (`RQProfile.sav` and friends) when the game starts and after
-it exits. The mod swaps the profile's files in after Steam's download at startup and puts the normal
-ones back before the game exits, so Steam only ever uploads the normal save. If the game crashes, the
-randomizer save is still in place when Steam uploads; the next start with the mod notices and puts the
-normal save back (and Steam uploads that). Don't uninstall the mod right after a crash without starting
-the game once; the one-time copy in `profiles/_save_swap/save_before_archipelago` is the fallback.
+it exits. The mod swaps the profile's files in after Steam's download at startup. The save guard is
+started by the game, so Steam should count it as part of the game and upload only after it has put the
+normal save back. **Not confirmed yet**: until it is, keep Steam Cloud off for Roboquest while playing
+with the mod. Don't uninstall the mod while the swap is active (`profiles/_save_swap/swap_active.txt`
+exists) without starting the game once; the one-time copy in `profiles/_save_swap/save_before_archipelago`
+is the fallback.
 
 ## Building
 
@@ -126,7 +135,7 @@ and goal sent, then a reconnect.
 
 ```powershell
 cmake -S mod -B build-dll -G Ninja -DCMAKE_BUILD_TYPE=Game__Shipping__Win64 -DRQAP_UE4SS_DIR=<RE-UE4SS checkout> -DRQAP_BUILD_TESTS=OFF
-cmake --build build-dll --target RoboquestAP UE4SS proxy
+cmake --build build-dll --target RoboquestAP RoboquestAP-SaveGuard UE4SS proxy
 python mod/tools/package.py --ue4ss-src <RE-UE4SS checkout> --build-dir build-dll --out dist/RoboquestAP.zip
 ```
 
@@ -152,11 +161,16 @@ apworld's; `tests/lua/test_names.lua` checks the two agree.
 These need a play session with UE4SS (and its object dump) to confirm or correct. The mod logs every
 unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 
-- That each hook fires where expected (the Blueprint events on `BP_AGameInstance_C`, native functions
-  called from Blueprints), and the parameter values they carry.
-- Taking back a vanilla unlock with `ClearPermanentRewards` + re-unlocking, and `ResetUnlockedArtefacts`.
+- The end-of-run hooks (none fired in the first session) and the start of a run (the level generator's
+  `IsFirstLevelOfRun`, with the Canyon as fallback).
+- Taking back a vanilla unlock with `ClearPermanentRewards` + re-unlocking, `ResetUnlockedArtefacts`,
+  and removing classes and crystals from the save.
 - Basecamp upgrades through `CreateMetaReward(row, false)`, and whether a bought upgrade still applies
   on its own (it should come from Archipelago instead).
+- Which call adds wrenches (`OnGrantWrench` on the player or `UpdateWrenchAmount`; the log shows the
+  amounts before and after).
+- The on-screen messages (a UMG widget built at runtime).
+- The save guard, and Steam Cloud waiting for it.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.
 - Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of

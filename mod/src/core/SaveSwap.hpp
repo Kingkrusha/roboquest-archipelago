@@ -12,11 +12,12 @@ namespace rqap
     // the AP profile's own copies; the player's normal files wait in a backup folder:
     //
     //   activate()   (game start)  normal files  -> <backup>, AP profile files -> SaveGames
-    //   deactivate() (game exit)   SaveGames     -> AP profile store, <backup>  -> SaveGames
+    //   deactivate() (after exit)  SaveGames     -> AP profile store, <backup>  -> SaveGames
     //
-    // A marker file records that a swap is active. If the game crashes or is killed before
-    // deactivate() runs, the next activate() sees the marker, knows SaveGames holds AP data, stores it
-    // and leaves the backup untouched. The very first activation also copies every file to a
+    // A marker file records that a swap is active. If deactivate() never runs (see SaveGuard.hpp), the
+    // next activate() sees the marker, knows SaveGames holds AP data, stores it and leaves the backup
+    // untouched. A second marker records that deactivate() already stored the AP data, so a restore
+    // that stops halfway can be repeated. The very first activation also copies every file to a
     // one-time "before archipelago" folder that is never modified afterwards.
     //
     // Files matching a shared pattern (settings, controls, graphics) are never moved.
@@ -40,6 +41,7 @@ namespace rqap
         std::filesystem::path backup_dir() const;
         std::filesystem::path pristine_dir() const;
         std::filesystem::path marker_file() const;
+        std::filesystem::path stored_marker_file() const;
 
         // Simple glob: '*' matches any run of characters, '?' one character. Case-insensitive.
         static bool matches(const std::string& pattern, const std::string& name);

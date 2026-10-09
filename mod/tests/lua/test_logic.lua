@@ -248,3 +248,55 @@ test("no deathlink when off", function()
     check_eq(game.killed, 0, "not killed")
     check_eq(#rqap.deaths, 0, "not sent")
 end)
+
+test("a class the game unlocks on its own is a check and is taken back", function()
+    local logic, rqap, game = setup({ starting_class = 0 })
+    receive(logic, rqap, { "Class: Engineer" })
+    game.unlock_class("Sentinel")
+    logic:tick(0)
+    check(sent_names(rqap)["Class Unlock Spot: Sentinel"], "check sent")
+    check(not game.classes.Sentinel, "Sentinel taken back")
+    check(game.classes.Engineer, "received class kept")
+    check(game.classes.Guardian, "starting class kept")
+    -- Removing it is not a new unlock, and finding it again is not a second check.
+    game.unlock_class("Sentinel")
+    logic:tick(0)
+    check_eq(#rqap.sent, 1, "one check")
+end)
+
+test("crystals the game adds on its own are taken back unless received", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Power Crystal" })
+    local first = logic.level_row_by_stage[ids.POWER_CRYSTAL_STAGES[1]]
+    local second = logic.level_row_by_stage[ids.POWER_CRYSTAL_STAGES[2]]
+    check(game.crystals[first], "received crystal granted")
+    game.add_crystal(second)
+    game.add_crystal(first) -- already held: nothing new
+    logic:tick(0)
+    check(sent_names(rqap)[ids.POWER_CRYSTAL_STAGES[2] .. " Power Crystal"], "check sent")
+    check(not game.crystals[second], "found crystal taken back")
+    check(game.crystals[first], "received crystal kept")
+    check_eq(logic:crystal_count(), 1, "one crystal")
+end)
+
+test("a filler item that can't be given yet holds the queue and is logged once", function()
+    local logic, rqap, game = setup()
+    local can_give = false
+    game.grant_wrench = function(n)
+        if not can_give then return false end
+        game.wrenches = game.wrenches + n
+        return true
+    end
+    receive(logic, rqap, { "Wrench", "Power Cells" })
+    logic:tick(0)
+    check_eq(game.power_cells, 0, "waits behind the wrench")
+    local waits = 0
+    for _, line in ipairs(rqap.logs) do
+        if line:find("Could not give Wrench", 1, true) then waits = waits + 1 end
+    end
+    check_eq(waits, 1, "logged once")
+    can_give = true
+    logic:tick(0)
+    check_eq(game.wrenches, Logic.WRENCH_AMOUNT, "wrench given")
+    check_eq(game.power_cells, Logic.POWER_CELL_AMOUNT, "then the power cells")
+end)

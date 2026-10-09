@@ -17,7 +17,11 @@ struct TempDir
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);
     }
-    ~TempDir() { std::filesystem::remove_all(path); }
+    ~TempDir()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(path, ec);
+    }
 };
 
 inline void write_file(const std::filesystem::path& file, const std::string& text)

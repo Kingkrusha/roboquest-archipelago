@@ -6,7 +6,8 @@ Zip layout (unzip into RoboQuest\\RoboQuest\\Binaries\\Win64):
     dwmapi.dll                      UE4SS's loader
     ue4ss/UE4SS.dll, UE4SS-settings.ini
     ue4ss/Mods/...                  UE4SS's standard mods (console, keybinds, shared Lua helpers)
-    ue4ss/Mods/RoboquestAP/         this mod: dlls/main.dll, Scripts/, enabled.txt, config.example.json
+    ue4ss/Mods/RoboquestAP/         this mod: dlls/main.dll and RoboquestAP-SaveGuard.exe, Scripts/, enabled.txt,
+                                    config.example.json
 
 A C++ mod only works with the exact UE4SS build it was compiled against, so the two ship together.
 """
@@ -74,6 +75,7 @@ def main() -> int:
         shutil.copytree(MOD_DIR, mod)
         (mod / "dlls").mkdir()
         shutil.copy2(find_one(args.build_dir, "main.dll"), mod / "dlls" / "main.dll")
+        shutil.copy2(find_one(args.build_dir, "RoboquestAP-SaveGuard.exe"), mod / "dlls" / "RoboquestAP-SaveGuard.exe")
 
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
