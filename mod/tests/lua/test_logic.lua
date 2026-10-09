@@ -155,7 +155,7 @@ test("unlocks are found by scanning even without a hook", function()
     check(sent_names(rqap)["Find Fields Key"], "found by the periodic scan")
 end)
 
-test("basecamp purchases are checks; received upgrades apply at run start", function()
+test("basecamp purchases are checks; received upgrades apply on every stage", function()
     local logic, rqap, game = setup()
     logic:on_meta_reward("Healbot2", true)
     logic:on_meta_reward("GadgetBundle3", true)
@@ -166,10 +166,23 @@ test("basecamp purchases are checks; received upgrades apply at run start", func
     check_eq(#rqap.sent, 2, "only purchases")
 
     receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul" })
-    logic:on_run_start()
+    logic:on_stage_start(true)
     table.sort(game.meta)
     check_eq(table.concat(game.meta, ","), "ChefPaul,Healbot1,Healbot2", "upgrades")
     check_eq(#rqap.sent, 2, "the mod's own upgrades are not purchases")
+    -- One that arrives during the stage is applied at once; the rest are not applied twice.
+    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul", "Basecamp: Healbot" })
+    check_eq(#game.meta, 4, "the new one only")
+    -- The next stage's character gets them all again.
+    game.meta = {}
+    logic:on_stage_start(false)
+    check_eq(#game.meta, 4, "every stage")
+    -- Outside a run nothing is applied.
+    game.running = false
+    logic:tick(0)
+    game.meta = {}
+    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul", "Basecamp: Healbot", "Basecamp: Bazaar Bob" })
+    check_eq(#game.meta, 0, "waits for the next stage")
 end)
 
 test("achievements map through slot_data", function()
@@ -349,16 +362,32 @@ test("splashes for things the mod takes back are hidden", function()
     check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.SnapshotSam), nil, "not an Archipelago item")
 end)
 
-test("wrenches: multiplier on the game's own, bonus for bosses", function()
-    local logic = setup({ wrench_multiplier = 250, boss_wrench_bonus = 40 })
-    check_eq(logic:scale_wrenches(10), 25, "scaled")
-    check_eq(logic:scale_wrenches(-30), -30, "spending is not scaled")
-    local game = logic.game
+test("wrenches: multiplier on what the game gives in a run, bonus for bosses", function()
+    local logic, _, game = setup({ wrench_multiplier = 250, boss_wrench_bonus = 40 }, function(game)
+        game.wrenches = 100
+    end)
+    logic:tick(0)
+    game.wrenches = 110         -- picked up 10
+    logic:tick(0)
+    check_eq(game.wrenches, 125, "10 picked up becomes 25")
+    logic:tick(0)
+    check_eq(game.wrenches, 125, "the extra is not multiplied again")
+    game.wrenches = 95          -- spent
+    logic:tick(0)
+    check_eq(game.wrenches, 95, "spending is not touched")
     logic:on_boss_killed("Mines")
-    check_eq(game.wrenches, 40, "boss bonus")
-    logic.granting = true
-    check_eq(logic:scale_wrenches(10), 10, "the mod's own grants are not scaled")
-    logic.granting = false
-    local plain = setup({})
-    check_eq(plain:scale_wrenches(10), 10, "no multiplier without the option")
+    check_eq(game.wrenches, 135, "boss bonus")
+    logic:tick(0)
+    check_eq(game.wrenches, 135, "the bonus is not multiplied")
+    game.running = false
+    game.wrenches = 500         -- e.g. the save loading at the basecamp
+    logic:tick(0)
+    game.running = true
+    logic:tick(0)
+    check_eq(game.wrenches, 500, "nothing outside a run")
+
+    local plain_logic, _, plain = setup({})
+    plain.wrenches = 10
+    plain_logic:tick(0)
+    check_eq(plain.wrenches, 10, "no multiplier without the option")
 end)

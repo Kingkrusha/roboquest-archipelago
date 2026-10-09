@@ -120,6 +120,7 @@ function fakes.game()
     function game.add_crystal(level) game.crystals[level] = true; record("crystal", level); return true end
     function game.create_meta_reward(row) game.meta[#game.meta + 1] = row; return true end
     function game.grant_wrench(n) game.wrenches = game.wrenches + n; return true end
+    function game.wrench_amount() return game.wrenches end
     function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
     function game.spawn_random_item(low, high) game.item_range = { low, high }; return true end
     function game.grant_missing_card(category) game.card_category = category; return true end

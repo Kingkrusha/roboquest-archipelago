@@ -129,6 +129,7 @@ function Logic:tick(now)
             self:set_items(update.items)
         end
         for _, message in ipairs(update.messages or {}) do
+            self:log(message)
             self.game.message(message)
         end
         for _, death in ipairs(update.deaths or {}) do
@@ -153,6 +154,12 @@ function Logic:tick(now)
             end
         end
         self:apply_one_shot_items()
+        if self.game.in_run() then
+            self:apply_upgrades()
+        else
+            self.stage_upgrades = nil
+        end
+        self:watch_wrenches()
     end
 end
 
@@ -195,6 +202,7 @@ function Logic:grant(fn)
     local ok, result = pcall(fn)
     self.granting = false
     self:absorb()
+    self.last_wrenches = nil -- whatever the mod gave is not a pickup
     if not ok then
         self:log("Grant failed: " .. tostring(result))
         return false
@@ -216,7 +224,8 @@ function Logic:grant_once(key, fn, splash)
         self.rqap.set("granted", granted)
         self:log("Granted " .. key)
         if splash and not self.splashed[splash[1] .. ":" .. tostring(splash[2])] then
-            self:grant(function() return self.game.show_unlock(splash[1], splash[2]) end)
+            local shown = self:grant(function() return self.game.show_unlock(splash[1], splash[2]) end)
+            self:log((shown and "Showed the unlock splash for " or "No unlock splash (no level loaded) for ") .. key)
         end
     end
 end
@@ -266,18 +275,6 @@ function Logic:on_splash(kind, value)
         hide = not self:granted_crystal_rows()[value]
     end
     return hide and "hide" or nil
-end
-
--- Wrenches -----------------------------------------------------------------------------------------
-
--- What the game adds to the wrench total, after the seed's multiplier (percent). The mod's own grants
--- are not scaled.
-function Logic:scale_wrenches(amount)
-    local percent = self:option("wrench_multiplier", 100)
-    if self.granting or type(amount) ~= "number" or amount <= 0 or percent == 100 then
-        return amount
-    end
-    return math.floor(amount * percent / 100 + 0.5)
 end
 
 -- First-time setup of a new save, once the seed's options are known: past the tutorial, and only
@@ -384,17 +381,56 @@ function Logic:owned_meta_rewards()
     return rows
 end
 
--- A run started: apply the basecamp upgrades received from Archipelago for this run.
+-- A stage started. Each stage spawns a new player character, and the game applies the upgrades
+-- bought at the basecamp to it; the ones received from Archipelago are applied the same way.
 -- EXPERIMENTAL: assumes CreateMetaReward(row, false) applies an upgrade the way the board does.
-function Logic:on_run_start()
-    local rows = self:owned_meta_rewards()
-    for _, row in ipairs(rows) do
-        self:grant(function()
-            return self.game.create_meta_reward(row)
-        end)
+function Logic:on_stage_start(first_of_run)
+    if first_of_run then
+        self:log("Run started")
     end
-    if #rows > 0 then
-        self:log("Applied " .. #rows .. " Archipelago basecamp upgrades for this run")
+    self.stage_upgrades = {}
+    self:apply_upgrades()
+end
+
+-- Applies the received basecamp upgrades this stage's character doesn't have yet (also the ones
+-- that arrive during the stage).
+function Logic:apply_upgrades()
+    if not self.stage_upgrades then
+        return
+    end
+    local applied = 0
+    for _, row in ipairs(self:owned_meta_rewards()) do
+        if not self.stage_upgrades[row] then
+            self.stage_upgrades[row] = true
+            if self:grant(function() return self.game.create_meta_reward(row) end) then
+                applied = applied + 1
+            else
+                self:log("Could not apply basecamp upgrade " .. row)
+            end
+        end
+    end
+    if applied > 0 then
+        self:log("Applied " .. applied .. " Archipelago basecamp upgrades")
+    end
+end
+
+-- Wrench multiplier: the game adds wrenches in several ways that don't go through a hookable call,
+-- so the mod watches the total during a run and adds the extra share of every increase.
+function Logic:watch_wrenches()
+    local percent = self:option("wrench_multiplier", 100)
+    local amount = self.game.wrench_amount and self.game.wrench_amount()
+    if percent == 100 or not amount or not self.game.in_run() then
+        self.last_wrenches = nil
+        return
+    end
+    local last = self.last_wrenches
+    self.last_wrenches = amount
+    if last and amount > last then
+        local extra = math.floor((amount - last) * (percent - 100) / 100 + 0.5)
+        if extra > 0 and self:grant(function() return self.game.grant_wrench(extra) end) then
+            self:log(("Wrench multiplier: +%d for %d picked up"):format(extra, amount - last))
+            self.last_wrenches = self.game.wrench_amount() or (amount + extra)
+        end
     end
 end
 
@@ -620,6 +656,7 @@ function Logic:on_boss_killed(level_row)
     local bonus = self:option("boss_wrench_bonus", 0)
     if bonus > 0 and self:grant(function() return self.game.grant_wrench(bonus) end) then
         self:notify(("Boss bonus: %d Wrenches"):format(bonus))
+        self.last_wrenches = nil -- not a pickup
     end
 end
 
@@ -720,6 +757,7 @@ function Logic:on_local_death(now)
     end
     if self:option_on("death_link") then
         self.rqap.death("Roboquest: " .. self.rqap.config().slot .. " was destroyed")
+        self:log("DeathLink sent")
     end
 end
 

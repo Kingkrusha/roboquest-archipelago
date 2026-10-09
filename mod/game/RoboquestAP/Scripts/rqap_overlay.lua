@@ -10,7 +10,13 @@ local Overlay = {
     SECONDS = 8,
 }
 
-local log = function(text) print("[RoboquestAP] " .. tostring(text) .. "\n") end
+local log = function(text)
+    if RQAP and RQAP.log then
+        RQAP.log(tostring(text))
+    else
+        print("[RoboquestAP] " .. tostring(text) .. "\n")
+    end
+end
 
 local lines = {}         -- { text = ..., expires = ... }, oldest first
 local widget, text_block
@@ -47,6 +53,9 @@ local function build(outer)
     slot:SetPosition({ X = 40, Y = 180 })
     new_widget:AddToViewport(1000)
     widget, text_block = new_widget, text
+    if serial == 1 then
+        log("On-screen messages: widget added to the screen")
+    end
 end
 
 local function ensure_widget(outer)

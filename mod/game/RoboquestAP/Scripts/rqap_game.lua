@@ -11,7 +11,14 @@ local BP_GAME_INSTANCE = "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstan
 local BP_GAME_STATE = "/Game/Blueprint/GameSystem/GameState/BP_GameState_Generator.BP_GameState_Generator_C"
 local BP_INGAME_CONTROLLER = "/Game/Blueprint/Player/BP_IngamePlayerController.BP_IngamePlayerController_C"
 
-local log = function(text) print("[RoboquestAP] " .. tostring(text) .. "\n") end
+-- Into RoboquestAP.log (and the UE4SS console) when the native part is loaded.
+local log = function(text)
+    if RQAP and RQAP.log then
+        RQAP.log(tostring(text))
+    else
+        print("[RoboquestAP] " .. tostring(text) .. "\n")
+    end
+end
 
 local Overlay = require("rqap_overlay")
 local clock = os.clock
@@ -157,8 +164,8 @@ function A.in_run()
     return level ~= nil and level ~= "" and level ~= "None"
 end
 
+-- On screen only; the logic logs its messages itself.
 function A.message(text)
-    log(text)
     Overlay.show(text, clock())
 end
 
@@ -290,6 +297,15 @@ end
 
 function A.create_meta_reward(row)
     return (call("CreateMetaReward", local_player(), "CreateMetaReward", FName(row), false))
+end
+
+function A.wrench_amount()
+    local ok, amount = pcall(function() return game_instance():GetWrenchAmount() end)
+    if ok and type(amount) == "number" then
+        return amount
+    end
+    ok, amount = pcall(function() return local_player():GetWrenchAmount() end)
+    return (ok and type(amount) == "number") and amount or nil
 end
 
 local function wrench_amounts()
@@ -575,9 +591,7 @@ function Game.install(logic, now)
         if first == nil then
             first = level == "Canyon"
         end
-        if first then
-            logic:on_run_start()
-        end
+        logic:on_stage_start(first == true)
     end
     for _, path in ipairs({
         "/Game/Blueprint/HUD/Player/HUD_Ingame.HUD_Ingame_C:DelegateOnLevelGenerationFinished_Event_0",
@@ -605,20 +619,6 @@ function Game.install(logic, now)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end)
 
-    -- Wrench multiplier: scales what the game adds to the wrench total (not what the mod adds).
-    local wrench_contexts = {}
-    add_hook(MODULE .. "AGameInstance:UpdateWrenchAmount", function(_, amount, context)
-        local added = param(amount)
-        local source = to_text(param(context))
-        if not wrench_contexts[source] then
-            wrench_contexts[source] = true
-            log("Wrenches added by the game, from " .. source .. ": " .. tostring(added))
-        end
-        local scaled = logic:scale_wrenches(added)
-        if scaled ~= added then
-            amount:set(scaled)
-        end
-    end)
 
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())

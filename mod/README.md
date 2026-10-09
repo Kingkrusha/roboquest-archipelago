@@ -12,7 +12,9 @@ two parts that load together from `ue4ss/Mods/RoboquestAP`:
 > **Status: early test builds.** The connection, profile, separate save and the rules are tested here
 > (including a full seed against a real Archipelago server). A first play session confirmed the
 > connection, stage entry, boss, class spot and basecamp purchase checks, and keys, gadgets and classes
-> arriving; the rest is listed under [Not confirmed yet](#not-confirmed-yet).
+> arriving. The third confirmed the save guard restoring the normal save after a quit, skipping the
+> tutorial, the starting class, taking back classes and keys, and wrench grants (`OnGrantWrench`). The
+> rest is listed under [Not confirmed yet](#not-confirmed-yet).
 
 ## What it does
 
@@ -34,7 +36,8 @@ it loads a profile, so the mod compares the save with what it saw before and onl
 first time a profile is seen, whatever it already holds is the baseline.
 
 Received items: Power Crystals, gadgets, keys, classes, the Collector and Endless Mode are unlocked in the
-game once each. Basecamp upgrades are applied at the start of every run. Filler (wrenches, power cells,
+game once each. Basecamp upgrades are applied to the player at the start of every stage (and at once
+when one arrives during a stage). Filler (wrenches, power cells,
 random items, cards, data logs) is applied once, during a run.
 
 Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
@@ -44,7 +47,8 @@ Messages from the multiworld (items received and sent, DeathLink, connection) ap
 in the top-left corner of the screen, and in the log.
 
 **Quality of life** (seed options): a new save skips the tutorial (`skip_tutorial`, on by default);
-the wrenches the game gives are multiplied (`wrench_multiplier`, 200% by default); each stage boss can
+the wrenches you collect during a run are multiplied (`wrench_multiplier`, 200% by default; the mod
+watches the total and adds the extra); each stage boss can
 give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class; the
 mod unlocks and selects it and takes the default Guardian away when it isn't the starting class.
 
@@ -171,21 +175,16 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 
 - The end-of-run hooks (none fired in the first session) and the start of a run (the level generator's
   `IsFirstLevelOfRun`, with the Canyon as fallback).
-- Taking back a vanilla unlock with `ClearPermanentRewards` + re-unlocking, `ResetUnlockedArtefacts`,
-  and removing classes and crystals from the save.
+- Taking back gadgets with `ResetUnlockedArtefacts`, and crystals by removing them from the save
+  (keys and classes are confirmed).
 - Basecamp upgrades through `CreateMetaReward(row, false)`, and whether a bought upgrade still applies
   on its own (it should come from Archipelago instead).
-- Which call adds wrenches (`OnGrantWrench` on the player or `UpdateWrenchAmount`; the log shows the
-  amounts before and after).
 - The on-screen messages (a UMG widget built at runtime), and showing or hiding the game's unlock
   splash (`UnlockTextWidget`, from `Character_Player:OnBlueprintGetUnlockTextWidget`).
-- Skipping the tutorial (`SetTutorialCompleted` and the `SetTutorial*Validate` tips), the wrench
-  multiplier (on `AGameInstance:UpdateWrenchAmount`) and switching the selected class.
-- The save guard, and Steam Cloud waiting for it.
+- The wrench multiplier on pickups.
+- Steam Cloud waiting for the save guard.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.
 - Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of
   counter achievements.
-- The save folder (`%LOCALAPPDATA%\RoboQuest\Saved\SaveGames`), that the swap happens before the game
-  reads its save, and whether Steam Cloud interferes with it.
 - Random-item rarity ranges, and wrench / power cell amounts.
