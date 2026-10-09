@@ -319,16 +319,21 @@ function Logic:sync_grants()
     for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
         local level = self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]
         self:grant_once("crystal:" .. i, function()
-            return game.add_crystal(level)
+            return game.add_crystal(level, true)
         end, { "crystal", level })
     end
 
     for _, gadget in ipairs(self.ids.GADGETS) do
         if self:owns(gadget) then
             self:grant_once("gadget:" .. gadget, function()
-                local ok = game.unlock_artefact(self.artefact_row_by_gadget[gadget])
+                local row = self.artefact_row_by_gadget[gadget]
+                local ok = game.unlock_artefact(row, true)
                 if names.ITEM_REWARD[gadget] then
                     ok = game.unlock_permanent_reward(names.ITEM_REWARD[gadget]) and ok
+                end
+                -- Equipped on arrival, like a gadget found in the game.
+                if ok and not game.equip_artefact(row) then
+                    self:log("Could not equip " .. gadget)
                 end
                 return ok
             end, { "artefact", self.artefact_row_by_gadget[gadget] })
@@ -338,7 +343,7 @@ function Logic:sync_grants()
     for _, key in ipairs(self.ids.STAGE_UNLOCK_ITEMS) do
         if self:owns(key) then
             self:grant_once("key:" .. key, function()
-                return game.unlock_permanent_reward(names.KEY_REWARD[key])
+                return game.unlock_permanent_reward(names.KEY_REWARD[key], true)
             end, { "reward", names.KEY_REWARD[key] })
         end
     end
@@ -353,7 +358,7 @@ function Logic:sync_grants()
 
     if self:owns("Basecamp: Collector") then
         self:grant_once("npc:Collector", function()
-            return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"])
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"], true)
         end, { "reward", names.ITEM_REWARD["Collector"] })
     end
     if self:owns("Basecamp: Burger Bill") then
@@ -796,12 +801,21 @@ function Logic:apply_revocations()
     if self.revoke_artefacts then
         self.revoke_artefacts = false
         local taken = self:grant(function()
+            local equipped = {}
+            for _, gadget in ipairs(self.ids.GADGETS) do
+                local row = self.artefact_row_by_gadget[gadget]
+                equipped[row] = self:owns(gadget) and game.is_equipped(row)
+            end
             if not game.reset_artefacts() then
                 return false
             end
             for _, gadget in ipairs(self.ids.GADGETS) do
                 if self:owns(gadget) then
-                    game.unlock_artefact(self.artefact_row_by_gadget[gadget])
+                    local row = self.artefact_row_by_gadget[gadget]
+                    game.unlock_artefact(row)
+                    if equipped[row] then
+                        game.equip_artefact(row)
+                    end
                 end
             end
             return true

@@ -350,6 +350,27 @@ test("received items show the game's unlock splash once", function()
     check(shown:find("artefact:Jetpack", 1, true), "the mod shows the gadget's splash")
 end)
 
+test("received gadgets are equipped and go through the player", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Jetpack", "Road Key", "Power Crystal" })
+    check(game.equipped.Jetpack, "jetpack equipped")
+    local announced = table.concat(game.announced, ",")
+    check(announced:find("artefact:Jetpack", 1, true), "gadget announced")
+    check(announced:find("reward:" .. R.RoadKey, 1, true), "key announced")
+    check(announced:find("crystal:", 1, true), "crystal announced")
+end)
+
+test("taking back a gadget keeps the received ones equipped", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Jetpack" })
+    game.announced = {}
+    game.unlock_artefact("Grapple") -- the game unlocks one on its own
+    logic:tick(0)
+    check(not game.artefacts.Grapple, "grapple taken back")
+    check(game.artefacts.Jetpack and game.equipped.Jetpack, "jetpack kept and equipped")
+    check_eq(#game.announced, 0, "nothing announced again")
+end)
+
 test("splashes for things the mod takes back are hidden", function()
     local logic, rqap = setup()
     receive(logic, rqap, { "Class: Engineer" })

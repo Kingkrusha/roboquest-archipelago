@@ -52,8 +52,11 @@ watches the total and adds the extra); each stage boss can
 give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class; the
 mod unlocks and selects it and takes the default Guardian away when it isn't the starting class.
 
-The game's own "unlocked" splash appears when an item arrives from Archipelago. When the game unlocks
-something itself that the mod then takes back, its splash is hidden; the check shows in the corner.
+The game's own "unlocked" splash appears when an item arrives from Archipelago: in a level or the
+basecamp, keys, gadgets and crystals are given through the player the way the game's pickups are, and
+the mod asks for the splash itself when the game didn't show one. A received gadget is equipped. When
+the game unlocks something itself that the mod then takes back, its splash is kept invisible while it
+plays; the check shows in the corner.
 
 **Goal:** beat the final boss while holding the required number of Power Crystals received from
 Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
@@ -179,8 +182,10 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   (keys and classes are confirmed).
 - Basecamp upgrades through `CreateMetaReward(row, false)`, and whether a bought upgrade still applies
   on its own (it should come from Archipelago instead).
-- The on-screen messages (a UMG widget built at runtime), and showing or hiding the game's unlock
-  splash (`UnlockTextWidget`, from `Character_Player:OnBlueprintGetUnlockTextWidget`).
+- Showing or hiding the game's unlock splash (`UnlockTextWidget`, from
+  `Character_Player:OnBlueprintGetUnlockTextWidget`; the log names every splash shown if
+  `DisplayNotify` can be hooked), granting through `Character_Player` (`UnlockNewArtefact`,
+  `UnlockPermanentReward`, `AddCrystalFound`) and equipping with `AddCurrentArtefact`.
 - The wrench multiplier on pickups.
 - Steam Cloud waiting for the save guard.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no

@@ -67,6 +67,8 @@ function fakes.game()
         killed = 0,
         messages = {},
         splashes = {},
+        equipped = {},
+        announced = {}, -- grants made with announce (through the player, which shows the splash)
         tutorial = false,
         selected_class = "Guardian",
         on_unlock = nil, -- set by tests to simulate the hook firing during a grant
@@ -111,13 +113,20 @@ function fakes.game()
     function game.remove_class(row) game.classes[row] = nil; record("remove_class", row); return true end
     function game.remove_crystal(level) game.crystals[level] = nil; record("remove_crystal", level); return true end
     function game.message(text) game.messages[#game.messages + 1] = text end
-    function game.unlock_permanent_reward(v) game.rewards[v] = true; record("reward", v); return true end
+    local function announce(kind, value, flag)
+        if flag then
+            game.announced[#game.announced + 1] = kind .. ":" .. tostring(value)
+        end
+    end
+    function game.unlock_permanent_reward(v, a) announce("reward", v, a); game.rewards[v] = true; record("reward", v); return true end
     function game.has_permanent_reward(v) return game.rewards[v] == true end
     function game.clear_permanent_rewards() game.rewards = {}; record("clear", ""); return true end
-    function game.unlock_artefact(row) game.artefacts[row] = true; record("artefact", row); return true end
+    function game.unlock_artefact(row, a) announce("artefact", row, a); game.artefacts[row] = true; record("artefact", row); return true end
+    function game.is_equipped(row) return game.equipped[row] == true end
+    function game.equip_artefact(row) game.equipped[row] = true; record("equip", row); return true end
     function game.reset_artefacts() game.artefacts = {}; record("reset_artefacts", ""); return true end
     function game.unlock_class(row) game.classes[row] = true; record("class", row); return true end
-    function game.add_crystal(level) game.crystals[level] = true; record("crystal", level); return true end
+    function game.add_crystal(level, a) announce("crystal", level, a); game.crystals[level] = true; record("crystal", level); return true end
     function game.create_meta_reward(row) game.meta[#game.meta + 1] = row; return true end
     function game.grant_wrench(n) game.wrenches = game.wrenches + n; return true end
     function game.wrench_amount() return game.wrenches end

@@ -238,7 +238,18 @@ function A.snapshot()
     return snapshot
 end
 
-function A.unlock_permanent_reward(value)
+-- With announce, a received item goes through the player when there is one (in a level or the
+-- basecamp), the way the game's own pickups do, so the game shows its unlock splash. The game
+-- instance call after it is what saves it; it does nothing when the player call already did.
+local function through_player(announce, what, fn, ...)
+    local player = announce and local_player() or nil
+    if player then
+        call(what, player, fn, ...)
+    end
+end
+
+function A.unlock_permanent_reward(value, announce)
+    through_player(announce, "Player UnlockPermanentReward", "UnlockPermanentReward", value)
     return (call("UnlockPermanentReward", game_instance(), "UnlockPermanentReward", value))
 end
 
@@ -251,7 +262,9 @@ function A.clear_permanent_rewards()
     return (call("ClearPermanentRewards", game_instance(), "ClearPermanentRewards"))
 end
 
-function A.unlock_artefact(row)
+-- bInstantEquip: a gadget picked up in a level is equipped right away.
+function A.unlock_artefact(row, announce)
+    through_player(announce, "UnlockNewArtefact", "UnlockNewArtefact", FName(row), true, false)
     return (call("UnlockArtefact", game_instance(), "UnlockArtefact", FName(row)))
 end
 
@@ -259,11 +272,26 @@ function A.reset_artefacts()
     return (call("ResetUnlockedArtefacts", game_instance(), "ResetUnlockedArtefacts"))
 end
 
+-- Gadgets the player has equipped (the basecamp selection, kept in the save).
+function A.is_equipped(row)
+    local ok, result = call("IsCurrentArtefact", game_instance(), "IsCurrentArtefact", FName(row))
+    return ok and result == true
+end
+
+function A.equip_artefact(row)
+    if A.is_equipped(row) then
+        return true
+    end
+    call("AddCurrentArtefact", game_instance(), "AddCurrentArtefact", FName(row))
+    return A.is_equipped(row)
+end
+
 function A.unlock_class(row)
     return (call("UnlockPlayerClass", game_instance(), "UnlockPlayerClass", FName(row)))
 end
 
-function A.add_crystal(level_row)
+function A.add_crystal(level_row, announce)
+    through_player(announce, "Player AddCrystalFound", "AddCrystalFound", FName(level_row))
     return (call("AddCrystalFound", game_instance(), "AddCrystalFound", FName(level_row)))
 end
 
@@ -429,14 +457,33 @@ end
 
 -- Unlock splashes -----------------------------------------------------------------------------------
 
--- The in-game "unlocked" splash (UnlockTextWidget), handed out by the player. nil outside a level.
+-- The in-game "unlocked" splash (UnlockTextWidget). The player hands it out; if that fails, the one
+-- the HUD has on screen. nil (and why) when there is none, e.g. in the menu.
 local function unlock_widget()
     local player = local_player()
-    if not player then
-        return nil
+    if player then
+        local ok, widget = pcall(function() return player:OnBlueprintGetUnlockTextWidget() end)
+        if ok and valid(widget) then
+            return widget
+        end
     end
-    local ok, widget = pcall(function() return player:OnBlueprintGetUnlockTextWidget() end)
-    return (ok and valid(widget)) and widget or nil
+    local ok, all = pcall(FindAllOf, "UnlockTextWidget")
+    if ok and type(all) == "table" then
+        local fallback
+        for _, widget in ipairs(all) do
+            if valid(widget) then
+                local ok_shown, shown = pcall(function() return widget:IsInViewport() end)
+                if ok_shown and shown then
+                    return widget
+                end
+                fallback = fallback or widget
+            end
+        end
+        if fallback then
+            return fallback
+        end
+    end
+    return nil, player and "the player has no splash widget" or "no player"
 end
 
 local SPLASH = {
@@ -448,8 +495,9 @@ local SPLASH = {
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
 function A.show_unlock(kind, value)
-    local widget = unlock_widget()
+    local widget, why = unlock_widget()
     if not widget or not SPLASH[kind] then
+        log("No unlock splash for " .. kind .. " " .. tostring(value) .. ": " .. tostring(why or "unknown kind"))
         return false
     end
     local ok, err = pcall(SPLASH[kind], widget, value)
@@ -457,6 +505,80 @@ function A.show_unlock(kind, value)
         log("Unlock splash for " .. kind .. " " .. tostring(value) .. " failed: " .. tostring(err))
     end
     return ok
+end
+
+-- Hiding a splash. The game loads a splash's effects before it appears, so telling it to hide when
+-- it is asked for is too early (test 3). Instead the widget is made invisible then and kept so while
+-- the splash plays; if the game's display call (DisplayNotify) can be hooked, it is done there too.
+local HIDE_SECONDS = 7
+local PENDING_SECONDS = 20
+local LAYOUT = { artefact = 0, class = 1, crystal = 2 } -- EUnlockLayout; rewards vary
+local hide = {
+    pending = {},   -- { layout = n or nil, kind, value, at }
+    widget = nil,   -- the widget kept hidden
+    visibility = nil,
+    until_time = 0,
+}
+
+local function set_hidden(widget)
+    pcall(function() widget:SetVisibility(2) end) -- ESlateVisibility::Hidden
+end
+
+-- hide_me: also tell the splash to go away (not when another splash is coming up on it).
+local function end_hiding(hide_me)
+    if hide.widget and valid(hide.widget) then
+        local widget = hide.widget
+        if hide_me then
+            pcall(function() widget:HideMe() end)
+        end
+        local visibility = hide.visibility or 4 -- SelfHitTestInvisible
+        pcall(function() widget:SetVisibility(visibility) end)
+    end
+    hide.widget, hide.visibility = nil, nil
+end
+
+local function start_hiding(widget, entry, quiet)
+    if hide.widget == nil then
+        local ok, visibility = pcall(function() return widget:GetVisibility() end)
+        hide.visibility = (ok and type(visibility) == "number" and visibility ~= 2) and visibility or nil
+    end
+    hide.widget = widget
+    hide.until_time = clock() + HIDE_SECONDS
+    set_hidden(widget)
+    pcall(function() widget:HideMe() end)
+    if not quiet then
+        log("Hid the splash for " .. entry.kind .. " " .. tostring(entry.value))
+    end
+end
+
+-- A splash is about to be displayed. Takes the matching hide request, if any.
+local function take_pending(layout)
+    local now = clock()
+    for i = #hide.pending, 1, -1 do
+        if now - hide.pending[i].at > PENDING_SECONDS then
+            table.remove(hide.pending, i)
+        end
+    end
+    for i, entry in ipairs(hide.pending) do
+        if entry.layout == nil or entry.layout == layout then
+            return table.remove(hide.pending, i)
+        end
+    end
+    return nil
+end
+
+-- Keeps a hidden splash hidden while it plays. Call from the game thread.
+local function update_hiding()
+    if not hide.widget then
+        return
+    end
+    if not valid(hide.widget) then
+        hide.widget, hide.visibility = nil, nil
+    elseif clock() >= hide.until_time then
+        end_hiding(true)
+    else
+        set_hidden(hide.widget)
+    end
 end
 
 function A.kill_player()
@@ -548,6 +670,7 @@ end
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
+    update_hiding()
 end
 
 -- Connects the game's events to the logic. now() returns seconds.
@@ -604,21 +727,40 @@ function Game.install(logic, now)
     -- Unlock splashes: hidden for things the game unlocks on its own that the mod takes back (the
     -- splash comes when the item arrives from Archipelago instead).
     local function splash_hook(fn, kind, value_of)
-        add_hook(MODULE .. "UnlockTextWidget:" .. fn, function() end, function(context, ...)
+        local entry -- from the call's start to its end
+        add_hook(MODULE .. "UnlockTextWidget:" .. fn, function(_, ...)
             local value = value_of(...)
+            entry = nil
             if logic:on_splash(kind, value) == "hide" then
-                local widget = param(context)
-                local ok, err = pcall(function() widget:HideMe() end)
-                log((ok and "Hid the splash for " or "Could not hide the splash for ") .. kind .. " " .. tostring(value)
-                    .. (ok and "" or (": " .. tostring(err))))
+                entry = { layout = LAYOUT[kind], kind = kind, value = value, at = clock() }
+                hide.pending[#hide.pending + 1] = entry
             end
+        end, function(context)
+            local widget = param(context)
+            if entry and valid(widget) then
+                start_hiding(widget, entry)
+            elseif not entry and hide.widget then
+                end_hiding(false) -- a splash that should be seen
+            end
+            entry = nil
         end)
     end
     splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end)
     splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end)
-
+    add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(_, title, _, _, _, layout)
+        local ok, text = pcall(function() return to_text(param(title)) end)
+        log("Unlock splash: " .. (ok and text or "?") .. " (layout " .. tostring(param(layout)) .. ")")
+    end, function(context, _, _, _, _, layout)
+        local widget = param(context)
+        local entry = take_pending(param(layout))
+        if entry then
+            start_hiding(widget, entry, true)
+        elseif hide.widget then
+            end_hiding(false) -- a splash that should be seen
+        end
+    end)
 
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())
