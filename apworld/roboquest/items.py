@@ -19,7 +19,7 @@ ITEM_NAME_GROUPS = {
     "Gadgets": set(data.GADGETS),
     "Stage Unlocks": set(data.STAGE_UNLOCK_ITEMS),
     "Classes": {f"Class: {c}" for c in data.CLASSES},
-    "Basecamp Upgrades": {f"Basecamp: {u}" for u, _ in data.BASECAMP_UPGRADES},
+    "Basecamp Upgrades": {f"Basecamp: {u}" for u, _ in data.AVAILABLE_UPGRADES},
     "Basecamp NPCs": {f"Basecamp: {n}" for n in data.BASECAMP_NPCS},
     "Special Weapons": set(data.SPECIAL_WEAPONS),
 }
@@ -90,7 +90,7 @@ def create_all_items(world: RoboquestWorld) -> None:
     if starting_class != data.STARTING_CLASS:
         # Guardian is no longer free, so it joins the pool instead.
         names.append(class_item_name(data.STARTING_CLASS))
-    for upgrade, levels in data.BASECAMP_UPGRADES:
+    for upgrade, levels in data.AVAILABLE_UPGRADES:
         names += [f"Basecamp: {upgrade}"] * levels
     names += [f"Basecamp: {n}" for n in data.BASECAMP_NPCS]
     names += data.SPECIAL_WEAPONS

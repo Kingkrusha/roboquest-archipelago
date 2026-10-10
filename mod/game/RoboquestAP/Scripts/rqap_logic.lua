@@ -23,6 +23,8 @@ Logic.RANK_GIVE_UP = 15
 Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 -- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
 Logic.SCAN_EVERY_TICKS = 8
+-- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
+Logic.ITEM_GIVE_UP_TRIES = 40
 
 local function invert(map)
     local result = {}
@@ -62,12 +64,17 @@ function Logic.new(rqap, game, ids, names)
     for _, name in ipairs(ids.PICKUP_FILLER) do
         self.filler[name] = true
     end
+    self.special_weapon = {}
+    for _, name in ipairs(ids.SPECIAL_WEAPONS) do
+        self.special_weapon[name] = true
+    end
 
     self.items = {}         -- every item received, in server order (item names)
     self.counts = {}        -- item name -> how many received
     self.granting = false
     self.dirty = true -- scan the save as soon as it can be read
     self.revoke_rewards = {} -- EPermanentReward values to take back from the game
+    self.revoke_after_run = {} -- the same, but only once back at the basecamp
     self.revoke_artefacts = false
     self.revoke_classes = {} -- DT_PlayerClasses rows to take back
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
@@ -129,6 +136,7 @@ end
 
 -- Called often from the game thread: picks up what the server sent and applies it.
 function Logic:tick(now)
+    self.now = now or self.now or 0
     local update = self.rqap.poll()
     if update then
         if update.connected then
@@ -179,6 +187,17 @@ function Logic:tick(now)
             if self.was_in_run then
                 -- Back at the basecamp: write the class texts again in case the table was reloaded.
                 self.was_in_run = false
+                for value in pairs(self.revoke_after_run) do
+                    if not self:owns(self.item_by_reward[value]) then
+                        self.revoke_rewards[value] = true
+                    end
+                end
+                self.revoke_after_run = {}
+                -- The run's last stage (won or not) only has a rank if the run recap recorded one.
+                if self.run_level then
+                    self:on_level_end(self.run_level, nil, self.now, true)
+                    self.run_level = nil
+                end
                 self.class_descriptions_done = false
                 self.card_multiplier_done = false
             end
@@ -188,6 +207,9 @@ function Logic:tick(now)
         self:apply_descriptions()
         self:apply_class_descriptions()
         self:apply_card_multiplier()
+        if self.game.patch_class_texts and not self.game.in_run() and self.ticks_since_scan == 0 then
+            self.game.patch_class_texts()
+        end
     end
 end
 
@@ -545,6 +567,13 @@ function Logic:sync_grants()
             self:grant_once("door:" .. key, function()
                 return game.unlock_permanent_reward(names.KEY_DOOR[key], true)
             end, { "reward", names.KEY_REWARD[key] })
+            -- With its door open the game doesn't spawn the key's pickup either (test 6), so finding
+            -- the key counts as done.
+            local find = self.ids.LOCATIONS[self.ids.KEY_FIND[key]]
+            if find and not self.rqap.is_checked(find) then
+                self:log("The " .. key .. " pickup won't appear with its door open; sending its check")
+                self:check(self.ids.KEY_FIND[key])
+            end
         end
     end
 
@@ -599,7 +628,13 @@ end
 function Logic:on_stage_start(first_of_run)
     if first_of_run then
         self:log("Run started")
+        self.ranked_levels = {}
+    elseif self.run_level and self.entered_level ~= self.run_level then
+        -- A new stage of the same run: the one before it was finished (test 6: the stage-end hook
+        -- never fired).
+        self:on_level_end(self.run_level, nil, self.now or 0)
     end
+    self.run_level = self.entered_level
     self.stage_upgrades = {}
     self:apply_upgrades()
 end
@@ -701,8 +736,22 @@ function Logic:apply_filler(name)
         end
         return false
     elseif name == "Random Item" then
-        local rarity = self:roll_rarity()
-        return self:grant(function() return game.spawn_random_item(rarity) end)
+        -- The rolled rarity, else a lower one; after many tries in a run, Wrenches instead.
+        local low = self:option("pickup_min_rarity", 0)
+        for rarity = self:roll_rarity(), low, -1 do
+            if self:grant(function() return game.spawn_random_item(rarity) end) then
+                self.item_failures = 0
+                self:notify("Archipelago: an item dropped next to you")
+                return true
+            end
+        end
+        self.item_failures = (self.item_failures or 0) + 1
+        if self.item_failures >= Logic.ITEM_GIVE_UP_TRIES then
+            self.item_failures = 0
+            self:log("Could not drop a Random Item; giving Wrenches instead")
+            return self:apply_filler("Wrench")
+        end
+        return false
     elseif name == "Weapon Card" then
         self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Weapons) end)
         return true
@@ -813,7 +862,13 @@ function Logic:process_permanent_reward(value)
     if item then
         self:check(self.ids.GADGET_FIND[item])
         if not self:owns(item == "Collector" and "Basecamp: Collector" or item) then
-            self.revoke_rewards[value] = true
+            if self.special_weapon[item] and self.game.in_run() then
+                -- Test 6: while Buddy Bot is around the game grants his reward again every few seconds,
+                -- so taking it back in the run loops. It is taken back at the basecamp instead.
+                self.revoke_after_run[value] = true
+            else
+                self.revoke_rewards[value] = true
+            end
         end
     end
     local quest = self.names.QUEST_REWARD[value]
@@ -879,15 +934,25 @@ function Logic:on_level(level_row)
         self:log_once("level_" .. tostring(level_row), "Entered level " .. tostring(level_row) .. " (not a stage the mod knows)")
         return
     end
+    self.entered_level = level_row
     self:check(self.ids.STAGE_ENTRY[stage])
 end
 
--- A stage ended; its rank is looked up from tick a moment later.
-function Logic:on_level_end(level_row, boss_stage, now)
-    if self.pending_rank and now - self.pending_rank.at < 10 then
-        return -- one stage end can report more than once
+-- A stage ended; its rank is looked up from tick a moment later. Each stage of a run counts once,
+-- however many ways its end is noticed. recap_only: only the run recap's rank for that stage counts
+-- (the game's "last rank" would be an earlier stage's).
+function Logic:on_level_end(level_row, boss_stage, now, recap_only)
+    if not level_row or level_row == "None" then
+        return
     end
-    self.pending_rank = { level = level_row, boss = boss_stage or self.boss_level == level_row, at = now }
+    self.ranked_levels = self.ranked_levels or {}
+    if self.ranked_levels[level_row] then
+        return
+    end
+    self.ranked_levels[level_row] = true
+    self.pending_rank = {
+        level = level_row, boss = boss_stage or self.boss_level == level_row, at = now, recap_only = recap_only,
+    }
     self.boss_level = nil
 end
 
@@ -897,7 +962,7 @@ function Logic:apply_rank_bonus(now)
     if not pending or pending.done or now - pending.at < Logic.RANK_DELAY then
         return
     end
-    local rank, source = self.game.stage_rank(pending.level)
+    local rank, source = self.game.stage_rank(pending.level, pending.recap_only)
     if rank == nil then
         if now - pending.at > Logic.RANK_GIVE_UP then
             pending.done = true

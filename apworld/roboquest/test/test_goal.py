@@ -29,6 +29,11 @@ class TestDefaults(RoboquestTestBase):
         self.assertEqual(self.multiworld.get_location("Quest: Shovel", self.player).parent_region.name, "Quarry")
         self.assertEqual(self.multiworld.get_location("Quest: Captain Mc Slice", self.player).parent_region.name, "Nasa")
 
+    def test_upgrades_the_game_lacks(self) -> None:
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertNotIn("Basecamp Purchase: Price Reduction", names)
+        self.assertEqual(len(self.get_items_by_name("Basecamp: Price Reduction")), 0)
+
 
 class TestRequiredDifficulty(RoboquestTestBase):
     options = {"required_difficulty": "guardian_2"}

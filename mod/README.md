@@ -37,16 +37,19 @@ first time a profile is seen, whatever it already holds is the baseline.
 
 Received items: Power Crystals, gadgets, classes, Buddy Bot, the Shovel, Captain Mc Slice, the
 Collector and Endless Mode are unlocked in the game once each. A received key opens its door (the
-door's `EPermanentReward`) instead of putting the key in the save, because the game stops spawning a
-key's pickup once the key is saved, and the pickup is a check. Basecamp upgrades are applied to the
+door's `EPermanentReward`) instead of putting the key in the save. The game stops spawning a key's
+pickup once either the key or its door is saved (tests 5 and 6), so a received key also sends its
+`Find <key>` check. Basecamp upgrades are applied to the
 player at the start of every stage (and at once when one arrives during a stage). Filler is applied
 once, during a run: 3 to 10 Wrenches, 3 to 10 Power Cells, or a random item (`DT_Items`, rolled by
 rarity within `pickup_min_rarity`..`pickup_max_rarity`, lower rarities more likely, rerolled if the
-player has it) dropped next to the player.
+player has it, a lower rarity if none is left) dropped next to the player; if no item can be dropped
+for about 10 seconds of a run, Wrenches come instead.
 
 Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
 the special weapons, the Collector, Endless Mode) are taken back, so they only come from Archipelago. A
-gadget picked up in a level is also taken off the player. Buying a basecamp upgrade is a check; the
+gadget picked up in a level is also taken off the player. A special weapon found in a level is only
+taken back at the basecamp: the game re-grants Buddy Bot on every weapon swap (test 6). Buying a basecamp upgrade is a check; the
 game's own application of an upgrade that hasn't been received (`CreateMetaReward`) is turned into a
 no-op, so its effect only comes with the Archipelago item.
 
@@ -218,21 +221,24 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `UnlockPermanentReward`, `AddCrystalFound`) and equipping with `AddCurrentArtefact`.
 - Blocking the splash by swapping the handler's row for `None`, and taking a key back from the
   player's own `PermanentRewards` during the level (both changed after test 4).
-- Class area text (`PlayerClass.UnlockDescription`; test 5 failed writing it directly on the row),
-  including whether the Guardian shows it at all.
+- Class area text: test 6 wrote `PlayerClass.UnlockDescription` but the class area still showed the
+  game's text, so on-screen `TextBlock`s holding a class's original text are now replaced at the
+  basecamp. If that misses, the log lists on-screen texts containing "unlock".
 - Faster cards: whether the card tables are read after the mod changes them, and whether the card
   notification is `CurrentWeaponWatcher:OnUpgradeCompendiumEntry` (the log says "No card splash" if not).
 - Buddy Bot as `EPermanentReward` KeyBot (the Shovel and Sword rewards are named after them), and which
   DT_Collectables row gives which key reward.
 - `GetCurrentDifficulty` returning the DT_Difficulty row name.
-- Stage ranks: `APlayerController:OnClientEndLevel`, then the rank from `GetRunRecapRankByLevels`
-  or `GetLastRank` (the log says which, or "No rank found").
-- Keys as doors: that each door reward opens the way its key would.
+- Stage ranks: `APlayerController:OnClientEndLevel` never fired in test 6, so a stage's rank is also
+  looked up when the next stage of the run starts (and for the last stage, at the basecamp), from
+  `GetRunRecapRankByLevels` or `GetLastRank` (the log says which, or lists the recap's keys).
 - Blocking upgrade effects through `CreateMetaReward` (whether the basecamp NPCs come from it), and
   whether NPC upgrades received from Archipelago show up at the basecamp.
-- Random items: `GetRandomItemRowFromRarity` and `SpawnPickupItem` on the game state; taking a gadget
-  off the player with `RemoveArtefact`; hiding the class unlock screen
-  (`OnBlueprintGetUnlockClassWidget`) and splashes with render opacity.
+- Random items: `GetRandomItemRowFromRarity(SeedID, Rarity, ...)` (test 6 passed the rarity first and
+  dropped an empty box) and `SpawnPickupItem` on the game state.
+- The class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
+  in its class name is hidden while the splash plays and stays hidden until a splash that should be
+  seen; the log names each one ("Also hid ...").
 - Steam Cloud waiting for the save guard.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.

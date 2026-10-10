@@ -203,6 +203,10 @@ BASECAMP_UPGRADES: tuple[tuple[str, int], ...] = (
     ("Starting Weapon", 3),
     ("Weapon Upgrade Merchant Reroll", 1),
 )
+# Upgrades kept only so the IDs stay the same: the game's DT_MetaRewards has no such row (test 6), so
+# they are neither items nor checks.
+MISSING_UPGRADES = ("Price Reduction",)
+AVAILABLE_UPGRADES = tuple(u for u in BASECAMP_UPGRADES if u[0] not in MISSING_UPGRADES)
 # The 5 Gadget Bundle upgrades are purchase checks, but not items: the gadgets are items themselves.
 GADGET_BUNDLE_COUNT = 5
 
@@ -418,6 +422,10 @@ def basecamp_purchase_names(upgrade: str, levels: int) -> list[str]:
 BASECAMP_PURCHASE_LOCATIONS = [
     name for upgrade, levels in BASECAMP_UPGRADES for name in basecamp_purchase_names(upgrade, levels)
 ] + [f"Basecamp Purchase: Gadget Bundle {i}" for i in range(1, GADGET_BUNDLE_COUNT + 1)]
+AVAILABLE_PURCHASE_LOCATIONS = [
+    name for name in BASECAMP_PURCHASE_LOCATIONS
+    if not any(name in basecamp_purchase_names(u, n) for u, n in BASECAMP_UPGRADES if u in MISSING_UPGRADES)
+]
 
 
 _locations = _IdAllocator(BASE_ID)

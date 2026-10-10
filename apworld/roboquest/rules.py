@@ -57,7 +57,7 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
     for achievement in enabled_achievements(world):
         rule = requirement_rule(world, achievement.requires)
         if achievement.game_id == "BASECAMP_FULL":
-            rule = HasAllCounts({f"Basecamp: {u}": levels for u, levels in data.BASECAMP_UPGRADES})
+            rule = HasAllCounts({f"Basecamp: {u}": levels for u, levels in data.AVAILABLE_UPGRADES})
         if achievement.after_goal:
             rule = rule & can_beat_game
         world.set_rule(world.get_location(achievement.name), rule)

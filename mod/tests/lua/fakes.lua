@@ -138,8 +138,22 @@ function fakes.game()
     function game.wrench_amount() return game.wrenches end
     function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
     game.item_rarities = {}
-    function game.spawn_random_item(rarity) game.item_rarities[#game.item_rarities + 1] = rarity; return true end
-    function game.stage_rank(level) return game.ranks and game.ranks[level], "fake" end
+    function game.spawn_random_item(rarity)
+        game.item_rarities[#game.item_rarities + 1] = rarity
+        if game.no_items and game.no_items[rarity] then
+            return false
+        end
+        return "Item" .. rarity
+    end
+    function game.stage_rank(level, recap_only)
+        if game.ranks and game.ranks[level] then
+            return game.ranks[level], "fake"
+        end
+        if not recap_only and game.last_rank then
+            return game.last_rank, "last"
+        end
+        return nil
+    end
     function game.unequip_artefact(row) game.equipped[row] = nil; record("unequip", row); return true end
     function game.grant_missing_card(category) game.card_category = category; return true end
     function game.is_story_unlocked(row) return game.stories[row] == true end

@@ -65,7 +65,8 @@ test("received items are granted once", function()
     check(game.classes.Guardian, "starting class")
     check(game.crystals.Oasis_Corrupt, "first crystal")
     check(game.rewards[R.DeadCellCollector], "collector")
-    check_eq(#rqap.sent, 0, "the mod's own grants are not checks")
+    check_eq(#rqap.sent, 1, "the mod's own grants are not checks (only the key pickup that can't spawn)")
+    check(sent_names(rqap)["Find Road Key"], "road key pickup")
 
     local calls = #game.calls
     receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
@@ -95,7 +96,17 @@ test("special weapons: finding one is a check, the weapon comes from Archipelago
     game.unlock_permanent_reward(R.Shovel)
     logic:tick(0)
     check(sent_names(rqap)["Quest: Shovel"], "check sent")
-    check(not game.rewards[R.Shovel], "shovel taken back")
+    -- Test 6: the game re-grants a quest weapon every few seconds, so it's only taken back after the run.
+    check(game.rewards[R.Shovel], "shovel kept during the run")
+    game.unlock_permanent_reward(R.Shovel)
+    logic:tick(1)
+    for _, line in ipairs(rqap.logs) do
+        check(not line:find("Took back Shovel", 1, true), "no take-back loop in the run")
+    end
+    game.running = false
+    logic:tick(2)
+    logic:tick(3)
+    check(not game.rewards[R.Shovel], "shovel taken back at the basecamp")
     receive(logic, rqap, { "Captain Mc Slice" })
     check(game.rewards[R.Sword], "sword granted once received")
 end)
@@ -108,6 +119,13 @@ test("a key picked up after it was received is still a check, and its door stays
     check(sent_names(rqap)["Find Road Key"], "check sent")
     check(not game.rewards[R.RoadKey], "key reward taken back")
     check(game.rewards[R.RoadDoor], "door still open")
+end)
+
+test("a received key opens its door and counts its pickup as found", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Ruins Key" })
+    check(game.rewards[names.KEY_DOOR["Ruins Key"]], "door open")
+    check(sent_names(rqap)["Find Ruins Key"], "the pickup won't spawn, so its check is sent")
 end)
 
 test("gadgets found in levels are checks and wait for Archipelago", function()
@@ -154,9 +172,10 @@ test("unlocks the save already had are not checks, even when the game replays th
 
     -- A granted key replayed on the next load is not a check either.
     receive(logic, rqap, { "Road Key" })
+    local sent = #rqap.sent -- the key's own pickup, which can't spawn now
     logic:on_permanent_reward(R.RoadKey)
     logic:tick(0)
-    check_eq(#rqap.sent, 0, "granted key replay")
+    check_eq(#rqap.sent, sent, "granted key replay")
 end)
 
 test("unlocks are found by scanning even without a hook", function()
@@ -292,6 +311,44 @@ test("rank bonus: S and A ranks pay wrenches, doubled with a boss", function()
     logic:on_level_end("Fields", false, 300)
     logic:tick(302)
     check_eq(game.wrenches, 20, "B rank pays nothing")
+end)
+
+test("rank bonus: a stage's rank is looked up when the next stage starts", function()
+    local logic, _, game = setup({ s_rank_wrenches = 10, a_rank_wrenches = 5 })
+    game.running = true
+    game.ranks = { Canyon = 0 }
+    logic:on_level("Canyon")
+    logic:on_stage_start(true)
+    logic:tick(10)
+    logic:on_level("Oasis")
+    logic:on_stage_start(false)
+    logic:tick(12)
+    check_eq(game.wrenches, 10, "S rank for the Canyon")
+    logic:on_level_end("Canyon", false, 13) -- the end hook firing as well
+    logic:tick(16)
+    check_eq(game.wrenches, 10, "paid once")
+    -- Back at the basecamp after dying in the Oasis: the game's last rank (the Canyon's) doesn't count.
+    game.last_rank = 0
+    game.running = false
+    logic:tick(20)
+    logic:tick(40)
+    check_eq(game.wrenches, 10, "no rank for a stage the recap doesn't have")
+end)
+
+test("a Random Item tries lower rarities, then becomes Wrenches", function()
+    local logic, rqap, game = setup({ filler_type = 2 })
+    logic.random = function(a, b) return b or a end
+    game.no_items = { [3] = true }
+    receive(logic, rqap, { "Random Item" })
+    check_eq(game.item_rarities[1], 3, "rolled legendary")
+    check_eq(game.item_rarities[2], 2, "then epic")
+    check_eq(game.wrenches, 0, "no wrenches while an item drops")
+    game.no_items = { [0] = true, [1] = true, [2] = true, [3] = true }
+    receive(logic, rqap, { "Random Item", "Random Item" })
+    for t = 1, Logic.ITEM_GIVE_UP_TRIES do
+        logic:tick(t)
+    end
+    check_eq(game.wrenches, Logic.FILLER_MAX, "wrenches instead")
 end)
 
 test("basecamp upgrades only take effect once received", function()

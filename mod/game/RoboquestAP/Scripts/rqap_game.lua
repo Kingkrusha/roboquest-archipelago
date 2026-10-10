@@ -401,7 +401,8 @@ function A.grant_power_cells(amount)
 end
 
 -- Drops a random item (DT_Items: perks and upgrades) of the given EItemRarity (0 Common, 1 Rare,
--- 2 Epic, 3 Legendary) next to the player, rerolling ones the player already has.
+-- 2 Epic, 3 Legendary) next to the player, rerolling ones the player already has. Returns the row.
+local no_item_logged = {}
 function A.spawn_random_item(rarity)
     local player = local_player()
     local gs = game_state()
@@ -414,10 +415,15 @@ function A.spawn_random_item(rarity)
     end
     local row
     for _ = 1, 5 do
-        -- SeedID LocalLoot (5); bFromChest.
-        local ok, rolled = call("GetRandomItemRowFromRarity", gs, "GetRandomItemRowFromRarity", rarity, 5, {}, true)
+        -- (SeedID LocalLoot (5), Rarity, ExcludedItemRows, bFromChest): test 6 passed the rarity first and
+        -- got a garbage row back.
+        local ok, rolled = call("GetRandomItemRowFromRarity", gs, "GetRandomItemRowFromRarity", 5, rarity, {}, true)
         rolled = ok and to_text(rolled) or nil
-        if rolled == nil or rolled == "None" then
+        if rolled == nil or rolled == "None" or not rolled:match("^[%w_%-%+%.]+$") then
+            if not no_item_logged[rarity] then
+                no_item_logged[rarity] = true
+                log("No item row for rarity " .. tostring(rarity) .. ": " .. (rolled and ("%q"):format(rolled) or "nil"))
+            end
             return false
         end
         row = rolled
@@ -432,7 +438,7 @@ function A.spawn_random_item(rarity)
     if ok then
         log("Dropped item " .. row .. " (rarity " .. tostring(rarity) .. ")")
     end
-    return ok
+    return ok and row
 end
 
 function A.grant_missing_card(category)
@@ -503,19 +509,31 @@ function A.current_class()
 end
 
 -- ERank (0 S, 1 A, 2 B, ...) of a finished stage: the run recap's rank for the level, else the game
--- state's last rank. nil when neither answers. UNCONFIRMED which one works.
-function A.stage_rank(level)
+-- state's last rank (unless recap_only). nil when neither answers. UNCONFIRMED which one works.
+local recap_logged = false
+function A.stage_rank(level, recap_only)
     local gi = game_instance()
     local rank
-    pcall(function()
+    local keys = {}
+    local ok_recap, err = pcall(function()
         gi:GetRunRecapRankByLevels():ForEach(function(key, value)
-            if to_text(key:get()) == level then
+            local name = to_text(key:get())
+            keys[#keys + 1] = name .. "=" .. tostring(value:get())
+            if name == level then
                 rank = value:get()
             end
         end)
     end)
     if type(rank) == "number" then
         return rank, "run recap"
+    end
+    if not recap_logged then
+        recap_logged = true
+        log("Run recap has no rank for " .. tostring(level) .. ": "
+            .. (ok_recap and ("{" .. table.concat(keys, ", ") .. "}") or tostring(err)))
+    end
+    if recap_only then
+        return nil
     end
     local gs = game_state()
     local ok, last = pcall(function() return gs:GetLastRank({}, {}, {}) end)
@@ -595,6 +613,7 @@ local PENDING_SECONDS = 20
 local LAYOUT = { artefact = 0, class = 1, crystal = 2, collectable = 5 } -- EUnlockLayout; rewards vary
 local hide = {
     pending = {},   -- { layout = n or nil, kind, value, at }
+    kept = {},      -- other widgets hidden for a class splash: address -> { widget, visibility to give back }
     widget = nil,   -- the widget kept hidden
     visibility = nil,
     until_time = 0,
@@ -616,15 +635,66 @@ local function class_unlock_widget()
     return (ok and valid(widget)) and widget or nil
 end
 
--- hide_me: also tell the splash to go away (not when another splash is coming up on it).
-local function end_hiding(hide_me)
-    for _, extra in ipairs(hide.extra or {}) do
-        if valid(extra) then
-            pcall(function() extra:SetRenderOpacity(1.0) end)
-            pcall(function() extra:SetVisibility(4) end)
+-- Gives back the widgets hidden for a class splash; done when a splash should be seen.
+local function restore_kept()
+    for _, kept in pairs(hide.kept) do
+        local widget = kept.widget
+        if valid(widget) then
+            pcall(function() widget:SetRenderOpacity(1.0) end)
+            pcall(function() widget:SetVisibility(kept.visibility) end)
         end
     end
+    hide.kept = {}
+end
+
+-- Lua sees a new wrapper for each lookup of the same object, so widgets are told apart by address.
+local function address(widget)
+    local ok, result = pcall(function() return widget:GetAddress() end)
+    return ok and result or widget
+end
+
+-- Hides a widget besides the splash for the rest of the splash, and keeps it hidden afterwards: test 6
+-- showed an empty class unlock screen once the class splash was shown again (it waits for the player).
+local function keep_hidden(widget)
+    local key = address(widget)
+    if hide.kept[key] == nil then
+        local ok, visibility = pcall(function() return widget:GetVisibility() end)
+        visibility = (ok and type(visibility) == "number" and visibility ~= 2 and visibility ~= 1) and visibility or 4
+        hide.kept[key] = { widget = widget, visibility = visibility }
+    end
+    hide.extra = hide.extra or {}
+    hide.extra[#hide.extra + 1] = widget
+    set_hidden(widget)
+end
+
+local function widget_class_name(widget)
+    local ok, name = pcall(function() return widget:GetClass():GetFName():ToString() end)
+    return ok and name or "?"
+end
+
+-- While a class splash is hidden: any other visible widget with "Unlock" in its class name is part of it.
+local function hide_unlock_widgets()
+    local ok, all = pcall(FindAllOf, "UserWidget")
+    if not ok or type(all) ~= "table" then
+        return
+    end
+    for _, widget in ipairs(all) do
+        local key = valid(widget) and address(widget)
+        if key and key ~= hide.widget_address and hide.kept[key] == nil then
+            local name = widget_class_name(widget)
+            local shown_ok, shown = pcall(function() return widget:IsVisible() end)
+            if name:find("Unlock") and shown_ok and shown then
+                keep_hidden(widget)
+                log("Also hid " .. name)
+            end
+        end
+    end
+end
+
+-- hide_me: also tell the splash to go away (not when another splash is coming up on it).
+local function end_hiding(hide_me)
     hide.extra = nil
+    hide.scan = false
     if hide.widget and valid(hide.widget) then
         local widget = hide.widget
         if hide_me then
@@ -643,17 +713,19 @@ local function start_hiding(widget, entry, quiet)
         hide.visibility = (ok and type(visibility) == "number" and visibility ~= 2) and visibility or nil
     end
     hide.widget = widget
+    hide.widget_address = address(widget)
     hide.until_time = clock() + HIDE_SECONDS
     set_hidden(widget)
     if entry.kind == "class" then
         local extra = class_unlock_widget()
         if extra and extra ~= widget then
-            hide.extra = { extra }
-            set_hidden(extra)
+            keep_hidden(extra)
             if not quiet then
-                log("Also hid the class unlock screen")
+                log("Also hid the class unlock screen (" .. widget_class_name(extra) .. ")")
             end
         end
+        hide.scan = true
+        hide_unlock_widgets()
     end
     pcall(function() widget:HideMe() end)
     if not quiet then
@@ -688,6 +760,9 @@ local function update_hiding()
         end_hiding(true)
     else
         set_hidden(hide.widget)
+        if hide.scan then
+            hide_unlock_widgets()
+        end
         for _, extra in ipairs(hide.extra or {}) do
             if valid(extra) then
                 set_hidden(extra)
@@ -815,6 +890,9 @@ end
 
 -- The "Unlocked by ..." text on locked classes. spec: DT_PlayerClasses row -> text.
 -- Returns how many rows were changed, or nil and why not.
+local class_texts = {} -- the game's own unlock text -> the mod's, for patch_class_texts
+local class_originals = {} -- row -> the game's own unlock text
+
 function A.set_class_descriptions(spec)
     local table_object = find_table(PLAYER_CLASSES_TABLE)
     if not table_object then
@@ -828,6 +906,12 @@ function A.set_class_descriptions(spec)
                 error("no such row")
             end
             -- The row struct (PlayerClass) holds everything in one PlayerClassRow member (test 5).
+            if class_originals[row] == nil then
+                class_originals[row] = to_text(data.PlayerClass.UnlockDescription)
+            end
+            if class_originals[row] ~= "" and class_originals[row] ~= text then
+                class_texts[class_originals[row]] = text
+            end
             data.PlayerClass.UnlockDescription = FText(text)
         end)
         if ok then
@@ -842,6 +926,36 @@ function A.set_class_descriptions(spec)
     end
     if changed == 0 then
         return nil, first_error or "nothing to change"
+    end
+    return changed
+end
+
+-- Test 6: the class area kept the game's text although the table was changed (the widgets had read
+-- it before). So text already on screen that is a class's own unlock text is replaced as well.
+local class_text_seen = {}
+function A.patch_class_texts()
+    if not next(class_texts) then
+        return 0
+    end
+    local changed = 0
+    for _, kind in ipairs({ "TextBlock", "RichTextBlock" }) do
+        local ok, all = pcall(FindAllOf, kind)
+        if ok and type(all) == "table" then
+            for _, block in ipairs(all) do
+                local ok_text, text = pcall(function() return block:GetText():ToString() end)
+                local new = ok_text and class_texts[text]
+                if new and pcall(function() block:SetText(FText(new)) end) then
+                    changed = changed + 1
+                elseif ok_text and type(text) == "string" and text:lower():find("unlock") and not class_text_seen[text] then
+                    -- Logged once each, to find the class area's text if it is not the table's.
+                    class_text_seen[text] = true
+                    log(("On-screen %s with unlock text: %q"):format(kind, text:sub(1, 120)))
+                end
+            end
+        end
+    end
+    if changed > 0 then
+        log("Replaced " .. changed .. " class unlock texts on screen")
     end
     return changed
 end
@@ -1107,8 +1221,11 @@ function Game.install(logic, now)
         local entry = take_pending(param(layout))
         if entry then
             start_hiding(widget, entry, true)
-        elseif hide.widget then
-            end_hiding(false) -- a splash that should be seen
+        else
+            if hide.widget then
+                end_hiding(false) -- a splash that should be seen
+            end
+            restore_kept()
         end
     end)
 
