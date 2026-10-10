@@ -588,6 +588,7 @@ end
 local META_REWARDS_TABLE = "/Game/Data/DT_MetaRewards.DT_MetaRewards"
 local original_descriptions = {} -- row -> the game's own text, read before the first change
 local description_error_logged = false
+local table_rows_logged = false
 
 -- spec: row -> { text = ..., from_row = row whose original description goes under the text }.
 -- Returns how many rows were changed, or nil and why not.
@@ -610,6 +611,31 @@ function A.set_upgrade_descriptions(spec)
         original(row)
         if entry.from_row then
             original(entry.from_row)
+        end
+    end
+    if not table_rows_logged then
+        table_rows_logged = true
+        -- Which rows the table really has (the mod's list came from name maps); logged once.
+        local ok, names = pcall(function() return table_object:GetRowNames() end)
+        if ok and type(names) == "table" then
+            local present, extra, missing = {}, {}, {}
+            for _, name in ipairs(names) do
+                present[to_text(name)] = true
+            end
+            for name in pairs(present) do
+                if not spec[name] then
+                    extra[#extra + 1] = name
+                end
+            end
+            for name in pairs(spec) do
+                if not present[name] then
+                    missing[#missing + 1] = name
+                end
+            end
+            table.sort(extra)
+            table.sort(missing)
+            log(("DT_MetaRewards has %d rows; not a purchase the mod knows: %s; missing from the table: %s")
+                :format(#names, table.concat(extra, ", "), table.concat(missing, ", ")))
         end
     end
     local changed, first_error = 0, nil
