@@ -378,6 +378,9 @@ function Logic:on_splash(kind, value)
         hide = item ~= nil and not self:owns(item)
     elseif kind == "crystal" then
         hide = not self:granted_crystal_rows()[value]
+    elseif kind == "collectable" then
+        local key = self.names.KEY_COLLECTABLE[value]
+        hide = key ~= nil and not self:owns(key)
     end
     return hide and "hide" or nil
 end
@@ -891,6 +894,13 @@ function Logic:apply_revocations()
             end
             for _, value in ipairs(keep) do
                 game.unlock_permanent_reward(value)
+            end
+            -- The level in progress has the player's own copy (test 4: a taken-back key stayed in
+            -- the inventory until the basecamp).
+            if game.remove_player_reward then
+                for value in pairs(remove) do
+                    game.remove_player_reward(value)
+                end
             end
             return true
         end)

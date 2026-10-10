@@ -153,6 +153,9 @@ test("unlocks are found by scanning even without a hook", function()
         logic:tick(0)
     end
     check(sent_names(rqap)["Find Fields Key"], "found by the periodic scan")
+    check(not game.rewards[R.FieldsKey], "taken back from the save")
+    local calls = table.concat(game.calls, ",")
+    check(calls:find("remove_player_reward:" .. R.FieldsKey, 1, true), "and from the player in the level")
 end)
 
 test("basecamp purchases are checks; received upgrades apply on every stage", function()
@@ -381,6 +384,8 @@ test("splashes for things the mod takes back are hidden", function()
     check_eq(logic:on_splash("artefact", "Grapple"), "hide", "gadget not received")
     check_eq(logic:on_splash("crystal", "Oasis_Corrupt"), "hide", "crystal not received")
     check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.SnapshotSam), nil, "not an Archipelago item")
+    check_eq(logic:on_splash("collectable", "RoadKey"), "hide", "key picked up, not received")
+    check_eq(logic:on_splash("collectable", "AlfredCore"), nil, "quest item")
 end)
 
 test("basecamp upgrade descriptions name what each purchase holds", function()

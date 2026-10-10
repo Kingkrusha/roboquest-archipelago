@@ -315,6 +315,20 @@ local function remove_from(property, key)
     return not (ok_check and still == true)
 end
 
+-- The player's own copy of the permanent rewards (what a level checks while it runs); the save's
+-- copy is changed through the game instance.
+function A.remove_player_reward(value)
+    local player = local_player()
+    if not player then
+        return false
+    end
+    local ok, err = pcall(function() player.PermanentRewards:Remove(value) end)
+    if not ok then
+        log("Removing reward " .. tostring(value) .. " from the player failed: " .. tostring(err))
+    end
+    return ok
+end
+
 function A.remove_class(row)
     return remove_from("UnlockedPlayerClasses", row)
 end
@@ -512,7 +526,7 @@ end
 -- the splash plays; if the game's display call (DisplayNotify) can be hooked, it is done there too.
 local HIDE_SECONDS = 7
 local PENDING_SECONDS = 20
-local LAYOUT = { artefact = 0, class = 1, crystal = 2 } -- EUnlockLayout; rewards vary
+local LAYOUT = { artefact = 0, class = 1, crystal = 2, collectable = 5 } -- EUnlockLayout; rewards vary
 local hide = {
     pending = {},   -- { layout = n or nil, kind, value, at }
     widget = nil,   -- the widget kept hidden
@@ -813,7 +827,10 @@ function Game.install(logic, now)
     end
     -- Unlock splashes: hidden for things the game unlocks on its own that the mod takes back (the
     -- splash comes when the item arrives from Archipelago instead).
-    local function splash_hook(fn, kind, value_of)
+    -- blockable: the splash takes a row name, so it is pointed at a row that doesn't exist ("None")
+    -- before the game reads it, and shows nothing. Test 4: only hiding the widget left the splash
+    -- on screen with a blank picture.
+    local function splash_hook(fn, kind, value_of, blockable)
         local entry -- from the call's start to its end
         add_hook(MODULE .. "UnlockTextWidget:" .. fn, function(_, ...)
             local value = value_of(...)
@@ -821,6 +838,12 @@ function Game.install(logic, now)
             if logic:on_splash(kind, value) == "hide" then
                 entry = { layout = LAYOUT[kind], kind = kind, value = value, at = clock() }
                 hide.pending[#hide.pending + 1] = entry
+                if blockable then
+                    local row = select(blockable, ...)
+                    local ok, err = pcall(function() row:set(FName("None")) end)
+                    log((ok and "Blocked the splash for " or "Could not block the splash for ") .. kind .. " "
+                        .. tostring(value) .. (ok and "" or (": " .. tostring(err))))
+                end
             end
         end, function(context)
             local widget = param(context)
@@ -832,10 +855,12 @@ function Game.install(logic, now)
             entry = nil
         end)
     end
-    splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end)
-    splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end)
+    splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end, 1)
+    splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end, 1)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
-    splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end)
+    splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end, 1)
+    -- A key picked up in a level (DT_Collectables row; the player comes first).
+    splash_hook("OnPickCollectable", "collectable", function(_, row) return to_text(param(row)) end, 2)
     add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(_, title, _, _, _, layout)
         local ok, text = pcall(function() return to_text(param(title)) end)
         log("Unlock splash: " .. (ok and text or "?") .. " (layout " .. tostring(param(layout)) .. ")")

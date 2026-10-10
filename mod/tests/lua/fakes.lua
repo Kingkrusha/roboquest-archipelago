@@ -114,6 +114,7 @@ function fakes.game()
         game.splashes[#game.splashes + 1] = kind .. ":" .. tostring(value)
         return true
     end
+    function game.remove_player_reward(v) record("remove_player_reward", v); return true end
     function game.remove_class(row) game.classes[row] = nil; record("remove_class", row); return true end
     function game.remove_crystal(level) game.crystals[level] = nil; record("remove_crystal", level); return true end
     function game.message(text) game.messages[#game.messages + 1] = text end

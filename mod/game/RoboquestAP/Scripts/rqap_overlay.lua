@@ -6,8 +6,8 @@
 -- the next message. If anything here fails, messages still go to the log and the UE4SS console.
 
 local Overlay = {
-    MAX_LINES = 5,
-    SECONDS = 8,
+    MAX_LINES = 4,  -- older lines make way for new ones
+    SECONDS = 10,
 }
 
 local log = function(text)

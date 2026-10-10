@@ -42,6 +42,19 @@ N.KEY_REWARD = {
     ["Cinema Key"] = R.CinemaKey,
 }
 
+-- DT_Collectables row of a key picked up in a level -> key item.
+N.KEY_COLLECTABLE = {
+    RoadKey = "Road Key",
+    QuarryKey = "Quarry Key",
+    RuinsKey = "Ruins Key",
+    FieldsKey = "Fields Key",
+    ElectricalKey = "Electrical Key",
+    SecretWaterKey = "Secret Water Key",
+    MuseumKey = "Museum Key",
+    StadiumKey = "Stadium Key",
+    CinemaKey = "Cinema Key",
+}
+
 -- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
 N.ITEM_REWARD = {
     ["Grappling Hook"] = R.Grapple,

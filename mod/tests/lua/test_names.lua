@@ -15,6 +15,9 @@ test("game tables only use apworld names", function()
     for key in pairs(names.KEY_REWARD) do
         check(ids.ITEMS[key], "key " .. key)
     end
+    for row, key in pairs(names.KEY_COLLECTABLE) do
+        check(names.KEY_REWARD[key], "collectable " .. row .. " -> " .. key)
+    end
     for _, quest in pairs(names.QUEST_REWARD) do
         check(ids.QUEST[quest], "quest " .. quest)
     end
