@@ -35,22 +35,31 @@ Unlocks are read from the save, not just from the hooks: the game replays every 
 it loads a profile, so the mod compares the save with what it saw before and only new entries count. The
 first time a profile is seen, whatever it already holds is the baseline.
 
-Received items: Power Crystals, gadgets, keys, classes, Buddy Bot, the Shovel, Captain Mc Slice, the
-Collector and Endless Mode are unlocked in the game once each. Basecamp upgrades are applied to the player at the start of every stage (and at once
-when one arrives during a stage). Filler (wrenches, power cells,
-random items, cards, data logs) is applied once, during a run.
+Received items: Power Crystals, gadgets, classes, Buddy Bot, the Shovel, Captain Mc Slice, the
+Collector and Endless Mode are unlocked in the game once each. A received key opens its door (the
+door's `EPermanentReward`) instead of putting the key in the save, because the game stops spawning a
+key's pickup once the key is saved, and the pickup is a check. Basecamp upgrades are applied to the
+player at the start of every stage (and at once when one arrives during a stage). Filler is applied
+once, during a run: 3 to 10 Wrenches, 3 to 10 Power Cells, or a random item (`DT_Items`, rolled by
+rarity within `pickup_min_rarity`..`pickup_max_rarity`, lower rarities more likely, rerolled if the
+player has it) dropped next to the player.
 
 Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
-the special weapons, the Collector, Endless Mode) are taken back, so they only come from Archipelago.
+the special weapons, the Collector, Endless Mode) are taken back, so they only come from Archipelago. A
+gadget picked up in a level is also taken off the player. Buying a basecamp upgrade is a check; the
+game's own application of an upgrade that hasn't been received (`CreateMetaReward`) is turned into a
+no-op, so its effect only comes with the Archipelago item.
 
 Messages from the multiworld (items received and sent, DeathLink, connection) appear for 10 seconds
 in the top-left corner of the screen, at most 4 at a time, and in the log.
 
 **Quality of life** (seed options): a new save skips the tutorial (`skip_tutorial`, on by default);
-the wrenches you collect during a run are multiplied (`wrench_multiplier`, 200% by default; the mod
-watches the total and adds the extra); each stage boss can
-give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class; the
-mod unlocks and selects it and takes the default Guardian away when it isn't the starting class.
+finishing a stage with an S rank gives 10 bonus Wrenches and an A rank 5 (`s_rank_wrenches`,
+`a_rank_wrenches`), doubled on a stage with a boss; the wrenches you collect can also be multiplied
+(`wrench_multiplier`, off by default; the mod watches the total and adds the extra); each stage boss can
+give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class
+(Superbot can't start: much of the class relies on gadgets); the mod unlocks and selects it and takes
+the default Guardian away when it isn't the starting class.
 Compendium cards come faster (`card_multiplier`, 300% by default, so a third of the kills): enemies drop
 their card more often (`CompendiumCardLootChance` in `DT_Enemy`, capped at 100%) and each weapon kill
 counts for more (`CompendiumProgressionMultiplier` in `DT_Weapons`). A card received from Archipelago
@@ -216,6 +225,14 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - Buddy Bot as `EPermanentReward` KeyBot (the Shovel and Sword rewards are named after them), and which
   DT_Collectables row gives which key reward.
 - `GetCurrentDifficulty` returning the DT_Difficulty row name.
+- Stage ranks: `APlayerController:OnClientEndLevel`, then the rank from `GetRunRecapRankByLevels`
+  or `GetLastRank` (the log says which, or "No rank found").
+- Keys as doors: that each door reward opens the way its key would.
+- Blocking upgrade effects through `CreateMetaReward` (whether the basecamp NPCs come from it), and
+  whether NPC upgrades received from Archipelago show up at the basecamp.
+- Random items: `GetRandomItemRowFromRarity` and `SpawnPickupItem` on the game state; taking a gadget
+  off the player with `RemoveArtefact`; hiding the class unlock screen
+  (`OnBlueprintGetUnlockClassWidget`) and splashes with render opacity.
 - Steam Cloud waiting for the save guard.
 - Which `EPermanentReward` marks the end of each quest; Smithing Ted and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.

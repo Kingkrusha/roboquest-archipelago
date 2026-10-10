@@ -278,6 +278,23 @@ function A.is_equipped(row)
     return ok and result == true
 end
 
+-- Takes a gadget off the player in the level in progress (test 5: Fire Boots picked up in a level
+-- stayed equipped after they were taken back).
+function A.unequip_artefact(row)
+    local removed = false
+    local player = local_player()
+    if player then
+        for index = 5, 0, -1 do
+            local ok, equipped = pcall(function() return player:IsCurrentArtefact(FName(row), index) end)
+            if ok and equipped == true and call("RemoveArtefact", player, "RemoveArtefact", index) then
+                removed = true
+            end
+        end
+    end
+    call("RemoveCurrentArtefact", game_instance(), "RemoveCurrentArtefact", FName(row))
+    return removed
+end
+
 function A.equip_artefact(row)
     if A.is_equipped(row) then
         return true
@@ -383,22 +400,38 @@ function A.grant_power_cells(amount)
     return (call("OnGrantPowerCell", local_player(), "OnGrantPowerCell", amount))
 end
 
--- UNCONFIRMED: assumes LootRange is a rarity range (0 common, 1 rare, 2 legendary).
-function A.spawn_random_item(low, high)
+-- Drops a random item (DT_Items: perks and upgrades) of the given EItemRarity (0 Common, 1 Rare,
+-- 2 Epic, 3 Legendary) next to the player, rerolling ones the player already has.
+function A.spawn_random_item(rarity)
     local player = local_player()
-    local gm = game_mode()
-    if not player or not gm then
+    local gs = game_state()
+    if not player or not gs then
         return false
     end
     local ok_loc, location = pcall(function() return player:K2_GetActorLocation() end)
     if not ok_loc then
         return false
     end
-    local ok = call("SpawnPickupWeaponByPowerLevel", gm, "SpawnPickupWeaponByPowerLevel",
-        { X = low, Y = high },
-        { X = location.X, Y = location.Y, Z = location.Z + 50 },
-        { Pitch = 0, Yaw = 0, Roll = 0 },
-        0, 1, {})
+    local row
+    for _ = 1, 5 do
+        -- SeedID LocalLoot (5); bFromChest.
+        local ok, rolled = call("GetRandomItemRowFromRarity", gs, "GetRandomItemRowFromRarity", rarity, 5, {}, true)
+        rolled = ok and to_text(rolled) or nil
+        if rolled == nil or rolled == "None" then
+            return false
+        end
+        row = rolled
+        local owned_ok, owned = pcall(function() return player:GetItemRefByRowName(FName(rolled)) end)
+        if not (owned_ok and valid(owned)) then
+            break
+        end
+    end
+    local ok = call("SpawnPickupItem", gs, "SpawnPickupItem",
+        { X = location.X, Y = location.Y, Z = location.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 },
+        FName(row), false, true)
+    if ok then
+        log("Dropped item " .. row .. " (rarity " .. tostring(rarity) .. ")")
+    end
     return ok
 end
 
@@ -467,6 +500,29 @@ end
 function A.current_class()
     local ok, row = call("GetPlayerClass", game_instance(), "GetPlayerClass")
     return ok and to_text(row) or nil
+end
+
+-- ERank (0 S, 1 A, 2 B, ...) of a finished stage: the run recap's rank for the level, else the game
+-- state's last rank. nil when neither answers. UNCONFIRMED which one works.
+function A.stage_rank(level)
+    local gi = game_instance()
+    local rank
+    pcall(function()
+        gi:GetRunRecapRankByLevels():ForEach(function(key, value)
+            if to_text(key:get()) == level then
+                rank = value:get()
+            end
+        end)
+    end)
+    if type(rank) == "number" then
+        return rank, "run recap"
+    end
+    local gs = game_state()
+    local ok, last = pcall(function() return gs:GetLastRank({}, {}, {}) end)
+    if ok and type(last) == "number" then
+        return last, "last rank"
+    end
+    return nil
 end
 
 -- DT_Difficulty row name of the difficulty being played.
@@ -546,10 +602,29 @@ local hide = {
 
 local function set_hidden(widget)
     pcall(function() widget:SetVisibility(2) end) -- ESlateVisibility::Hidden
+    -- Test 5: the Ranger splash still showed while hidden, so it is also made fully transparent.
+    pcall(function() widget:SetRenderOpacity(0.0) end)
+end
+
+-- The big "class unlocked" screen, if the controller has one (OnBlueprintGetUnlockClassWidget).
+local function class_unlock_widget()
+    local pc = player_controller()
+    if not pc then
+        return nil
+    end
+    local ok, widget = pcall(function() return pc:OnBlueprintGetUnlockClassWidget() end)
+    return (ok and valid(widget)) and widget or nil
 end
 
 -- hide_me: also tell the splash to go away (not when another splash is coming up on it).
 local function end_hiding(hide_me)
+    for _, extra in ipairs(hide.extra or {}) do
+        if valid(extra) then
+            pcall(function() extra:SetRenderOpacity(1.0) end)
+            pcall(function() extra:SetVisibility(4) end)
+        end
+    end
+    hide.extra = nil
     if hide.widget and valid(hide.widget) then
         local widget = hide.widget
         if hide_me then
@@ -557,6 +632,7 @@ local function end_hiding(hide_me)
         end
         local visibility = hide.visibility or 4 -- SelfHitTestInvisible
         pcall(function() widget:SetVisibility(visibility) end)
+        pcall(function() widget:SetRenderOpacity(1.0) end)
     end
     hide.widget, hide.visibility = nil, nil
 end
@@ -569,6 +645,16 @@ local function start_hiding(widget, entry, quiet)
     hide.widget = widget
     hide.until_time = clock() + HIDE_SECONDS
     set_hidden(widget)
+    if entry.kind == "class" then
+        local extra = class_unlock_widget()
+        if extra and extra ~= widget then
+            hide.extra = { extra }
+            set_hidden(extra)
+            if not quiet then
+                log("Also hid the class unlock screen")
+            end
+        end
+    end
     pcall(function() widget:HideMe() end)
     if not quiet then
         log("Hid the splash for " .. entry.kind .. " " .. tostring(entry.value))
@@ -602,6 +688,11 @@ local function update_hiding()
         end_hiding(true)
     else
         set_hidden(hide.widget)
+        for _, extra in ipairs(hide.extra or {}) do
+            if valid(extra) then
+                set_hidden(extra)
+            end
+        end
     end
 end
 
@@ -1021,11 +1112,29 @@ function Game.install(logic, now)
         end
     end)
 
+    -- End of a stage: the rank is looked up a moment later, once the game has recorded it.
+    add_hook(MODULE .. "APlayerController:OnClientEndLevel", function(_, data)
+        local level = A.current_level()
+        local ok, boss_time = pcall(function() return param(data).BossDuration end)
+        logic:on_level_end(level, ok and type(boss_time) == "number" and boss_time > 0, now())
+    end)
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())
     end)
+    -- A bought upgrade is a check; its effect only comes with the Archipelago item, so the game's own
+    -- application of an upgrade the player hasn't received is turned into a no-op (row None).
+    local blocked_logged = {}
     add_hook(MODULE .. "Character_Player:CreateMetaReward", function(_, row, just_bought)
-        logic:on_meta_reward(to_text(param(row)), param(just_bought) == true)
+        local name = to_text(param(row))
+        logic:on_meta_reward(name, param(just_bought) == true)
+        if not logic:allow_meta_reward(name) then
+            local ok, err = pcall(function() row:set(FName("None")) end)
+            if not blocked_logged[name] or not ok then
+                blocked_logged[name] = true
+                log((ok and "Blocked the effect of basecamp upgrade " or "Could not block the effect of basecamp upgrade ")
+                    .. name .. (ok and "" or (": " .. tostring(err))))
+            end
+        end
     end)
     -- End of a run. OnClientEndGame never fired in the first test; the Blueprint end-game events
     -- carry bVictory directly. Several can fire for one ending, so one report per 10 seconds.

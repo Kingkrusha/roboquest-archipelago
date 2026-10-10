@@ -12,6 +12,9 @@ test("game tables only use apworld names", function()
     for row, stage in pairs(names.LEVEL) do
         check(ids.STAGE_ENTRY[stage], "level " .. row .. " -> " .. stage)
     end
+    for key in pairs(names.KEY_DOOR) do
+        check(names.KEY_REWARD[key], "door for key " .. key)
+    end
     for key in pairs(names.KEY_REWARD) do
         check(ids.ITEMS[key], "key " .. key)
     end

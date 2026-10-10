@@ -42,6 +42,22 @@ N.KEY_REWARD = {
     ["Cinema Key"] = R.CinemaKey,
 }
 
+-- Key item -> the door reward the mod grants for it. Test 5: once the key reward itself is in the
+-- save, the game stops spawning the key's pickup, so its check could not be reached. The mod gives
+-- the door instead and keeps the key reward out of the save. UNCONFIRMED: that each door reward opens
+-- the way its key would (Fields Key -> FieldsSasDoor is a guess).
+N.KEY_DOOR = {
+    ["Road Key"] = R.RoadDoor,
+    ["Quarry Key"] = R.MineDoor,
+    ["Ruins Key"] = R.SecretRuinsDoor,
+    ["Fields Key"] = R.FieldsSasDoor,
+    ["Electrical Key"] = R.ElectricalDoor,
+    ["Secret Water Key"] = R.WaterCorruptedDoor,
+    ["Museum Key"] = R.MuseumDoor,
+    ["Stadium Key"] = R.StadiumDoor,
+    ["Cinema Key"] = R.CinemaDoor,
+}
+
 -- DT_Collectables rows of keys picked up in a level. Picking one up is a check; the key itself comes
 -- from Archipelago, so its splash is always hidden. (Which key reward each row gives isn't settled: the
 -- Ruins Key pickup reportedly records RoadKey, so the rows aren't mapped to key items. RoadKey is listed

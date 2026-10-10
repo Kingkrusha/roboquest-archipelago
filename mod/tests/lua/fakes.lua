@@ -137,7 +137,10 @@ function fakes.game()
     function game.grant_wrench(n) game.wrenches = game.wrenches + n; return true end
     function game.wrench_amount() return game.wrenches end
     function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
-    function game.spawn_random_item(low, high) game.item_range = { low, high }; return true end
+    game.item_rarities = {}
+    function game.spawn_random_item(rarity) game.item_rarities[#game.item_rarities + 1] = rarity; return true end
+    function game.stage_rank(level) return game.ranks and game.ranks[level], "fake" end
+    function game.unequip_artefact(row) game.equipped[row] = nil; record("unequip", row); return true end
     function game.grant_missing_card(category) game.card_category = category; return true end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end

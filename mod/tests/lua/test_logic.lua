@@ -57,7 +57,8 @@ end)
 test("received items are granted once", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
-    check(game.rewards[R.RoadKey], "road key")
+    check(game.rewards[R.RoadDoor], "road key opens its door")
+    check(not game.rewards[R.RoadKey], "the key reward itself stays out of the save")
     check(game.artefacts.Jetpack, "jetpack")
     check(game.artefacts.Grapple and game.rewards[R.Grapple], "grapple gadget and reward")
     check(game.classes.Magus, "magus")
@@ -86,7 +87,7 @@ test("finding a key is a check and the key waits for Archipelago", function()
     check(game.rewards[R.RoadDoor], "other rewards kept")
 
     receive(logic, rqap, { "Quarry Key" })
-    check(game.rewards[R.MineKey], "key granted once received")
+    check(game.rewards[R.MineDoor], "door opened once the key is received")
 end)
 
 test("special weapons: finding one is a check, the weapon comes from Archipelago", function()
@@ -99,12 +100,14 @@ test("special weapons: finding one is a check, the weapon comes from Archipelago
     check(game.rewards[R.Sword], "sword granted once received")
 end)
 
-test("a key already received is not taken back", function()
+test("a key picked up after it was received is still a check, and its door stays open", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Road Key" })
-    game.on_unlock("reward", R.RoadKey) -- the game unlocks it again on its own
+    game.unlock_permanent_reward(R.RoadKey) -- the pickup is still in the level
     logic:tick(0)
-    check(game.rewards[R.RoadKey], "kept")
+    check(sent_names(rqap)["Find Road Key"], "check sent")
+    check(not game.rewards[R.RoadKey], "key reward taken back")
+    check(game.rewards[R.RoadDoor], "door still open")
 end)
 
 test("gadgets found in levels are checks and wait for Archipelago", function()
@@ -265,6 +268,41 @@ test("cards need fewer kills when the seed asks for it", function()
     check_eq(plain.card_percent, nil, "100% leaves the game alone")
 end)
 
+test("random item rarity favours lower rarities within the seed's range", function()
+    local logic = setup({ pickup_min_rarity = 1, pickup_max_rarity = 2 })
+    logic.random = function() return 1 end
+    check_eq(logic:roll_rarity(), 1, "lowest roll gives the minimum rarity")
+    logic.random = function(n) return n end
+    check_eq(logic:roll_rarity(), 2, "highest roll gives the maximum rarity")
+end)
+
+test("rank bonus: S and A ranks pay wrenches, doubled with a boss", function()
+    local logic, _, game = setup({ s_rank_wrenches = 10, a_rank_wrenches = 5 })
+    game.running = true
+    game.ranks = { Canyon = 0, Oasis = 1, Fields = 2 }
+    logic:on_level_end("Canyon", false, 100)
+    logic:tick(100.5)
+    check_eq(game.wrenches, 0, "waits for the rank")
+    logic:tick(102)
+    check_eq(game.wrenches, 10, "S rank")
+    logic:on_boss_killed("Oasis")
+    logic:on_level_end("Oasis", false, 200)
+    logic:tick(202)
+    check_eq(game.wrenches, 20, "A rank on a boss stage, doubled")
+    logic:on_level_end("Fields", false, 300)
+    logic:tick(302)
+    check_eq(game.wrenches, 20, "B rank pays nothing")
+end)
+
+test("basecamp upgrades only take effect once received", function()
+    local logic, rqap = setup()
+    check(not logic:allow_meta_reward("BazaarBob"), "bought but not received")
+    check(not logic:allow_meta_reward("GadgetBundle1"), "gadget bundles never")
+    check(logic:allow_meta_reward("Level1-0"), "rows the mod doesn't know")
+    receive(logic, rqap, { "Basecamp: Bazaar Bob" })
+    check(logic:allow_meta_reward("BazaarBob"), "received")
+end)
+
 test("goal needs the required difficulty", function()
     local logic, rqap, game = setup({ required_power_crystals = 1, required_difficulty = 3 })
     receive(logic, rqap, { "Power Crystal" })
@@ -279,16 +317,22 @@ end)
 test("one-shot items apply once, in a run", function()
     local logic, rqap, game = setup()
     game.running = false
+    local rolls = {}
+    logic.random = function(a, b)
+        rolls[#rolls + 1] = { a, b }
+        return b or a -- the top of the range
+    end
     receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench" })
     check_eq(game.wrenches, 0, "waits for a run")
     game.running = true
     logic:tick(0)
-    check_eq(game.wrenches, 2 * Logic.WRENCH_AMOUNT, "wrenches")
-    check_eq(game.power_cells, Logic.POWER_CELL_AMOUNT, "power cells")
+    check_eq(game.wrenches, 2 * Logic.FILLER_MAX, "wrenches")
+    check_eq(game.power_cells, Logic.FILLER_MAX, "power cells")
+    check_eq(rolls[1][1], Logic.FILLER_MIN, "amounts start at the minimum")
     -- The server resends the whole list on reconnect.
     receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench", "Random Item" })
-    check_eq(game.wrenches, 2 * Logic.WRENCH_AMOUNT, "not applied twice")
-    check(game.item_range ~= nil, "random item")
+    check_eq(game.wrenches, 2 * Logic.FILLER_MAX, "not applied twice")
+    check_eq(game.item_rarities[1], 3, "the top roll is the highest rarity")
 end)
 
 test("data log filler leaves logs that are still checks", function()
@@ -368,8 +412,8 @@ test("a filler item that can't be given yet holds the queue and is logged once",
     check_eq(waits, 1, "logged once")
     can_give = true
     logic:tick(0)
-    check_eq(game.wrenches, Logic.WRENCH_AMOUNT, "wrench given")
-    check_eq(game.power_cells, Logic.POWER_CELL_AMOUNT, "then the power cells")
+    check(game.wrenches >= Logic.FILLER_MIN, "wrench given")
+    check(game.power_cells >= Logic.FILLER_MIN, "then the power cells")
 end)
 
 test("a new save skips the tutorial unless the seed says otherwise", function()
@@ -413,7 +457,7 @@ test("received gadgets are equipped and go through the player", function()
     check(game.equipped.Jetpack, "jetpack equipped")
     local announced = table.concat(game.announced, ",")
     check(announced:find("artefact:Jetpack", 1, true), "gadget announced")
-    check(announced:find("reward:" .. R.RoadKey, 1, true), "key announced")
+    check(announced:find("reward:" .. R.RoadDoor, 1, true), "key's door announced")
     check(announced:find("crystal:", 1, true), "crystal announced")
 end)
 

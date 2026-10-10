@@ -63,14 +63,15 @@ class RequiredDifficulty(Choice):
 class FillerType(Choice):
     """
     What the filler items are.
+    Pickups: 3 to 10 Power Cells, 3 to 10 Wrenches, or a random item you don't have yet (within the rarity
+    range below; lower rarities are more common).
     Compendium: Data Logs, Weapon Cards and Enemy Cards.
-    Pickups: one-time pickups instead: a random item (within the rarity range below), Power Cells or Wrenches.
     """
 
     display_name = "Filler Type"
     option_compendium = 0
     option_pickups = 1
-    default = option_compendium
+    default = option_pickups
 
 
 class PickupMinRarity(Choice):
@@ -79,7 +80,8 @@ class PickupMinRarity(Choice):
     display_name = "Pickup Minimum Rarity"
     option_common = 0
     option_rare = 1
-    option_legendary = 2
+    option_epic = 2
+    option_legendary = 3
     default = option_common
 
 
@@ -89,7 +91,8 @@ class PickupMaxRarity(Choice):
     display_name = "Pickup Maximum Rarity"
     option_common = 0
     option_rare = 1
-    option_legendary = 2
+    option_epic = 2
+    option_legendary = 3
     default = option_legendary
 
 
@@ -138,7 +141,7 @@ class GrindAchievements(Toggle):
     display_name = "Counter Achievements"
 
 
-class DataLogChecks(DefaultOnToggle):
+class DataLogChecks(Toggle):
     """Finding data logs is a check (counted, in any order)."""
 
     display_name = "Data Log Checks"
@@ -171,7 +174,7 @@ class StartingClass(Choice):
     option_engineer = 3
     option_ranger = 4
     option_elementalist = 5
-    option_superbot = 6
+    # Superbot can't be the starting class: much of the class relies on gadgets that come later.
     # The names in the game's files, accepted for older settings.
     alias_sentinel = 4
     alias_magus = 5
@@ -190,7 +193,25 @@ class WrenchMultiplier(Range):
     display_name = "Wrench Multiplier"
     range_start = 100
     range_end = 1000
-    default = 200
+    default = 100
+
+
+class SRankWrenches(Range):
+    """Bonus Wrenches for finishing a stage with an S rank. Doubled on stages with a boss."""
+
+    display_name = "S Rank Wrenches"
+    range_start = 0
+    range_end = 100
+    default = 10
+
+
+class ARankWrenches(Range):
+    """Bonus Wrenches for finishing a stage with an A rank. Doubled on stages with a boss."""
+
+    display_name = "A Rank Wrenches"
+    range_start = 0
+    range_end = 100
+    default = 5
 
 
 class BossWrenchBonus(Range):
@@ -235,6 +256,8 @@ class RoboquestOptions(PerGameCommonOptions):
     starting_class: StartingClass
     skip_tutorial: SkipTutorial
     wrench_multiplier: WrenchMultiplier
+    s_rank_wrenches: SRankWrenches
+    a_rank_wrenches: ARankWrenches
     boss_wrench_bonus: BossWrenchBonus
     card_multiplier: CardMultiplier
     death_link: DeathLink
@@ -257,5 +280,5 @@ option_groups = [
         ],
     ),
     OptionGroup("Items", [FillerType, PickupMinRarity, PickupMaxRarity, StartingClass]),
-    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, BossWrenchBonus, CardMultiplier]),
+    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),
 ]

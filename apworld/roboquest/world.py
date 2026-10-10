@@ -64,6 +64,8 @@ class RoboquestWorld(World):
             "starting_class",
             "skip_tutorial",
             "wrench_multiplier",
+            "s_rank_wrenches",
+            "a_rank_wrenches",
             "boss_wrench_bonus",
             "card_multiplier",
             "death_link",

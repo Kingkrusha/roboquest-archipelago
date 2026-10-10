@@ -12,9 +12,15 @@
 local Logic = {}
 Logic.__index = Logic
 
--- One-shot pickup amounts. UNCONFIRMED balance; tune after playtesting.
-Logic.WRENCH_AMOUNT = 50
-Logic.POWER_CELL_AMOUNT = 10
+-- One-shot pickups: a random amount in this range (Dominic, 2026-10-10).
+Logic.FILLER_MIN = 3
+Logic.FILLER_MAX = 10
+-- "Random Item" rarity weights by EItemRarity (Common, Rare, Epic, Legendary): lower is more common.
+Logic.RARITY_WEIGHTS = { [0] = 8, 4, 2, 1 }
+-- Seconds after a stage ends to look up its rank, and how long to keep trying.
+Logic.RANK_DELAY = 1.5
+Logic.RANK_GIVE_UP = 15
+Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 -- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
 Logic.SCAN_EVERY_TICKS = 8
 
@@ -46,6 +52,7 @@ function Logic.new(rqap, game, ids, names)
     self.level_row_by_stage = invert(names.LEVEL)
     self.artefact_row_by_gadget = invert(names.ARTEFACT)
     self.class_row_by_name = invert(names.CLASS)
+    self.random = math.random
     self.key_by_reward = invert(names.KEY_REWARD)
     self.item_by_reward = invert(names.ITEM_REWARD)
     self.filler = {}
@@ -177,6 +184,7 @@ function Logic:tick(now)
             end
         end
         self:watch_wrenches()
+        self:apply_rank_bonus(now or 0)
         self:apply_descriptions()
         self:apply_class_descriptions()
         self:apply_card_multiplier()
@@ -451,7 +459,10 @@ function Logic:on_splash(kind, value)
         local gadget = self.names.ARTEFACT[value]
         hide = gadget ~= nil and not self:owns(gadget)
     elseif kind == "reward" then
-        local item = self.key_by_reward[value] or self.item_by_reward[value]
+        if self.key_by_reward[value] then
+            return "hide" -- a key reward is never kept; received keys show their splash on arrival
+        end
+        local item = self.item_by_reward[value]
         if item == "Collector" then
             item = "Basecamp: Collector"
         end
@@ -529,8 +540,10 @@ function Logic:sync_grants()
 
     for _, key in ipairs(self.ids.STAGE_UNLOCK_ITEMS) do
         if self:owns(key) then
-            self:grant_once("key:" .. key, function()
-                return game.unlock_permanent_reward(names.KEY_REWARD[key], true)
+            -- The door, not the key: a key in the save stops its pickup from spawning (test 5).
+            -- The splash still shows the key.
+            self:grant_once("door:" .. key, function()
+                return game.unlock_permanent_reward(names.KEY_DOOR[key], true)
             end, { "reward", names.KEY_REWARD[key] })
         end
     end
@@ -656,16 +669,40 @@ function Logic:apply_one_shot_items()
     end
 end
 
+-- A rarity between the seed's bounds; lower rarities are more common.
+function Logic:roll_rarity()
+    local low = self:option("pickup_min_rarity", 0)
+    local high = math.max(low, self:option("pickup_max_rarity", 3))
+    local total = 0
+    for rarity = low, high do
+        total = total + (Logic.RARITY_WEIGHTS[rarity] or 1)
+    end
+    local roll = self.random(total)
+    for rarity = low, high do
+        roll = roll - (Logic.RARITY_WEIGHTS[rarity] or 1)
+        if roll <= 0 then
+            return rarity
+        end
+    end
+    return low
+end
+
 function Logic:apply_filler(name)
     local game = self.game
-    if name == "Wrench" then
-        return self:grant(function() return game.grant_wrench(Logic.WRENCH_AMOUNT) end)
-    elseif name == "Power Cells" then
-        return self:grant(function() return game.grant_power_cells(Logic.POWER_CELL_AMOUNT) end)
+    if name == "Wrench" or name == "Power Cells" then
+        local amount = self.random(Logic.FILLER_MIN, Logic.FILLER_MAX)
+        local grant = name == "Wrench" and game.grant_wrench or game.grant_power_cells
+        if self:grant(function() return grant(amount) end) then
+            self:notify(("Archipelago: %d %s"):format(amount, name == "Wrench" and "Wrenches" or "Power Cells"))
+            if name == "Wrench" then
+                self.last_wrenches = nil -- not a pickup
+            end
+            return true
+        end
+        return false
     elseif name == "Random Item" then
-        local low = self:option("pickup_min_rarity", 0)
-        local high = math.max(low, self:option("pickup_max_rarity", 2))
-        return self:grant(function() return game.spawn_random_item(low, high) end)
+        local rarity = self:roll_rarity()
+        return self:grant(function() return game.spawn_random_item(rarity) end)
     elseif name == "Weapon Card" then
         self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Weapons) end)
         return true
@@ -768,10 +805,9 @@ function Logic:process_permanent_reward(value)
 
     local key = self.key_by_reward[value]
     if key then
+        -- Picking up a key is a check; the key reward never stays (received keys open their door).
         self:check(self.ids.KEY_FIND[key])
-        if not self:owns(key) then
-            self.revoke_rewards[value] = true
-        end
+        self.revoke_rewards[value] = true
     end
     local item = self.item_by_reward[value]
     if item then
@@ -846,7 +882,50 @@ function Logic:on_level(level_row)
     self:check(self.ids.STAGE_ENTRY[stage])
 end
 
+-- A stage ended; its rank is looked up from tick a moment later.
+function Logic:on_level_end(level_row, boss_stage, now)
+    if self.pending_rank and now - self.pending_rank.at < 10 then
+        return -- one stage end can report more than once
+    end
+    self.pending_rank = { level = level_row, boss = boss_stage or self.boss_level == level_row, at = now }
+    self.boss_level = nil
+end
+
+-- Bonus wrenches for an S or A rank, doubled on a stage with a boss.
+function Logic:apply_rank_bonus(now)
+    local pending = self.pending_rank
+    if not pending or pending.done or now - pending.at < Logic.RANK_DELAY then
+        return
+    end
+    local rank, source = self.game.stage_rank(pending.level)
+    if rank == nil then
+        if now - pending.at > Logic.RANK_GIVE_UP then
+            pending.done = true
+            self:log("No rank found for " .. tostring(pending.level))
+        end
+        return
+    end
+    pending.done = true
+    local name = Logic.RANK_NAMES[rank] or tostring(rank)
+    self:log(("Stage %s finished with rank %s (%s)%s"):format(tostring(pending.level), name, tostring(source),
+        pending.boss and ", boss stage" or ""))
+    local bonus = 0
+    if rank == 0 then
+        bonus = self:option("s_rank_wrenches", 0)
+    elseif rank == 1 then
+        bonus = self:option("a_rank_wrenches", 0)
+    end
+    if pending.boss then
+        bonus = bonus * 2
+    end
+    if bonus > 0 and self:grant(function() return self.game.grant_wrench(bonus) end) then
+        self:notify(("%s rank: %d bonus Wrenches"):format(name, bonus))
+        self.last_wrenches = nil -- not a pickup
+    end
+end
+
 function Logic:on_boss_killed(level_row)
+    self.boss_level = level_row
     local stage = self.names.LEVEL[level_row]
     self:log("Boss defeated in " .. tostring(level_row))
     if stage then
@@ -859,6 +938,27 @@ function Logic:on_boss_killed(level_row)
     end
 end
 
+-- Whether the game may apply a basecamp upgrade's effect: only the upgrades received from
+-- Archipelago (test 5: buying Bazaar Bob and Smithing Joe brought them to the basecamp). Rows the
+-- mod doesn't know (board markers) are left alone.
+function Logic:allow_meta_reward(row)
+    if self.granting or not self:has_slot_data() or not self.items_known then
+        return true
+    end
+    if self.names.GADGET_BUNDLE[row] then
+        return false -- the gadgets are items of their own
+    end
+    if not self.names.META_REWARD[row] then
+        return true
+    end
+    for _, owned in ipairs(self:owned_meta_rewards()) do
+        if owned == row then
+            return true
+        end
+    end
+    return false
+end
+
 function Logic:on_meta_reward(row, just_bought)
     if self.granting or not just_bought then
         return
@@ -867,7 +967,7 @@ function Logic:on_meta_reward(row, just_bought)
     if entry then
         local purchases = self.ids.BASECAMP_PURCHASE[entry[1]]
         self:check(purchases and purchases[entry[2]])
-        self:log_once("meta_" .. row, "Bought basecamp upgrade " .. row .. "; its effect comes from Archipelago instead (experimental)")
+        self:log_once("meta_" .. row, "Bought basecamp upgrade " .. row .. "; its effect comes from Archipelago instead")
         return
     end
     local bundle = self.names.GADGET_BUNDLE[row]
@@ -1067,6 +1167,15 @@ function Logic:apply_revocations()
             for _, gadget in ipairs(self.ids.GADGETS) do
                 local row = self.artefact_row_by_gadget[gadget]
                 equipped[row] = self:owns(gadget) and game.is_equipped(row)
+            end
+            -- A gadget picked up in a level is equipped at once; take it off the player too.
+            if game.unequip_artefact then
+                for _, gadget in ipairs(self.ids.GADGETS) do
+                    local row = self.artefact_row_by_gadget[gadget]
+                    if not self:owns(gadget) then
+                        game.unequip_artefact(row)
+                    end
+                end
             end
             if not game.reset_artefacts() then
                 return false
