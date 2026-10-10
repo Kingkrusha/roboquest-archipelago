@@ -695,11 +695,38 @@ end
 local PLAYER_CLASSES_TABLE = "/Game/Data/DT_PlayerClasses.DT_PlayerClasses"
 local class_error_logged = false
 
+-- A data table by its path. Test 5: DT_Enemy was never found by StaticFindObject, so the loaded data
+-- tables are searched by name, and as a last resort the table is loaded.
+local function find_table(path)
+    local found = StaticFindObject(path)
+    if valid(found) then
+        return found
+    end
+    local name = path:match("%.([%w_]+)$")
+    local ok, tables = pcall(FindAllOf, "DataTable")
+    if ok and type(tables) == "table" then
+        for _, candidate in ipairs(tables) do
+            local named, full = pcall(function() return candidate:GetFullName() end)
+            if named and type(full) == "string" and full:match("[/.:]" .. name .. "$") and valid(candidate) then
+                return candidate
+            end
+        end
+    end
+    if type(LoadAsset) == "function" then
+        local loaded_ok, loaded = pcall(LoadAsset, path)
+        if loaded_ok and valid(loaded) then
+            log("Loaded " .. name)
+            return loaded
+        end
+    end
+    return nil
+end
+
 -- The "Unlocked by ..." text on locked classes. spec: DT_PlayerClasses row -> text.
 -- Returns how many rows were changed, or nil and why not.
 function A.set_class_descriptions(spec)
-    local table_object = StaticFindObject(PLAYER_CLASSES_TABLE)
-    if not valid(table_object) then
+    local table_object = find_table(PLAYER_CLASSES_TABLE)
+    if not table_object then
         return nil, "DT_PlayerClasses is not loaded"
     end
     local changed, first_error = 0, nil
@@ -709,7 +736,8 @@ function A.set_class_descriptions(spec)
             if data == nil then
                 error("no such row")
             end
-            data.UnlockDescription = FText(text)
+            -- The row struct (PlayerClass) holds everything in one PlayerClassRow member (test 5).
+            data.PlayerClass.UnlockDescription = FText(text)
         end)
         if ok then
             changed = changed + 1
@@ -729,9 +757,10 @@ end
 
 -- Compendium cards come faster: enemies drop their card more often (the chance is a percentage per
 -- kill), and each kill with a weapon counts for more towards its card.
+-- Like DT_PlayerClasses, each row struct wraps its data in one member (Enemy, Weapon).
 local CARD_TABLES = {
-    { path = "/Game/Data/DT_Enemy.DT_Enemy", field = "CompendiumCardLootChance", cap = 100 },
-    { path = "/Game/Data/DT_Weapons.DT_Weapons", field = "CompendiumProgressionMultiplier" },
+    { path = "/Game/Data/DT_Enemy.DT_Enemy", member = "Enemy", field = "CompendiumCardLootChance", cap = 100 },
+    { path = "/Game/Data/DT_Weapons.DT_Weapons", member = "Weapon", field = "CompendiumProgressionMultiplier" },
 }
 local card_originals = {} -- table path -> row -> the game's own value
 
@@ -739,16 +768,17 @@ local card_originals = {} -- table path -> row -> the game's own value
 function A.set_card_multiplier(percent)
     local changed, problem = 0, nil
     for _, spec in ipairs(CARD_TABLES) do
-        local table_object = StaticFindObject(spec.path)
+        local table_object = find_table(spec.path)
         local ok, err = pcall(function()
-            if not valid(table_object) then
+            if not table_object then
                 error("not loaded")
             end
             local originals = card_originals[spec.path] or {}
             card_originals[spec.path] = originals
             for _, name in ipairs(table_object:GetRowNames()) do
                 local row = to_text(name)
-                local data = table_object:FindRow(row)
+                local found = table_object:FindRow(row)
+                local data = found and found[spec.member]
                 if data ~= nil then
                     local original = originals[row]
                     if original == nil then
@@ -780,6 +810,9 @@ function A.show_card_splash(row, category)
             if valid(watcher) and call("Card splash", watcher, "OnUpgradeCompendiumEntry", FName(row), category) then
                 shown = true
             end
+        end
+        if shown then
+            log("Card splash for " .. tostring(row) .. " (" .. #watchers .. " watchers)")
         end
     end
     if not shown then

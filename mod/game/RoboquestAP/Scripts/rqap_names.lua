@@ -123,6 +123,7 @@ N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Ranger"
 N.LEVEL = {
     Canyon = "Canyon",
     Road = "Road",
+    Road_1 = "Road", -- the level name test 5 reported for the Road
     Oasis = "Oasis",
     Mines = "Quarry",
     Ruins = "Ruins",

@@ -69,7 +69,9 @@ profile, so the board stays labelled when playing offline. Board images are unch
 
 The locked classes in the class area say where they are: "Unlocked by the Archipelago location X" (with
 "in [Player]'s world" when it is in another world), from the seed's `class_locations`; the starting
-class says "Your starting class". The text is written into `UnlockDescription` in `DT_PlayerClasses`.
+class says "Your starting class". The text is written into `PlayerClass.UnlockDescription` in
+`DT_PlayerClasses` (each row keeps its data in one `PlayerClass` member; `DT_Enemy` and `DT_Weapons`
+rows do the same with `Enemy` and `Weapon`).
 
 **Goal** (`goal`): with Power Crystals (the default), beat the final boss while holding the required
 number of Power Crystals received from Archipelago (`required_power_crystals`, 6 by default); beating it
@@ -207,7 +209,8 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `UnlockPermanentReward`, `AddCrystalFound`) and equipping with `AddCurrentArtefact`.
 - Blocking the splash by swapping the handler's row for `None`, and taking a key back from the
   player's own `PermanentRewards` during the level (both changed after test 4).
-- Class area text (`UnlockDescription`), including whether the Guardian shows it at all.
+- Class area text (`PlayerClass.UnlockDescription`; test 5 failed writing it directly on the row),
+  including whether the Guardian shows it at all.
 - Faster cards: whether the card tables are read after the mod changes them, and whether the card
   notification is `CurrentWeaponWatcher:OnUpgradeCompendiumEntry` (the log says "No card splash" if not).
 - Buddy Bot as `EPermanentReward` KeyBot (the Shovel and Sword rewards are named after them), and which
