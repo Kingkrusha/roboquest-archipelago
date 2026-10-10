@@ -8,18 +8,23 @@ a config file.
 ## What does randomization do to this game?
 
 Permanent unlocks are shuffled into the multiworld: the six Power Crystals, gadgets (including the Grappling Hook and
-Jetpack), the keys and doors that open locked stages, class unlocks, Basecamp upgrades, and the Collector and
-Burger Bill. Stages that are open in the base game stay open.
+Jetpack), the keys and doors that open locked stages, class unlocks, Basecamp upgrades, the Collector and
+Burger Bill, and the special weapons Buddy Bot, the Shovel and Captain Mc Slice. Stages that are open in the base game stay open.
 
 ## What is the goal?
 
-Defeat the final boss on the Moon while holding the required number of Power Crystals (all six by default;
-the Required Power Crystals option can lower it).
+Defeat the final boss on the Moon. The Goal option picks what else is needed:
+- Power Crystals (default): hold the required number of Power Crystals (all six by default; the Required Power
+  Crystals option can lower it). Crystals are progression, classes useful.
+- Classes: win with the required number of different classes (Required Classes, 3 by default, the starting class
+  counts). Classes are progression, crystals useful.
+
+Required Difficulty sets the lowest difficulty a win counts on (Discovery by default).
 
 ## What are the checks?
 
 - Every spot that normally gives one of the items above (crystals, gadgets, keys, class unlocks, NPC quests,
-  Basecamp purchases)
+  finding the special weapons, Basecamp purchases)
 - Optionally: first entry to each stage, first kill of each boss, achievements (class, stat, other, counter),
   data logs, compendium cards, and Endless Mode achievements
 

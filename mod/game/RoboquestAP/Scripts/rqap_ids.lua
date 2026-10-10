@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "required_power_crystals", "filler_type", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "boss_wrench_bonus", "death_link", "achievement_ids" },
+    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "filler_type", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "boss_wrench_bonus", "card_multiplier", "death_link", "achievement_ids", "class_locations" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,
@@ -79,6 +79,9 @@ return {
         ["Basecamp: Collector"] = 1381040628,
         ["Basecamp: Burger Bill"] = 1381040629,
         ["Endless Mode"] = 1381040728,
+        ["Buddy Bot"] = 1381040828,
+        Shovel = 1381040829,
+        ["Captain Mc Slice"] = 1381040830,
         ["Data Log"] = 1381041028,
         ["Weapon Card"] = 1381041029,
         ["Enemy Card"] = 1381041030,
@@ -152,6 +155,8 @@ return {
         ["Quest: Buddy Bot"] = 1381040738,
         ["Quest: Burger Bill"] = 1381040739,
         ["Quest: Lil Bot"] = 1381040740,
+        ["Quest: Shovel"] = 1381040741,
+        ["Quest: Captain Mc Slice"] = 1381040742,
         ["Basecamp Purchase: Add Max Health"] = 1381040828,
         ["Basecamp Purchase: Affix Elite Luck 1"] = 1381040829,
         ["Basecamp Purchase: Affix Elite Luck 2"] = 1381040830,
@@ -481,9 +486,11 @@ return {
     POWER_CRYSTAL_COUNT = 6,
     STARTING_CLASS = "Guardian",
     CLASSES = { "Guardian", "Commando", "Recon", "Engineer", "Ranger", "Elementalist", "Superbot" },
+    DIFFICULTY_ROWS = { "Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5", "Heros+6" },
     GADGETS = { "Grappling Hook", "Jetpack", "Battery Burger", "Bunny Crouch", "Collier", "Fire Boots", "Glass Canon", "Hero Landing", "Powercell Health", "Free Affix Reroll", "Ride Speed Firerate", "Story Detector" },
     STAGE_UNLOCK_ITEMS = { "Road Key", "Quarry Key", "Ruins Key", "Fields Key", "Electrical Key", "Secret Water Key", "Museum Key", "Stadium Key", "Cinema Key" },
     BASECAMP_NPCS = { "Collector", "Burger Bill" },
+    SPECIAL_WEAPONS = { "Buddy Bot", "Shovel", "Captain Mc Slice" },
     COMPENDIUM_FILLER = { "Data Log", "Weapon Card", "Enemy Card" },
     PICKUP_FILLER = { "Random Item", "Power Cells", "Wrench" },
     ENDLESS_MODE = "Endless Mode",
@@ -566,6 +573,8 @@ return {
         ["Buddy Bot"] = "Quest: Buddy Bot",
         ["Burger Bill"] = "Quest: Burger Bill",
         ["Lil Bot"] = "Quest: Lil Bot",
+        Shovel = "Quest: Shovel",
+        ["Captain Mc Slice"] = "Quest: Captain Mc Slice",
     },
     BASECAMP_UPGRADES = {
         {

@@ -23,6 +23,19 @@ class TestDefaults(RoboquestTestBase):
         self.assertTrue(self.can_reach_region("Water"))
         self.assertFalse(self.can_reach_region("Quarry"))
 
+    def test_special_weapons(self) -> None:
+        for weapon in data.SPECIAL_WEAPONS:
+            self.assertEqual(len(self.get_items_by_name(weapon)), 1)
+        self.assertEqual(self.multiworld.get_location("Quest: Shovel", self.player).parent_region.name, "Quarry")
+        self.assertEqual(self.multiworld.get_location("Quest: Captain Mc Slice", self.player).parent_region.name, "Nasa")
+
+
+class TestRequiredDifficulty(RoboquestTestBase):
+    options = {"required_difficulty": "guardian_2"}
+
+    def test_in_slot_data(self) -> None:
+        self.assertEqual(data.DIFFICULTY_ROWS[self.world.fill_slot_data()["required_difficulty"]], "Heros+3")
+
 
 class TestStartingClass(RoboquestTestBase):
     options = {"starting_class": "magus"}  # the old name still works
@@ -54,3 +67,42 @@ class TestCrystalSpots(RoboquestTestBase):
 
     def test_progressive_basecamp_upgrades(self) -> None:
         self.assertEqual(len(self.get_items_by_name("Basecamp: Healbot")), 3)
+
+
+class TestClassesGoal(RoboquestTestBase):
+    options = {"goal": "classes", "required_classes": 3, "starting_class": "recon"}
+
+    def test_classes_are_progression_crystals_useful(self) -> None:
+        crystal = self.get_items_by_name(data.POWER_CRYSTAL)[0]
+        self.assertFalse(crystal.advancement)
+        self.assertTrue(crystal.useful)
+        self.assertTrue(self.get_items_by_name("Class: Commando")[0].advancement)
+
+    def test_needs_two_more_classes(self) -> None:
+        classes = [f"Class: {c}" for c in data.CLASSES]
+        self.collect_all_but([*classes, data.POWER_CRYSTAL, data.VICTORY])
+        self.assertBeatable(False)
+        self.collect_by_name(["Class: Commando"])
+        self.assertBeatable(False)
+        self.collect_by_name(["Class: Guardian"])
+        self.assertBeatable(True)
+
+    def test_class_locations_in_slot_data(self) -> None:
+        from Fill import distribute_items_restrictive
+        distribute_items_restrictive(self.multiworld)
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual(slot_data["goal"], 1)
+        self.assertEqual(slot_data["required_classes"], 3)
+        found = slot_data["class_locations"]
+        self.assertEqual(found["Recon"], {"start": True})
+        for class_name in data.CLASSES:
+            if class_name != "Recon":
+                self.assertIn("location", found[class_name])
+
+
+class TestOneClassGoal(RoboquestTestBase):
+    options = {"goal": "classes", "required_classes": 1}
+
+    def test_starting_class_is_enough(self) -> None:
+        self.collect_all_but([*(f"Class: {c}" for c in data.CLASSES), data.POWER_CRYSTAL, data.VICTORY])
+        self.assertBeatable(True)

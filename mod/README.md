@@ -25,7 +25,7 @@ two parts that load together from `ue4ss/Mods/RoboquestAP`:
 | Finding a power crystal | `<stage> Power Crystal` |
 | Picking up a key, the Grappling Hook or the Fire Boots | `Find <key>`, `Find Gadget: ...` |
 | Unlocking a class in a level | `Class Unlock Spot: <class>` |
-| Finishing an NPC quest | `Quest: <quest>` |
+| Finishing an NPC quest, or finding Buddy Bot, the Shovel or Captain Mc Slice | `Quest: <quest>` |
 | Buying a basecamp upgrade | `Basecamp Purchase: ...` |
 | Reading a data log | `Data Log: ...` |
 | Steam achievements (the enabled groups) | `Achievement: ...` |
@@ -35,22 +35,26 @@ Unlocks are read from the save, not just from the hooks: the game replays every 
 it loads a profile, so the mod compares the save with what it saw before and only new entries count. The
 first time a profile is seen, whatever it already holds is the baseline.
 
-Received items: Power Crystals, gadgets, keys, classes, the Collector and Endless Mode are unlocked in the
-game once each. Basecamp upgrades are applied to the player at the start of every stage (and at once
+Received items: Power Crystals, gadgets, keys, classes, Buddy Bot, the Shovel, Captain Mc Slice, the
+Collector and Endless Mode are unlocked in the game once each. Basecamp upgrades are applied to the player at the start of every stage (and at once
 when one arrives during a stage). Filler (wrenches, power cells,
 random items, cards, data logs) is applied once, during a run.
 
 Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
-the Collector, Endless Mode) are taken back, so they only come from Archipelago.
+the special weapons, the Collector, Endless Mode) are taken back, so they only come from Archipelago.
 
-Messages from the multiworld (items received and sent, DeathLink, connection) appear for a few seconds
-in the top-left corner of the screen, and in the log.
+Messages from the multiworld (items received and sent, DeathLink, connection) appear for 10 seconds
+in the top-left corner of the screen, at most 4 at a time, and in the log.
 
 **Quality of life** (seed options): a new save skips the tutorial (`skip_tutorial`, on by default);
 the wrenches you collect during a run are multiplied (`wrench_multiplier`, 200% by default; the mod
 watches the total and adds the extra); each stage boss can
 give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a random starting class; the
 mod unlocks and selects it and takes the default Guardian away when it isn't the starting class.
+Compendium cards come faster (`card_multiplier`, 300% by default, so a third of the kills): enemies drop
+their card more often (`CompendiumCardLootChance` in `DT_Enemy`, capped at 100%) and each weapon kill
+counts for more (`CompendiumProgressionMultiplier` in `DT_Weapons`). A card received from Archipelago
+shows the game's card notification.
 
 The game's own "unlocked" splash appears when an item arrives from Archipelago: in a level or the
 basecamp, keys, gadgets and crystals are given through the player the way the game's pickups are, and
@@ -63,8 +67,16 @@ basecamp purchase holds and sets that upgrade's description to "[Player]'s [item
 basecamp upgrade keeps the game's description of it under that line. The answers are kept in the
 profile, so the board stays labelled when playing offline. Board images are unchanged.
 
-**Goal:** beat the final boss while holding the required number of Power Crystals received from
-Archipelago (`required_power_crystals`, 6 by default). Beating it with fewer tells you how many are missing.
+The locked classes in the class area say where they are: "Unlocked by the Archipelago location X" (with
+"in [Player]'s world" when it is in another world), from the seed's `class_locations`; the starting
+class says "Your starting class". The text is written into `UnlockDescription` in `DT_PlayerClasses`.
+
+**Goal** (`goal`): with Power Crystals (the default), beat the final boss while holding the required
+number of Power Crystals received from Archipelago (`required_power_crystals`, 6 by default); beating it
+with fewer tells you how many are missing. With Classes, beat the final boss with the required number of
+different classes (`required_classes`, 3 by default, the starting class included); the mod remembers
+each class that won. Either way, only a win on `required_difficulty` or harder counts (Discovery by
+default, so any win).
 
 **DeathLink** works both ways when the seed has it on.
 
@@ -193,9 +205,16 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `Character_Player:OnBlueprintGetUnlockTextWidget`; the log names every splash shown if
   `DisplayNotify` can be hooked), granting through `Character_Player` (`UnlockNewArtefact`,
   `UnlockPermanentReward`, `AddCrystalFound`) and equipping with `AddCurrentArtefact`.
-- The wrench multiplier on pickups.
+- Blocking the splash by swapping the handler's row for `None`, and taking a key back from the
+  player's own `PermanentRewards` during the level (both changed after test 4).
+- Class area text (`UnlockDescription`), including whether the Guardian shows it at all.
+- Faster cards: whether the card tables are read after the mod changes them, and whether the card
+  notification is `CurrentWeaponWatcher:OnUpgradeCompendiumEntry` (the log says "No card splash" if not).
+- Buddy Bot as `EPermanentReward` KeyBot (the Shovel and Sword rewards are named after them), and which
+  DT_Collectables row gives which key reward.
+- `GetCurrentDifficulty` returning the DT_Difficulty row name.
 - Steam Cloud waiting for the save guard.
-- Which `EPermanentReward` marks the end of each quest; Smithing Ted, Buddy Bot and Burger Bill have no
+- Which `EPermanentReward` marks the end of each quest; Smithing Ted and Burger Bill have no
   reward value, and how to unlock Burger Bill at the basecamp.
 - Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of
   counter achievements.

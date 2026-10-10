@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 ITEM_NAME_TO_ID = data.ITEM_NAME_TO_ID
 
-PROGRESSION_ITEMS = {data.POWER_CRYSTAL, data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS}
+PROGRESSION_ITEMS = {data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS}
 FILLER_ITEMS = set(data.COMPENDIUM_FILLER) | set(data.PICKUP_FILLER)
 
 ITEM_NAME_GROUPS = {
@@ -21,6 +21,7 @@ ITEM_NAME_GROUPS = {
     "Classes": {f"Class: {c}" for c in data.CLASSES},
     "Basecamp Upgrades": {f"Basecamp: {u}" for u, _ in data.BASECAMP_UPGRADES},
     "Basecamp NPCs": {f"Basecamp: {n}" for n in data.BASECAMP_NPCS},
+    "Special Weapons": set(data.SPECIAL_WEAPONS),
 }
 
 
@@ -36,16 +37,29 @@ def starting_class_name(world: RoboquestWorld) -> str:
     return data.CLASSES[world.options.starting_class.value]
 
 
+def classes_goal(world: RoboquestWorld) -> bool:
+    return world.options.goal == world.options.goal.option_classes
+
+
 def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
-    if name == data.POWER_CRYSTAL and world.options.required_power_crystals < data.POWER_CRYSTAL_COUNT:
-        # Not every crystal is needed, so don't let progression balancing push them early.
-        return ItemClassification.progression_skip_balancing
+    if name == data.POWER_CRYSTAL:
+        if classes_goal(world):
+            return ItemClassification.useful
+        if world.options.required_power_crystals < data.POWER_CRYSTAL_COUNT:
+            # Not every crystal is needed, so don't let progression balancing push them early.
+            return ItemClassification.progression_skip_balancing
+        return ItemClassification.progression
+    if name.startswith("Class: ") and classes_goal(world):
+        return ItemClassification.progression
     if name in PROGRESSION_ITEMS:
         return ItemClassification.progression
     if name in FILLER_ITEMS:
         return ItemClassification.filler
     if name.startswith("Class: ") and world.options.class_achievements:
         # Finishing the game with each class is a check, so the classes gate checks.
+        return ItemClassification.progression | ItemClassification.useful
+    if name == "Buddy Bot" and world.options.misc_achievements:
+        # "Finish with Buddybot" needs it.
         return ItemClassification.progression | ItemClassification.useful
     if name in ITEM_NAME_GROUPS["Basecamp Upgrades"] and world.options.misc_achievements:
         # "Full Basecamp" needs every upgrade.
@@ -79,6 +93,7 @@ def create_all_items(world: RoboquestWorld) -> None:
     for upgrade, levels in data.BASECAMP_UPGRADES:
         names += [f"Basecamp: {upgrade}"] * levels
     names += [f"Basecamp: {n}" for n in data.BASECAMP_NPCS]
+    names += data.SPECIAL_WEAPONS
     if world.options.endless_mode:
         names.append(data.ENDLESS_MODE)
 

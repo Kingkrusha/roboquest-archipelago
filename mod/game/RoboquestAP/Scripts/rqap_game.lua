@@ -420,7 +420,11 @@ function A.grant_missing_card(category)
     if not first then
         return false
     end
-    return (call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(first), category))
+    local ok = call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(first), category)
+    if ok then
+        A.show_card_splash(first, category)
+    end
+    return ok
 end
 
 function A.is_story_unlocked(row)
@@ -462,6 +466,12 @@ end
 
 function A.current_class()
     local ok, row = call("GetPlayerClass", game_instance(), "GetPlayerClass")
+    return ok and to_text(row) or nil
+end
+
+-- DT_Difficulty row name of the difficulty being played.
+function A.current_difficulty()
+    local ok, row = call("GetCurrentDifficulty", game_instance(), "GetCurrentDifficulty")
     return ok and to_text(row) or nil
 end
 
@@ -682,6 +692,102 @@ function A.set_upgrade_descriptions(spec)
     return changed
 end
 
+local PLAYER_CLASSES_TABLE = "/Game/Data/DT_PlayerClasses.DT_PlayerClasses"
+local class_error_logged = false
+
+-- The "Unlocked by ..." text on locked classes. spec: DT_PlayerClasses row -> text.
+-- Returns how many rows were changed, or nil and why not.
+function A.set_class_descriptions(spec)
+    local table_object = StaticFindObject(PLAYER_CLASSES_TABLE)
+    if not valid(table_object) then
+        return nil, "DT_PlayerClasses is not loaded"
+    end
+    local changed, first_error = 0, nil
+    for row, text in pairs(spec) do
+        local ok, err = pcall(function()
+            local data = table_object:FindRow(row)
+            if data == nil then
+                error("no such row")
+            end
+            data.UnlockDescription = FText(text)
+        end)
+        if ok then
+            changed = changed + 1
+        else
+            first_error = first_error or (row .. ": " .. tostring(err))
+        end
+    end
+    if first_error and not class_error_logged then
+        class_error_logged = true
+        log("Changing class unlock texts failed for " .. first_error)
+    end
+    if changed == 0 then
+        return nil, first_error or "nothing to change"
+    end
+    return changed
+end
+
+-- Compendium cards come faster: enemies drop their card more often (the chance is a percentage per
+-- kill), and each kill with a weapon counts for more towards its card.
+local CARD_TABLES = {
+    { path = "/Game/Data/DT_Enemy.DT_Enemy", field = "CompendiumCardLootChance", cap = 100 },
+    { path = "/Game/Data/DT_Weapons.DT_Weapons", field = "CompendiumProgressionMultiplier" },
+}
+local card_originals = {} -- table path -> row -> the game's own value
+
+-- Returns how many rows were changed and, if a table could not be changed, why.
+function A.set_card_multiplier(percent)
+    local changed, problem = 0, nil
+    for _, spec in ipairs(CARD_TABLES) do
+        local table_object = StaticFindObject(spec.path)
+        local ok, err = pcall(function()
+            if not valid(table_object) then
+                error("not loaded")
+            end
+            local originals = card_originals[spec.path] or {}
+            card_originals[spec.path] = originals
+            for _, name in ipairs(table_object:GetRowNames()) do
+                local row = to_text(name)
+                local data = table_object:FindRow(row)
+                if data ~= nil then
+                    local original = originals[row]
+                    if original == nil then
+                        original = data[spec.field]
+                        originals[row] = original
+                    end
+                    if type(original) == "number" and original > 0 then
+                        local value = math.max(1, math.floor(original * percent / 100 + 0.5))
+                        data[spec.field] = spec.cap and math.min(spec.cap, value) or value
+                        changed = changed + 1
+                    end
+                end
+            end
+        end)
+        if not ok then
+            problem = problem or (spec.path:match("([%w_]+)$") .. ": " .. tostring(err))
+        end
+    end
+    return changed, problem
+end
+
+-- The card notification the game shows when a compendium entry goes up (CurrentWeaponWatcher, bound
+-- to the game instance's DelegateOnUpgradeCompendiumEntry). UNCONFIRMED that this is the card splash.
+function A.show_card_splash(row, category)
+    local shown = false
+    local ok, watchers = pcall(FindAllOf, "CurrentWeaponWatcher")
+    if ok and watchers then
+        for _, watcher in ipairs(watchers) do
+            if valid(watcher) and call("Card splash", watcher, "OnUpgradeCompendiumEntry", FName(row), category) then
+                shown = true
+            end
+        end
+    end
+    if not shown then
+        log("No card splash for " .. tostring(row))
+    end
+    return shown
+end
+
 function A.kill_player()
     return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
 end
@@ -796,6 +902,14 @@ function Game.install(logic, now)
     end)
     add_hook(MODULE .. "AGameInstance:OnLootCompendiumCard", function(_, card, category)
         logic:on_card(to_text(param(card)), param(category))
+    end)
+    -- Logged a few times so a play session shows whether the faster weapon cards took effect.
+    local completion_logs = 0
+    add_hook(MODULE .. "AGameInstance:IncreaseCompendiumWeaponCompletion", function(_, weapon, multiplier)
+        if completion_logs < 5 then
+            completion_logs = completion_logs + 1
+            log(("Weapon card progress: %s +%s"):format(to_text(param(weapon)), tostring(param(multiplier))))
+        end
     end)
     add_hook(MODULE .. "APlayerController:UnlockStory", function(_, row)
         logic:on_story(to_text(param(row)))

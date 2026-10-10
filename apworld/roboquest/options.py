@@ -3,9 +3,23 @@ from dataclasses import dataclass
 from Options import Choice, DeathLink, DefaultOnToggle, OptionGroup, PerGameCommonOptions, Range, Toggle
 
 
+class Goal(Choice):
+    """
+    What finishes the game.
+    Power Crystals: beat the final boss holding the required number of Power Crystals.
+    Classes: beat the final boss once with each of the required number of different classes.
+    The goal's items are progression; the other goal's items are useful.
+    """
+
+    display_name = "Goal"
+    option_power_crystals = 0
+    option_classes = 1
+    default = option_power_crystals
+
+
 class RequiredPowerCrystals(Range):
     """
-    How many Power Crystals you need to beat the final boss for the goal.
+    For the Power Crystals goal: how many Power Crystals you need to beat the final boss.
     All six are always shuffled into the multiworld.
     """
 
@@ -13,6 +27,37 @@ class RequiredPowerCrystals(Range):
     range_start = 1
     range_end = 6
     default = 6
+
+
+class RequiredClasses(Range):
+    """
+    For the Classes goal: with how many different classes you need to beat the final boss.
+    Your starting class counts.
+    """
+
+    display_name = "Required Classes"
+    range_start = 1
+    range_end = 7
+    default = 3
+
+
+class RequiredDifficulty(Choice):
+    """
+    The lowest difficulty a final boss win counts on for the goal. Wins on easier difficulties don't count.
+    The Guardian difficulties unlock in the game as usual, by winning on the one before.
+    """
+
+    display_name = "Required Difficulty"
+    option_discovery = 0
+    option_easy = 1
+    option_standard = 2
+    option_hard = 3
+    option_guardian_1 = 4
+    option_guardian_2 = 5
+    option_guardian_3 = 6
+    option_guardian_4 = 7
+    option_guardian_5 = 8
+    default = option_discovery
 
 
 class FillerType(Choice):
@@ -157,9 +202,24 @@ class BossWrenchBonus(Range):
     default = 0
 
 
+class CardMultiplier(Range):
+    """
+    How much faster compendium cards are earned, in percent: 300 needs a third of the kills, 100 leaves the
+    game as it is. Enemies drop their card more often and each kill with a weapon counts for more.
+    """
+
+    display_name = "Card Multiplier"
+    range_start = 100
+    range_end = 1000
+    default = 300
+
+
 @dataclass
 class RoboquestOptions(PerGameCommonOptions):
+    goal: Goal
     required_power_crystals: RequiredPowerCrystals
+    required_classes: RequiredClasses
+    required_difficulty: RequiredDifficulty
     filler_type: FillerType
     pickup_min_rarity: PickupMinRarity
     pickup_max_rarity: PickupMaxRarity
@@ -176,11 +236,12 @@ class RoboquestOptions(PerGameCommonOptions):
     skip_tutorial: SkipTutorial
     wrench_multiplier: WrenchMultiplier
     boss_wrench_bonus: BossWrenchBonus
+    card_multiplier: CardMultiplier
     death_link: DeathLink
 
 
 option_groups = [
-    OptionGroup("Goal", [RequiredPowerCrystals]),
+    OptionGroup("Goal", [Goal, RequiredPowerCrystals, RequiredClasses, RequiredDifficulty]),
     OptionGroup(
         "Checks",
         [
@@ -196,5 +257,5 @@ option_groups = [
         ],
     ),
     OptionGroup("Items", [FillerType, PickupMinRarity, PickupMaxRarity, StartingClass]),
-    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, BossWrenchBonus]),
+    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, BossWrenchBonus, CardMultiplier]),
 ]

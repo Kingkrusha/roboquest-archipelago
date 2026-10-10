@@ -77,7 +77,8 @@ def create_vanilla_item_spots(world: RoboquestWorld) -> None:
     for key, region in data.KEY_SPOT_REGIONS.items():
         _add(world, region, [f"Find {key}"])
     _add(world, "Canyon", [f"Class Unlock Spot: {c}" for c in data.UNLOCKABLE_CLASSES])
-    _add(world, data.BASECAMP, [f"Quest: {q}" for q in data.NPC_QUESTS])
+    for quest in data.NPC_QUESTS:
+        _add(world, data.QUEST_REGIONS.get(quest, data.BASECAMP), [f"Quest: {quest}"])
     _add(world, data.BASECAMP, data.BASECAMP_PURCHASE_LOCATIONS)
 
 

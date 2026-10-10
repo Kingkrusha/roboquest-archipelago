@@ -45,7 +45,10 @@ class RoboquestWorld(World):
 
     def fill_slot_data(self) -> Mapping[str, Any]:
         slot_data = self.options.as_dict(
+            "goal",
             "required_power_crystals",
+            "required_classes",
+            "required_difficulty",
             "filler_type",
             "pickup_min_rarity",
             "pickup_max_rarity",
@@ -62,10 +65,28 @@ class RoboquestWorld(World):
             "skip_tutorial",
             "wrench_multiplier",
             "boss_wrench_bonus",
+            "card_multiplier",
             "death_link",
         )
         # Lets the mod map achievement checks to the game's own achievement IDs.
         slot_data["achievement_ids"] = {
             achievement.name: achievement.game_id for achievement in locations.enabled_achievements(self)
         }
+        # Where each class item is, for the text on the locked classes in the basecamp.
+        slot_data["class_locations"] = self.class_locations()
         return slot_data
+
+    def class_locations(self) -> dict[str, dict[str, Any]]:
+        class_items = {items.class_item_name(c): c for c in data.CLASSES}
+        result: dict[str, dict[str, Any]] = {}
+        for item in self.multiworld.precollected_items[self.player]:
+            if item.name in class_items:
+                result[class_items[item.name]] = {"start": True}
+        for location in self.multiworld.get_filled_locations():
+            item = location.item
+            if item.player == self.player and item.name in class_items and location.address is not None:
+                result[class_items[item.name]] = {
+                    "location": location.name,
+                    "player": self.multiworld.get_player_name(location.player),
+                }
+        return result

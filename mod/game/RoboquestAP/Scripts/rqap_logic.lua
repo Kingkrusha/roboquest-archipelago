@@ -128,6 +128,8 @@ function Logic:tick(now)
             self.slot_data = update.slot_data or {}
             self.rqap.set("slot_data", self.slot_data)
             self:notify("Archipelago: connected")
+            self.class_descriptions_done = false
+            self.card_multiplier_done = false
             self:scout_basecamp()
         end
         if update.scouted then
@@ -164,11 +166,20 @@ function Logic:tick(now)
         self:apply_one_shot_items()
         if self.game.in_run() then
             self:apply_upgrades()
+            self.was_in_run = true
         else
             self.stage_upgrades = nil
+            if self.was_in_run then
+                -- Back at the basecamp: write the class texts again in case the table was reloaded.
+                self.was_in_run = false
+                self.class_descriptions_done = false
+                self.card_multiplier_done = false
+            end
         end
         self:watch_wrenches()
         self:apply_descriptions()
+        self:apply_class_descriptions()
+        self:apply_card_multiplier()
     end
 end
 
@@ -265,6 +276,75 @@ function Logic:apply_descriptions()
     else
         self.description_tries = Logic.DESCRIPTION_RETRY_TICKS
         self:log_once("descriptions", "Basecamp upgrade descriptions not changed yet: " .. tostring(problem))
+    end
+end
+
+-- The text on locked classes in the basecamp: where in the multiworld each class is.
+function Logic:class_description(class)
+    local found = (self:option("class_locations", {}) or {})[class]
+    if type(found) ~= "table" then
+        return nil
+    end
+    if found.start then
+        return "Your starting class"
+    end
+    if not found.location then
+        return nil
+    end
+    local own = found.player == nil or found.player == self.rqap.config().slot
+    if own then
+        return "Unlocked by the Archipelago location " .. found.location
+    end
+    return ("Unlocked by the Archipelago location %s in %s's world"):format(found.location, found.player)
+end
+
+function Logic:apply_class_descriptions()
+    if self.class_descriptions_done or not self.game.set_class_descriptions or not self:has_slot_data() then
+        return
+    end
+    if (self.class_description_tries or 0) > 0 then
+        self.class_description_tries = self.class_description_tries - 1
+        return
+    end
+    local spec = {}
+    for row, class in pairs(self.names.CLASS) do
+        spec[row] = self:class_description(class)
+    end
+    if not next(spec) then
+        self.class_descriptions_done = true -- an older seed without class_locations
+        return
+    end
+    local changed, problem = self.game.set_class_descriptions(spec)
+    if changed then
+        self.class_descriptions_done = true
+        self:log("Locked classes now say where they are (" .. tostring(changed) .. " changed)")
+    else
+        self.class_description_tries = Logic.DESCRIPTION_RETRY_TICKS
+        self:log_once("class_descriptions", "Class unlock texts not changed yet: " .. tostring(problem))
+    end
+end
+
+-- Cards need fewer kills: card_multiplier percent (300 = a third of the kills).
+function Logic:apply_card_multiplier()
+    if self.card_multiplier_done or not self.game.set_card_multiplier or not self:has_slot_data() then
+        return
+    end
+    if (self.card_multiplier_tries or 0) > 0 then
+        self.card_multiplier_tries = self.card_multiplier_tries - 1
+        return
+    end
+    local percent = self:option("card_multiplier", 100)
+    if percent == 100 then
+        self.card_multiplier_done = true
+        return
+    end
+    local changed, problem = self.game.set_card_multiplier(percent)
+    if problem then
+        self.card_multiplier_tries = Logic.DESCRIPTION_RETRY_TICKS
+        self:log_once("card_multiplier", "Card drop rates not changed yet: " .. tostring(problem))
+    else
+        self.card_multiplier_done = true
+        self:log(("Cards come %d%% as fast (%d rows changed)"):format(percent, changed))
     end
 end
 
@@ -379,8 +459,7 @@ function Logic:on_splash(kind, value)
     elseif kind == "crystal" then
         hide = not self:granted_crystal_rows()[value]
     elseif kind == "collectable" then
-        local key = self.names.KEY_COLLECTABLE[value]
-        hide = key ~= nil and not self:owns(key)
+        hide = self.names.KEY_COLLECTABLE[value] == true
     end
     return hide and "hide" or nil
 end
@@ -471,6 +550,13 @@ function Logic:sync_grants()
     end
     if self:owns("Basecamp: Burger Bill") then
         self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
+    end
+    for _, weapon in ipairs(self.ids.SPECIAL_WEAPONS) do
+        if self:owns(weapon) then
+            self:grant_once("weapon:" .. weapon, function()
+                return game.unlock_permanent_reward(names.ITEM_REWARD[weapon], true)
+            end, { "reward", names.ITEM_REWARD[weapon] })
+        end
     end
     if self:owns(self.ids.ENDLESS_MODE) then
         self:grant_once("endless", function()
@@ -832,16 +918,77 @@ end
 
 -- Goal ---------------------------------------------------------------------------------------------
 
+function Logic:classes_goal()
+    return self:option("goal", 0) == 1
+end
+
+-- Whether a win on the current difficulty counts, and the difficulty's row name.
+function Logic:difficulty_counts()
+    local rows = self.ids.DIFFICULTY_ROWS
+    local need = self:option("required_difficulty", 0)
+    local current = self.game.current_difficulty()
+    if need <= 0 then
+        return true, current
+    end
+    for i, row in ipairs(rows) do
+        if row == current then
+            return i - 1 >= need, current
+        end
+    end
+    -- Better a win that counts by mistake than one the player can't get counted.
+    self:log("Unknown difficulty " .. tostring(current) .. "; counting the win")
+    return true, current
+end
+
+function Logic:won_classes()
+    local won = self.rqap.get("won_classes") or {}
+    local count = 0
+    for _ in pairs(won) do
+        count = count + 1
+    end
+    return won, count
+end
+
+function Logic:reach_goal()
+    if not self.rqap.goal_done() then
+        self:notify("Archipelago: goal complete!")
+    end
+    self.rqap.goal()
+end
+
 function Logic:on_end_game(victory)
     if not victory then
         return
     end
+    local counts, difficulty = self:difficulty_counts()
+    self:log("Final boss beaten on " .. tostring(difficulty))
+    if not counts then
+        local need = self.ids.DIFFICULTY_ROWS[self:option("required_difficulty", 0) + 1]
+        self:notify(("Archipelago: this win was on %s; the goal needs %s or harder."):format(
+            self.names.DIFFICULTY[difficulty] or tostring(difficulty), self.names.DIFFICULTY[need] or tostring(need)))
+        return
+    end
+    if self:classes_goal() then
+        local row = self.game.current_class()
+        local class = row and self.names.CLASS[row]
+        local won = self:won_classes()
+        if class and not won[class] then
+            won[class] = true
+            self.rqap.set("won_classes", won)
+        end
+        local _, have = self:won_classes()
+        local need = self:option("required_classes", 1)
+        if have >= need then
+            self:reach_goal()
+        else
+            self:notify(("Archipelago: won as %s. %d of %d classes done; win with another class."):format(
+                class or tostring(row), have, need))
+        end
+        return
+    end
     local have, need = self:crystal_count(), self:required_crystals()
     if have >= need then
-        if not self.rqap.goal_done() then
-            self:notify("Archipelago: goal complete!")
-        end
-        self.rqap.goal()
+        self:reach_goal()
     else
         self:notify(("Archipelago: final boss beaten, but you hold %d of %d Power Crystals. Find the rest and win again."):format(have, need))
     end
@@ -969,9 +1116,16 @@ end
 
 function Logic:status_text()
     local config = self.rqap.config()
-    return ("Archipelago %s: %s as %s on %s, %d items, %d/%d Power Crystals, goal %s"):format(
+    local progress
+    if self:classes_goal() then
+        local _, have = self:won_classes()
+        progress = ("%d/%d classes won"):format(have, self:option("required_classes", 1))
+    else
+        progress = ("%d/%d Power Crystals"):format(self:crystal_count(), self:required_crystals())
+    end
+    return ("Archipelago %s: %s as %s on %s, %d items, %s, goal %s"):format(
         self.rqap.version, self.rqap.status(), config.slot ~= "" and config.slot or "(no slot)", config.server,
-        #self.items, self:crystal_count(), self:required_crystals(), self.rqap.goal_done() and "done" or "not done")
+        #self.items, progress, self.rqap.goal_done() and "done" or "not done")
         .. (", %s, level %s"):format(self.game.in_run() and "in a run" or "not in a run", tostring(self.game.current_level()))
 end
 

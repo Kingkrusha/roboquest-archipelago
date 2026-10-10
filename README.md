@@ -17,7 +17,8 @@ Design notes live in [`docs/`](docs/world_plan.md).
 ## Goal
 
 Beat the final boss while holding the required number of Power Crystals (all 6 by default; the
-"Required Power Crystals" option lowers it). Grappling Hook, Jetpack, Power Crystals and stage keys
+"Required Power Crystals" option lowers it), or, with the Classes goal, with a number of different
+classes. "Required Difficulty" sets the lowest difficulty a win counts on. Grappling Hook, Jetpack, Power Crystals and stage keys
 are progression; basecamp upgrades, classes and gadgets are useful; data logs and cards are filler.
 
 ## Installing the apworld

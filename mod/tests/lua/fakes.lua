@@ -109,6 +109,7 @@ function fakes.game()
     function game.tutorial_done() return game.tutorial end
     function game.skip_tutorial() game.tutorial = true; record("skip_tutorial", ""); return true end
     function game.current_class() return game.selected_class end
+    function game.current_difficulty() return game.difficulty or "Medium" end
     function game.select_class(row) game.selected_class = row; record("select_class", row); return true end
     function game.show_unlock(kind, value)
         game.splashes[#game.splashes + 1] = kind .. ":" .. tostring(value)
@@ -140,6 +141,19 @@ function fakes.game()
     function game.grant_missing_card(category) game.card_category = category; return true end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
+    function game.set_card_multiplier(percent)
+        game.card_percent = percent
+        return 10, nil
+    end
+    game.class_texts = {}
+    function game.set_class_descriptions(spec)
+        local count = 0
+        for row, text in pairs(spec) do
+            game.class_texts[row] = text
+            count = count + 1
+        end
+        return count
+    end
     function game.set_upgrade_descriptions(spec)
         if not game.upgrade_table_loaded then
             return nil, "not loaded"

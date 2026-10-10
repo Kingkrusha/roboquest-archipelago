@@ -42,17 +42,13 @@ N.KEY_REWARD = {
     ["Cinema Key"] = R.CinemaKey,
 }
 
--- DT_Collectables row of a key picked up in a level -> key item.
+-- DT_Collectables rows of keys picked up in a level. Picking one up is a check; the key itself comes
+-- from Archipelago, so its splash is always hidden. (Which key reward each row gives isn't settled: the
+-- Ruins Key pickup reportedly records RoadKey, so the rows aren't mapped to key items. RoadKey is listed
+-- in case an older summary of the table was right.)
 N.KEY_COLLECTABLE = {
-    RoadKey = "Road Key",
-    QuarryKey = "Quarry Key",
-    RuinsKey = "Ruins Key",
-    FieldsKey = "Fields Key",
-    ElectricalKey = "Electrical Key",
-    SecretWaterKey = "Secret Water Key",
-    MuseumKey = "Museum Key",
-    StadiumKey = "Stadium Key",
-    CinemaKey = "Cinema Key",
+    RoadKey = true, QuarryKey = true, RuinsKey = true, FieldsKey = true, ElectricalKey = true,
+    SecretWaterKey = true, MuseumKey = true, StadiumKey = true, CinemaKey = true,
 }
 
 -- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
@@ -61,6 +57,10 @@ N.ITEM_REWARD = {
     ["Fire Boots"] = R.Fireboots,
     ["Collector"] = R.DeadCellCollector,
     ["Endless Mode"] = R.InfiniteRun,
+    -- UNCONFIRMED: that Buddy Bot is the KeyBot reward (Shovel and Sword are named after their weapons).
+    ["Buddy Bot"] = R.KeyBot,
+    ["Shovel"] = R.Shovel,
+    ["Captain Mc Slice"] = R.Sword,
 }
 
 -- The reward that marks a quest as done -> quest name in the apworld.
@@ -77,6 +77,9 @@ N.QUEST_REWARD = {
     [R.SnapshotSam] = "Snapshot Sam",
     [R.SuperbotAlive] = "Superbot",
     [R.LilBot] = "Lil Bot",
+    [R.KeyBot] = "Buddy Bot",
+    [R.Shovel] = "Shovel",
+    [R.Sword] = "Captain Mc Slice",
 }
 
 -- DT_Artefacts row -> gadget item.
@@ -104,6 +107,12 @@ N.CLASS = {
     Sentinel = "Ranger",
     Magus = "Elementalist",
     SuperBot = "Superbot",
+}
+
+-- DT_Difficulty row -> the name the game shows.
+N.DIFFICULTY = {
+    Discover = "Discovery", Easy = "Easy", Medium = "Standard", Heros = "Hard", ["Heros+2"] = "Guardian I",
+    ["Heros+3"] = "Guardian II", ["Heros+4"] = "Guardian III", ["Heros+5"] = "Guardian IV", ["Heros+6"] = "Guardian V",
 }
 
 -- starting_class option value (0-6) -> class name.

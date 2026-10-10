@@ -78,15 +78,25 @@ end)
 
 test("finding a key is a check and the key waits for Archipelago", function()
     local logic, rqap, game = setup()
-    game.unlock_permanent_reward(R.KeyBot) -- something unrelated the game already had
+    game.unlock_permanent_reward(R.RoadDoor) -- something unrelated the game already had
     game.unlock_permanent_reward(R.MineKey)
     logic:tick(0)
     check(sent_names(rqap)["Find Quarry Key"], "check sent")
     check(not game.rewards[R.MineKey], "key taken back")
-    check(game.rewards[R.KeyBot], "other rewards kept")
+    check(game.rewards[R.RoadDoor], "other rewards kept")
 
     receive(logic, rqap, { "Quarry Key" })
     check(game.rewards[R.MineKey], "key granted once received")
+end)
+
+test("special weapons: finding one is a check, the weapon comes from Archipelago", function()
+    local logic, rqap, game = setup()
+    game.unlock_permanent_reward(R.Shovel)
+    logic:tick(0)
+    check(sent_names(rqap)["Quest: Shovel"], "check sent")
+    check(not game.rewards[R.Shovel], "shovel taken back")
+    receive(logic, rqap, { "Captain Mc Slice" })
+    check(game.rewards[R.Sword], "sword granted once received")
 end)
 
 test("a key already received is not taken back", function()
@@ -220,6 +230,50 @@ test("goal needs the required crystals", function()
     check_eq(rqap.goals, 0, "a loss is not the goal")
     logic:on_end_game(true)
     check_eq(rqap.goals, 1, "goal")
+end)
+
+test("classes goal needs wins with different classes", function()
+    local logic, rqap, game = setup({ goal = 1, required_classes = 2, starting_class = 2 })
+    game.selected_class = "Recon"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "one class is not enough")
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "the same class twice is not enough")
+    receive(logic, rqap, { "Class: Commando", "Power Crystal" })
+    game.selected_class = "Commando"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 1, "goal")
+end)
+
+test("locked classes say where they are", function()
+    local _, _, game = setup({ starting_class = 2, class_locations = {
+        Recon = { start = true },
+        Commando = { location = "Data Log: Canyon 1", player = "Tester" },
+        Magus = { location = "Somewhere", player = "Friend" },
+        Ranger = { location = "Over There", player = "Friend" },
+    } })
+    check_eq(game.class_texts.Recon, "Your starting class", "start")
+    check_eq(game.class_texts.Commando, "Unlocked by the Archipelago location Data Log: Canyon 1", "own world")
+    check_eq(game.class_texts.Sentinel, "Unlocked by the Archipelago location Over There in Friend's world", "other world")
+    check_eq(game.class_texts.Magus, nil, "slot_data uses apworld class names")
+end)
+
+test("cards need fewer kills when the seed asks for it", function()
+    local _, _, game = setup({ card_multiplier = 300 })
+    check_eq(game.card_percent, 300, "multiplier applied")
+    local _, _, plain = setup({ card_multiplier = 100 })
+    check_eq(plain.card_percent, nil, "100% leaves the game alone")
+end)
+
+test("goal needs the required difficulty", function()
+    local logic, rqap, game = setup({ required_power_crystals = 1, required_difficulty = 3 })
+    receive(logic, rqap, { "Power Crystal" })
+    game.difficulty = "Medium"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "Standard is below Hard")
+    game.difficulty = "Heros+2"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 1, "Guardian I is above Hard")
 end)
 
 test("one-shot items apply once, in a run", function()
@@ -384,7 +438,7 @@ test("splashes for things the mod takes back are hidden", function()
     check_eq(logic:on_splash("artefact", "Grapple"), "hide", "gadget not received")
     check_eq(logic:on_splash("crystal", "Oasis_Corrupt"), "hide", "crystal not received")
     check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.SnapshotSam), nil, "not an Archipelago item")
-    check_eq(logic:on_splash("collectable", "RoadKey"), "hide", "key picked up, not received")
+    check_eq(logic:on_splash("collectable", "RuinsKey"), "hide", "key picked up, not received")
     check_eq(logic:on_splash("collectable", "AlfredCore"), nil, "quest item")
 end)
 

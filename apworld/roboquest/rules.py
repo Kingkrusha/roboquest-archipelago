@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rule_builder.rules import Has, HasAll, HasAllCounts, Rule, True_
+from rule_builder.rules import Has, HasAll, HasAllCounts, HasFromListUnique, Rule, True_
 
 from . import data
-from .items import class_item_name, starting_class_name
+from .items import class_item_name, classes_goal, starting_class_name
 from .locations import enabled_achievements
 from .regions import all_connections, entrance_name
 
@@ -44,6 +44,11 @@ def requirement_rule(world: RoboquestWorld, requires: tuple[str, ...]) -> Rule:
 
 
 def goal_rule(world: RoboquestWorld) -> Rule:
+    if classes_goal(world):
+        # The starting class is one of them; the others have to be received.
+        starting_class = starting_class_name(world)
+        others = [class_item_name(c) for c in data.CLASSES if c != starting_class]
+        return HasFromListUnique(*others, count=world.options.required_classes.value - 1)
     return Has(data.POWER_CRYSTAL, count=world.options.required_power_crystals.value)
 
 

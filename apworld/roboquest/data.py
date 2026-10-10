@@ -130,7 +130,13 @@ CLASS_GAME_NAMES = {"Ranger": "Sentinel", "Elementalist": "Magus"}
 
 def class_game_name(name: str) -> str:
     return CLASS_GAME_NAMES.get(name, name)
+
+
 UNLOCKABLE_CLASSES = tuple(c for c in CLASSES if c != STARTING_CLASS)
+
+# DT_Difficulty rows, easiest first, in the order of the required_difficulty option (shown in the game as
+# Discovery, Easy, Standard, Hard, Guardian I to V; there is no Heros+1 row).
+DIFFICULTY_ROWS = ("Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5", "Heros+6")
 
 # DT_Artefacts. Grappling Hook and Jetpack are progression, the rest are useful.
 GADGETS = (
@@ -205,8 +211,13 @@ BASECAMP_NPCS = ("Collector", "Burger Bill")
 COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
 
+# Special weapons with their own unlock in the game (DT_Weapons BuddyBot, Shovel, LaserSword). Each is a
+# useful item, and its normal unlock is a quest check below.
+SPECIAL_WEAPONS = ("Buddy Bot", "Shovel", "Captain Mc Slice")
+
 # Quests whose reward spots become checks: /Game/Blueprint/Interactive/Quest plus the in-level
-# quests from DT_Levels (Buddy Bot, Burger Bill, Lil Bot). The Collector is the Dead Cell Collector quest.
+# quests from DT_Levels (Buddy Bot, Burger Bill, Lil Bot, Shovel, Sword). The Collector is the Dead Cell
+# Collector quest. New quests go at the end so the location IDs stay the same.
 NPC_QUESTS = (
     "Alfred",
     "Dead Cell Collector",
@@ -221,7 +232,13 @@ NPC_QUESTS = (
     "Buddy Bot",
     "Burger Bill",
     "Lil Bot",
+    "Shovel",
+    "Captain Mc Slice",
 )
+# Where a quest is found, from DT_Levels (Shovel in the Mines, the Sword in Nasa) and the LOOT_BUDDYBOT
+# achievement (Canyon). UNCONFIRMED for the rest: they stay in the Basecamp region until the level data
+# says where they are.
+QUEST_REGIONS = {"Buddy Bot": "Canyon", "Shovel": "Quarry", "Captain Mc Slice": "Nasa"}
 
 # DT_StoryCapsule: all 54 data logs, named <speaker>_<place>_<n>.
 DATA_LOG_ROWS = (
@@ -315,7 +332,8 @@ MISC_ACHIEVEMENTS = (
                 after_goal=True, excluded=True),
     Achievement("Achievement: Finish on Max Difficulty with S Rank", "FINISH_GAME_DIFF_MAX_RANK_S", "Moon",
                 after_goal=True, excluded=True),
-    Achievement("Achievement: Finish with Buddybot", "FINISH_GAME_BUDDYBOT", "Moon", after_goal=True),
+    Achievement("Achievement: Finish with Buddybot", "FINISH_GAME_BUDDYBOT", "Moon", ("Buddy Bot",),
+                after_goal=True),
 )
 # Left out on purpose: BROBOT_JOIN, BROBOT_REBOOTED and FINISH_GAME_MULTI need co-op.
 
@@ -374,6 +392,7 @@ _items.block(300, [f"Class: {c}" for c in CLASSES])
 _items.block(400, [f"Basecamp: {u}" for u, _ in BASECAMP_UPGRADES])
 _items.block(500, [f"Basecamp: {n}" for n in BASECAMP_NPCS])
 _items.block(600, [ENDLESS_MODE])
+_items.block(700, list(SPECIAL_WEAPONS))
 _items.block(900, list(COMPENDIUM_FILLER) + list(PICKUP_FILLER))
 ITEM_NAME_TO_ID = _items.table
 
