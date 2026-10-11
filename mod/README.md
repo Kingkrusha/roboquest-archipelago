@@ -234,6 +234,9 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `GetRunRecapRankByLevels` or `GetLastRank` (the log says which, or lists the recap's keys).
 - Blocking upgrade effects through `CreateMetaReward` (whether the basecamp NPCs come from it), and
   whether NPC upgrades received from Archipelago show up at the basecamp.
+- Key stand-ins: the game spawns no key pickup once its door is open, so the log now lists every
+  `AInteractiveKey` 8 seconds into each stage ("Key pickup ... at x, y, z"). A run with keys not yet
+  received shows where each lies; a stand-in (the key's own `BP_Interactive_*Key`) can then be spawned there.
 - Random items: `GetRandomItemRowFromRarity(SeedID, Rarity, ...)` (test 6 passed the rarity first and
   dropped an empty box) and `SpawnPickupItem` on the game state.
 - The class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"

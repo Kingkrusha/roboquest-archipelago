@@ -1112,10 +1112,38 @@ function Game.report_pending_hooks()
     end
 end
 
+-- Key pickups in the level (AInteractiveKey), logged a few seconds after each stage starts: where
+-- each key lies, so a stand-in can be placed where the game no longer spawns one (a key whose door is
+-- already open has no pickup, tests 5 and 6).
+local key_scan_at = nil
+local function log_key_pickups()
+    local level = A.current_level()
+    local ok, keys = pcall(FindAllOf, "InteractiveKey")
+    local found = 0
+    if ok and type(keys) == "table" then
+        for _, key in ipairs(keys) do
+            if valid(key) then
+                found = found + 1
+                local name = widget_class_name(key)
+                local ok_loc, location = pcall(function() return key:K2_GetActorLocation() end)
+                log(("Key pickup %s in %s at %s"):format(name, tostring(level),
+                    ok_loc and ("%.0f, %.0f, %.0f"):format(location.X, location.Y, location.Z) or "?"))
+            end
+        end
+    end
+    if found == 0 then
+        log("No key pickup in " .. tostring(level))
+    end
+end
+
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     update_hiding()
+    if key_scan_at and clock() >= key_scan_at then
+        key_scan_at = nil
+        pcall(log_key_pickups)
+    end
 end
 
 -- Connects the game's events to the logic. now() returns seconds.
@@ -1161,6 +1189,7 @@ function Game.install(logic, now)
             return
         end
         last_level, last_level_time = level, now()
+        key_scan_at = now() + 8
         logic:on_level(level)
         -- Every run starts in the Canyon; that stands in when the level generator can't be asked.
         local first = A.is_first_level_of_run()
