@@ -1005,6 +1005,48 @@ function A.set_card_multiplier(percent)
     return changed, problem
 end
 
+-- Each DT_Collectables key row lists its door in OtherRewardsToCheck, and the game spawns no key pickup
+-- while the player has that door (tests 5 and 6; the lists were found in the extracted tables). Emptying
+-- the list makes the pickup spawn with its door open. Returns how many rows were changed, or nil and why.
+local COLLECTABLES_TABLE = "/Game/Data/DT_Collectables.DT_Collectables"
+local collectable_error_logged = false
+function A.clear_key_door_checks(rows)
+    local table_object = find_table(COLLECTABLES_TABLE)
+    if not table_object then
+        return nil, "DT_Collectables is not loaded"
+    end
+    local changed, first_error = 0, nil
+    for row in pairs(rows) do
+        local ok, err = pcall(function()
+            local found = table_object:FindRow(row)
+            if found == nil then
+                error("no such row")
+            end
+            local data = found
+            local ok_field, checks = pcall(function() return data.OtherRewardsToCheck end)
+            if not ok_field or checks == nil then
+                data = found.Collectable -- rows may wrap their data in one member, as the others do
+                checks = data.OtherRewardsToCheck
+            end
+            if checks:GetArrayNum() > 0 then
+                checks:Empty()
+                changed = changed + 1
+            end
+        end)
+        if not ok then
+            first_error = first_error or (row .. ": " .. tostring(err))
+        end
+    end
+    if first_error and not collectable_error_logged then
+        collectable_error_logged = true
+        log("Emptying the key door lists failed for " .. first_error)
+    end
+    if first_error and changed == 0 then
+        return nil, first_error
+    end
+    return changed
+end
+
 -- The card notification the game shows when a compendium entry goes up (CurrentWeaponWatcher, bound
 -- to the game instance's DelegateOnUpgradeCompendiumEntry). UNCONFIRMED that this is the card splash.
 function A.show_card_splash(row, category)

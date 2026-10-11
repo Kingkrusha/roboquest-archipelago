@@ -207,6 +207,7 @@ function Logic:tick(now)
         self:apply_descriptions()
         self:apply_class_descriptions()
         self:apply_card_multiplier()
+        self:apply_key_pickups()
         if self.game.patch_class_texts and not self.game.in_run() and self.ticks_since_scan == 0 then
             self.game.patch_class_texts()
         end
@@ -375,6 +376,31 @@ function Logic:apply_card_multiplier()
     else
         self.card_multiplier_done = true
         self:log(("Cards come %d%% as fast (%d rows changed)"):format(percent, changed))
+    end
+end
+
+-- Keys: the game spawns no key pickup while the player has its door, so the door lists of the key rows
+-- are emptied. Until that has worked (or if it can't), a received key sends its Find check itself.
+Logic.KEY_LIST_TRIES = 3
+function Logic:apply_key_pickups()
+    if self.key_pickups_state == "ok" or not self.game.clear_key_door_checks or not self:has_slot_data() then
+        return
+    end
+    if (self.key_pickup_wait or 0) > 0 then
+        self.key_pickup_wait = self.key_pickup_wait - 1
+        return
+    end
+    local changed, problem = self.game.clear_key_door_checks(self.names.KEY_COLLECTABLE)
+    if problem then
+        self.key_pickup_wait = Logic.DESCRIPTION_RETRY_TICKS
+        self.key_pickup_tries = (self.key_pickup_tries or 0) + 1
+        self:log_once("key_pickups", "Key door lists not emptied yet: " .. tostring(problem))
+        if self.key_pickup_tries >= Logic.KEY_LIST_TRIES then
+            self.key_pickups_state = "failed"
+        end
+    else
+        self.key_pickups_state = "ok"
+        self:log(("Key pickups now stay with their door open (%d rows changed)"):format(changed))
     end
 end
 
@@ -570,7 +596,7 @@ function Logic:sync_grants()
             -- With its door open the game doesn't spawn the key's pickup either (test 6), so finding
             -- the key counts as done.
             local find = self.ids.LOCATIONS[self.ids.KEY_FIND[key]]
-            if find and not self.rqap.is_checked(find) then
+            if self.key_pickups_state == "failed" and find and not self.rqap.is_checked(find) then
                 self:log("The " .. key .. " pickup won't appear with its door open; sending its check")
                 self:check(self.ids.KEY_FIND[key])
             end

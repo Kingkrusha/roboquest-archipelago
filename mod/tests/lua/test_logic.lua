@@ -65,8 +65,7 @@ test("received items are granted once", function()
     check(game.classes.Guardian, "starting class")
     check(game.crystals.Oasis_Corrupt, "first crystal")
     check(game.rewards[R.DeadCellCollector], "collector")
-    check_eq(#rqap.sent, 1, "the mod's own grants are not checks (only the key pickup that can't spawn)")
-    check(sent_names(rqap)["Find Road Key"], "road key pickup")
+    check_eq(#rqap.sent, 0, "the mod's own grants are not checks")
 
     local calls = #game.calls
     receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
@@ -121,10 +120,18 @@ test("a key picked up after it was received is still a check, and its door stays
     check(game.rewards[R.RoadDoor], "door still open")
 end)
 
-test("a received key opens its door and counts its pickup as found", function()
+test("a received key opens its door and its pickup stays, once the door lists are emptied", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Ruins Key" })
+    check_eq(game.key_lists, 9, "the nine key rows were changed")
     check(game.rewards[names.KEY_DOOR["Ruins Key"]], "door open")
+    check(not sent_names(rqap)["Find Ruins Key"], "the pickup is still there to find")
+end)
+
+test("if the key door lists can't be emptied, a received key sends its check itself", function()
+    local logic, rqap, game = setup(nil, function(g) g.key_lists_fail = true end)
+    receive(logic, rqap, { "Ruins Key" })
+    for t = 1, 400 do logic:tick(t) end
     check(sent_names(rqap)["Find Ruins Key"], "the pickup won't spawn, so its check is sent")
 end)
 
@@ -172,10 +179,9 @@ test("unlocks the save already had are not checks, even when the game replays th
 
     -- A granted key replayed on the next load is not a check either.
     receive(logic, rqap, { "Road Key" })
-    local sent = #rqap.sent -- the key's own pickup, which can't spawn now
     logic:on_permanent_reward(R.RoadKey)
     logic:tick(0)
-    check_eq(#rqap.sent, sent, "granted key replay")
+    check_eq(#rqap.sent, 0, "granted key replay")
 end)
 
 test("unlocks are found by scanning even without a hook", function()

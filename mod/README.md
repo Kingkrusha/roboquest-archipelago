@@ -38,8 +38,9 @@ first time a profile is seen, whatever it already holds is the baseline.
 Received items: Power Crystals, gadgets, classes, Buddy Bot, the Shovel, Captain Mc Slice, the
 Collector and Endless Mode are unlocked in the game once each. A received key opens its door (the
 door's `EPermanentReward`) instead of putting the key in the save. The game stops spawning a key's
-pickup once either the key or its door is saved (tests 5 and 6), so a received key also sends its
-`Find <key>` check. Basecamp upgrades are applied to the
+pickup once the player has its door (tests 5 and 6): each `DT_Collectables` key row lists its door in
+`OtherRewardsToCheck`. The mod empties those lists, so the pickup still spawns and is still the check;
+if they can't be emptied, a received key sends its `Find <key>` check itself. Basecamp upgrades are applied to the
 player at the start of every stage (and at once when one arrives during a stage). Filler is applied
 once, during a run: 3 to 10 Wrenches, 3 to 10 Power Cells, or a random item (`DT_Items`, rolled by
 rarity within `pickup_min_rarity`..`pickup_max_rarity`, lower rarities more likely, rerolled if the
@@ -234,9 +235,10 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   `GetRunRecapRankByLevels` or `GetLastRank` (the log says which, or lists the recap's keys).
 - Blocking upgrade effects through `CreateMetaReward` (whether the basecamp NPCs come from it), and
   whether NPC upgrades received from Archipelago show up at the basecamp.
-- Key stand-ins: the game spawns no key pickup once its door is open, so the log now lists every
-  `AInteractiveKey` 8 seconds into each stage ("Key pickup ... at x, y, z"). A run with keys not yet
-  received shows where each lies; a stand-in (the key's own `BP_Interactive_*Key`) can then be spawned there.
+- Key pickups with the door open: whether emptying `OtherRewardsToCheck` (log: "Key pickups now stay
+  with their door open") makes the pickup spawn. The log also lists every `AInteractiveKey` 8 seconds
+  into each stage ("Key pickup ... at x, y, z"); if the lists don't help, a stand-in (the key's own
+  `BP_Interactive_*Key`) can be spawned at those positions.
 - Random items: `GetRandomItemRowFromRarity(SeedID, Rarity, ...)` (test 6 passed the rarity first and
   dropped an empty box) and `SpawnPickupItem` on the game state.
 - The class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"

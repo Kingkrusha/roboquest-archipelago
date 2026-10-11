@@ -145,6 +145,14 @@ function fakes.game()
         end
         return "Item" .. rarity
     end
+    function game.clear_key_door_checks(rows)
+        if game.key_lists_fail then
+            return nil, "DT_Collectables is not loaded"
+        end
+        game.key_lists = 0
+        for _ in pairs(rows) do game.key_lists = game.key_lists + 1 end
+        return game.key_lists
+    end
     function game.stage_rank(level, recap_only)
         if game.ranks and game.ranks[level] then
             return game.ranks[level], "fake"
