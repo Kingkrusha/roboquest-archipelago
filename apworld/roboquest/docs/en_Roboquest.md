@@ -11,15 +11,14 @@ Permanent unlocks are shuffled into the multiworld: the six Power Crystals, gadg
 Jetpack), the keys and doors that open locked stages, class unlocks, Basecamp upgrades, the Collector and
 Burger Bill, and the special weapons Buddy Bot, the Shovel and Captain Mc Slice. Stages that are open in the base game stay open.
 
-## Where do items end up?
+## Early and late game logic
 
-The world keeps early and late game apart:
-- Smithing Joe, Bazaar Bob and Chef Paul (other Basecamp upgrades depend on them) are placed at early checks only:
-  the first stages, the Oasis boss, the Ranger spot, the Road key and the first Basecamp purchases.
-- The Chromatic Cell (Elementalist spot), Superbot (class spot and quest), Burger Bill and the Collector are late
-  game puzzles. They need the three early unlocks, the Grappling Hook, the Jetpack and 8 of the 12 gadgets, so no
-  early item is placed behind them.
-- The Superbot class is only placed at one of those puzzles, after most gadgets, so his kit works.
+This is plain Archipelago logic, so it works in a multiworld with other games:
+- Late Game Logic (on by default): the late game puzzles (the Chromatic Cell that unlocks the Elementalist, Superbot's
+  spot and quest, Burger Bill and the Collector) need Smithing Joe, Bazaar Bob, Chef Paul, the Grappling Hook, the
+  Jetpack and Late Game Gadgets of the 12 gadgets (8 by default). Nothing needed earlier can be placed behind them.
+- Early Basecamp Unlocks (on by default): Smithing Joe, Bazaar Bob and Chef Paul are early items, placed among the
+  first things you can reach, because many other Basecamp upgrades only work once they are unlocked.
 
 ## What is the goal?
 

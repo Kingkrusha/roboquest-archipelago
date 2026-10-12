@@ -53,7 +53,7 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
         return ItemClassification.progression
     if name in PROGRESSION_ITEMS:
         return ItemClassification.progression
-    if name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS:
+    if world.options.late_game_logic and (name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS):
         # The late game puzzles need them (rules.py late_game_rule).
         return ItemClassification.progression | ItemClassification.useful
     if name in FILLER_ITEMS:

@@ -4,9 +4,7 @@ from typing import TYPE_CHECKING
 
 from rule_builder.rules import Has, HasAll, HasAllCounts, HasFromListUnique, Rule, True_
 
-from worlds.generic.Rules import add_item_rule
-
-from . import data, items
+from . import data
 from .items import class_item_name, classes_goal, starting_class_name
 from .locations import enabled_achievements
 from .regions import all_connections, entrance_name
@@ -54,33 +52,11 @@ def goal_rule(world: RoboquestWorld) -> Rule:
     return Has(data.POWER_CRYSTAL, count=world.options.required_power_crystals.value)
 
 
-def late_game_rule() -> Rule:
+def late_game_rule(world: RoboquestWorld) -> Rule:
     return (
         HasAll(*data.EARLY_UNLOCK_ITEMS, data.GRAPPLING_HOOK, data.JETPACK)
-        & HasFromListUnique(*data.GADGETS, count=data.LATE_GADGET_COUNT)
+        & HasFromListUnique(*data.GADGETS, count=world.options.late_game_gadgets.value)
     )
-
-
-def set_item_placement_rules(world: RoboquestWorld) -> None:
-    """Early unlocks only at early checks; the Superbot class only at late game puzzles."""
-    player = world.player
-    early = set(data.EARLY_LOCATIONS)
-    late = set(data.LATE_LOCATIONS)
-    superbot = items.class_item_name("Superbot")
-    for location in world.multiworld.get_locations(player):
-        forbidden: set[str] = set()
-        if location.name not in early:
-            forbidden |= set(data.EARLY_UNLOCK_ITEMS)
-        if location.name not in late or location.name in (
-            "Class Unlock Spot: Superbot",
-            "Quest: Superbot",
-        ):
-            forbidden.add(superbot)
-        if forbidden and location.address is not None:
-            add_item_rule(
-                location,
-                lambda item, forbidden=forbidden: item.player != player or item.name not in forbidden,
-            )
 
 
 def set_all_location_rules(world: RoboquestWorld) -> None:
@@ -95,9 +71,9 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
 
     world.set_rule(world.get_location(data.FINAL_BOSS_EVENT), can_beat_game)
 
-    for name in data.LATE_LOCATIONS:
-        world.set_rule(world.get_location(name), late_game_rule())
-    set_item_placement_rules(world)
+    if world.options.late_game_logic:
+        for name in data.LATE_LOCATIONS:
+            world.set_rule(world.get_location(name), late_game_rule(world))
 
 
 def set_completion_condition(world: RoboquestWorld) -> None:

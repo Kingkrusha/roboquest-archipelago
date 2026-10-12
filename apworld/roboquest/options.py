@@ -239,6 +239,36 @@ class CardMultiplier(Range):
     default = 300
 
 
+class EarlyBasecampUnlocks(DefaultOnToggle):
+    """
+    Smithing Joe, Bazaar Bob and Chef Paul are placed among the first things you can reach (Archipelago's
+    early items setting), because many other Basecamp upgrades only work once they are unlocked.
+    """
+
+    display_name = "Early Basecamp Unlocks"
+
+
+class LateGameLogic(DefaultOnToggle):
+    """
+    The late game puzzles (the Chromatic Cell that unlocks the Elementalist, Superbot, Burger Bill and the
+    Collector) need Smithing Joe, Bazaar Bob, Chef Paul, the Grappling Hook, the Jetpack and the number of
+    gadgets set by Late Game Gadgets, so nothing early is placed behind them.
+    """
+
+    display_name = "Late Game Logic"
+
+
+class LateGameGadgets(Range):
+    """
+    How many of the 12 gadgets (the Grappling Hook and Jetpack included) the late game puzzles need.
+    """
+
+    display_name = "Late Game Gadgets"
+    range_start = 0
+    range_end = 12
+    default = 8
+
+
 @dataclass
 class RoboquestOptions(PerGameCommonOptions):
     goal: Goal
@@ -264,6 +294,9 @@ class RoboquestOptions(PerGameCommonOptions):
     a_rank_wrenches: ARankWrenches
     boss_wrench_bonus: BossWrenchBonus
     card_multiplier: CardMultiplier
+    early_basecamp_unlocks: EarlyBasecampUnlocks
+    late_game_logic: LateGameLogic
+    late_game_gadgets: LateGameGadgets
     death_link: DeathLink
 
 
@@ -284,5 +317,6 @@ option_groups = [
         ],
     ),
     OptionGroup("Items", [FillerType, PickupMinRarity, PickupMaxRarity, StartingClass]),
+    OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
     OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),
 ]
