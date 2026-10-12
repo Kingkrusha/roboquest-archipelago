@@ -690,10 +690,6 @@ return {
             levels = 3,
         },
         {
-            name = "Price Reduction",
-            levels = 1,
-        },
-        {
             name = "Second Wind",
             levels = 2,
         },
@@ -779,7 +775,6 @@ return {
         Perfumer = { "Basecamp Purchase: Perfumer" },
         ["Perk Choice"] = { "Basecamp Purchase: Perk Choice 1", "Basecamp Purchase: Perk Choice 2" },
         ["Perk Reroll"] = { "Basecamp Purchase: Perk Reroll 1", "Basecamp Purchase: Perk Reroll 2", "Basecamp Purchase: Perk Reroll 3" },
-        ["Price Reduction"] = { "Basecamp Purchase: Price Reduction" },
         ["Second Wind"] = { "Basecamp Purchase: Second Wind 1", "Basecamp Purchase: Second Wind 2" },
         ["Skill Cooldown"] = { "Basecamp Purchase: Skill Cooldown" },
         ["Smithing Joe"] = { "Basecamp Purchase: Smithing Joe" },

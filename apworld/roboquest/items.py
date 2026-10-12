@@ -74,6 +74,8 @@ def create_item_with_correct_classification(world: RoboquestWorld, name: str) ->
 def get_random_filler_item_name(world: RoboquestWorld) -> str:
     if world.options.filler_type == world.options.filler_type.option_pickups:
         return world.random.choice(data.PICKUP_FILLER)
+    if world.options.filler_type == world.options.filler_type.option_pickups_and_data_logs:
+        return world.random.choice(("Data Log",) + data.PICKUP_FILLER)
     return world.random.choice(data.COMPENDIUM_FILLER)
 
 

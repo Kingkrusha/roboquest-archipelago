@@ -83,6 +83,7 @@ function Logic.new(rqap, game, ids, names)
     self.slot_data = rqap.get("slot_data") or {}
     -- DT_MetaRewards row -> what its basecamp purchase holds (kept for playing offline)
     self.basecamp_scouts = rqap.get("basecamp_scouts") or {}
+    self.awarded_logs = rqap.get("awarded_logs") or {} -- data logs given as filler before their pickup was found
     self.descriptions_pending = next(self.basecamp_scouts) ~= nil
     self.description_tries = 0
     return self
@@ -201,10 +202,17 @@ function Logic:tick(now)
                     self:on_level_end(self.run_level, boss_won, self.now, not boss_won)
                     self.run_level = nil
                 end
-                self.class_descriptions_done = false
-                self.card_multiplier_done = false
             end
         end
+        -- Every arrival at the basecamp (from the menu or a run): the data tables may have been reloaded
+        -- with the map (test 7: the upgrade descriptions were the game's own again, and the class
+        -- texts only changed after the basecamp was entered a second time).
+        local at_camp = self.game.at_basecamp and self.game.at_basecamp() or false
+        if at_camp and not self.was_at_camp then
+            self:log("At the basecamp: writing the table changes again")
+            self:reset_table_edits()
+        end
+        self.was_at_camp = at_camp
         self:watch_wrenches()
         self:apply_rank_bonus(now or 0)
         self:apply_descriptions()
@@ -215,6 +223,16 @@ function Logic:tick(now)
             self.game.patch_class_texts()
         end
     end
+end
+
+-- Marks every change to a game data table as not done, so it is written again.
+function Logic:reset_table_edits()
+    self.class_descriptions_done = false
+    self.card_multiplier_done = false
+    self.key_pickups_state = nil
+    self.key_pickup_tries = 0
+    self.descriptions_pending = next(self.basecamp_scouts) ~= nil
+    self.description_tries = 0
 end
 
 -- Basecamp board descriptions ---------------------------------------------------------------------
@@ -393,7 +411,14 @@ function Logic:apply_key_pickups()
         self.key_pickup_wait = self.key_pickup_wait - 1
         return
     end
-    local changed, problem = self.game.clear_key_door_checks(self.names.KEY_COLLECTABLE)
+    -- Only for keys whose pickup hasn't been found: a found key's pickup should stay away.
+    local rows = {}
+    for item, row in pairs(self.names.KEY_ROW) do
+        if not self:key_found(item) then
+            rows[row] = true
+        end
+    end
+    local changed, problem = self.game.clear_key_door_checks(rows)
     if problem then
         self.key_pickup_wait = Logic.DESCRIPTION_RETRY_TICKS
         self.key_pickup_tries = (self.key_pickup_tries or 0) + 1
@@ -405,6 +430,19 @@ function Logic:apply_key_pickups()
         self.key_pickups_state = "ok"
         self:log(("Key pickups now stay with their door open (%d rows changed)"):format(changed))
     end
+end
+
+-- True once the Find check of a key item (or of a pickup class, with pickup = true) is done.
+function Logic:key_found(item)
+    local location = self.ids.LOCATIONS[self.ids.KEY_FIND[item] or ""]
+    return location ~= nil and self.rqap.is_checked(location)
+end
+
+-- A key pickup that is in the level: true if it should go (its check is done, so it only gives a
+-- second splash and sound).
+function Logic:key_pickup_unwanted(class)
+    local item = self.names.KEY_PICKUP[class]
+    return item ~= nil and self:key_found(item)
 end
 
 -- Received items -----------------------------------------------------------------------------------
@@ -712,7 +750,9 @@ end
 
 -- One-shot items (filler) are applied once each, in order, while a run is going.
 function Logic:apply_one_shot_items()
-    if not self.game.in_run() then
+    -- Only once a stage has started (not at the basecamp or its menus): what arrives before that waits
+    -- for the start of the next run.
+    if not self.game.in_run() or not self.stage_upgrades then
         return
     end
     local applied = self.rqap.get("items_applied") or 0
@@ -768,9 +808,9 @@ function Logic:apply_filler(name)
         -- The rolled rarity, else a lower one; after many tries in a run, Wrenches instead.
         local low = self:option("pickup_min_rarity", 0)
         for rarity = self:roll_rarity(), low, -1 do
-            if self:grant(function() return game.spawn_random_item(rarity) end) then
+            if self:grant(function() return game.give_random_item(rarity) end) then
                 self.item_failures = 0
-                self:notify("Archipelago: an item dropped next to you")
+                self:notify("Archipelago: a random item")
                 return true
             end
         end
@@ -788,16 +828,25 @@ function Logic:apply_filler(name)
         self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Enemies) end)
         return true
     elseif name == "Data Log" then
-        -- A data log that is still a check stays in the level for the player to find.
-        local logs_are_checks = self:option_on("data_log_checks")
+        -- Any log the player doesn't have. Its pickup is still in the world and still the check, so the
+        -- row is remembered (on_story): finding it later counts, a replay at the basecamp doesn't.
+        local candidates = {}
         for _, row in ipairs(sorted_keys(self.ids.DATA_LOG)) do
-            local location = self.ids.LOCATIONS[self.ids.DATA_LOG[row]]
-            if not game.is_story_unlocked(row) and (not logs_are_checks or self.rqap.is_checked(location)) then
-                self:grant(function() return game.unlock_story(row) end)
-                break
+            if not game.is_story_unlocked(row) then
+                candidates[#candidates + 1] = row
             end
         end
-        return true
+        if #candidates == 0 then
+            return self:apply_filler("Wrench") -- every log is unlocked
+        end
+        local row = candidates[self.random(#candidates)]
+        if self:grant(function() return game.unlock_story(row) end) then
+            self.awarded_logs[row] = true
+            self.rqap.set("awarded_logs", self.awarded_logs)
+            self:notify("Archipelago: a data log")
+            return true
+        end
+        return false
     end
     return true
 end
@@ -953,6 +1002,12 @@ end
 function Logic:on_story(row)
     if self.granting then
         return
+    end
+    if self.awarded_logs[row] and not (self.game.in_run() and self.stage_upgrades) then
+        return -- the game replays unlocked logs at the basecamp; that isn't finding the pickup
+    end
+    if self.awarded_logs[row] then
+        self:log("Found the pickup of a data log that was already awarded: " .. row)
     end
     self:check(self.ids.DATA_LOG[row])
 end

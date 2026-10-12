@@ -23,6 +23,10 @@ local function setup(slot_data, prepare)
     -- On connect the server always sends the received items, even when there are none.
     rqap.queue({ connected = true, items = {}, slot_data = slot_data or { required_power_crystals = 6, death_link = 1, data_log_checks = 1 } })
     logic:tick(0)
+    -- A stage has started, so items for a run are applied (the basecamp holds them back).
+    if game.running then
+        logic.stage_upgrades = {}
+    end
     return logic, rqap, game
 end
 
@@ -123,9 +127,24 @@ end)
 test("a received key opens its door and its pickup stays, once the door lists are emptied", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Ruins Key" })
-    check_eq(game.key_lists, 9, "the nine key rows were changed")
+    check_eq(game.key_lists, 8, "the eight key rows with a pickup were changed")
     check(game.rewards[names.KEY_DOOR["Ruins Key"]], "door open")
     check(not sent_names(rqap)["Find Ruins Key"], "the pickup is still there to find")
+end)
+
+test("a key pickup whose check is done is unwanted; its row keeps its door list", function()
+    local logic, rqap, game = setup()
+    check(not logic:key_pickup_unwanted("BP_Interactive_RoadKey_C"), "not found yet")
+    game.unlock_permanent_reward(R.RoadKey) -- picking up the key
+    logic:tick(0)
+    check(sent_names(rqap)["Find Road Key"], "check sent")
+    check(logic:key_pickup_unwanted("BP_Interactive_RoadKey_C"), "found, so the next run's pickup goes")
+    check(not logic:key_pickup_unwanted("BP_Interactive_FieldsKey_C"), "other keys unaffected")
+    check(not logic:key_pickup_unwanted("BP_SomethingElse_C"), "not a key")
+    -- After the basecamp is reached again the found key's row isn't touched.
+    logic.key_pickups_state = nil
+    logic:tick(1)
+    check_eq(game.key_lists, 7, "seven rows")
 end)
 
 test("if the key door lists can't be emptied, a received key sends its check itself", function()
@@ -198,6 +217,7 @@ end)
 
 test("basecamp purchases are checks; received upgrades apply on every stage", function()
     local logic, rqap, game = setup()
+    logic.stage_upgrades = nil -- no stage has started yet
     logic:on_meta_reward("Healbot2", true)
     logic:on_meta_reward("GadgetBundle3", true)
     logic:on_meta_reward("Healbot1", false) -- applied at run start, not bought
@@ -389,6 +409,9 @@ test("one-shot items apply once, in a run", function()
     check_eq(game.wrenches, 0, "waits for a run")
     game.running = true
     logic:tick(0)
+    check_eq(game.wrenches, 0, "waits for the stage to start")
+    logic:on_stage_start(false)
+    logic:tick(0)
     check_eq(game.wrenches, 2 * Logic.FILLER_MAX, "wrenches")
     check_eq(game.power_cells, Logic.FILLER_MAX, "power cells")
     check_eq(rolls[1][1], Logic.FILLER_MIN, "amounts start at the minimum")
@@ -398,15 +421,30 @@ test("one-shot items apply once, in a run", function()
     check_eq(game.item_rarities[1], 3, "the top roll is the highest rarity")
 end)
 
-test("data log filler leaves logs that are still checks", function()
+test("data log filler unlocks a log; its pickup stays a check", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     receive(logic, rqap, { "Data Log" })
-    check(next(game.stories) == nil, "no log unlocked while they're all checks")
-    local logic2, rqap2, game2 = setup({ data_log_checks = 0 })
-    receive(logic2, rqap2, { "Data Log" })
-    check(next(game2.stories) ~= nil, "a log is unlocked when logs aren't checks")
+    local row = next(game.stories)
+    check(row ~= nil, "a log is unlocked")
+    check_eq(#rqap.sent, 0, "awarding a log is not a check")
+    -- The game replays unlocked logs at the basecamp.
+    game.running = false
+    logic:tick(1)
+    logic:on_story(row)
+    check_eq(#rqap.sent, 0, "a replay at the basecamp is not finding it")
+    -- In a stage, picking up its pickup is.
+    game.running = true
+    logic:on_stage_start(false)
+    logic:on_story(row)
+    check_eq(#rqap.sent, 1, "finding the pickup counts")
+    -- With every log unlocked the filler becomes Wrenches.
+    for log_row in pairs(ids.DATA_LOG) do
+        game.stories[log_row] = true
+    end
+    local wrenches = game.wrenches
+    receive(logic, rqap, { "Data Log", "Data Log" })
+    check(game.wrenches > wrenches, "wrenches instead")
 end)
-
 test("deathlink both ways without echo", function()
     local logic, rqap, game = setup()
     rqap.queue({ deaths = { { source = "Friend", cause = "fell" } } })
@@ -565,13 +603,13 @@ test("basecamp upgrade descriptions name what each purchase holds", function()
         listed[id] = true
     end
     check(listed[healbot] and listed[bundle] and listed[chef], "every basecamp purchase is scouted")
-    local purchases = 0
-    for name in pairs(ids.LOCATIONS) do
-        if name:find("^Basecamp Purchase: ") then
-            purchases = purchases + 1
-        end
+    -- Only locations the world has (the game lacks Price Reduction): scouting any other fails the request.
+    local purchases = #ids.GADGET_BUNDLE_PURCHASE
+    for _, list in pairs(ids.BASECAMP_PURCHASE) do
+        purchases = purchases + #list
     end
     check_eq(#rqap.scouts[1], purchases, "count")
+    check(not listed[ids.LOCATIONS["Basecamp Purchase: Price Reduction"]], "no Price Reduction")
     rqap.queue({ scouted = {
         { location = healbot, item = 1, player = 2, flags = 1, own = false, item_name = "Hookshot", player_name = "Alice" },
         { location = bundle, item = ids.ITEMS["Basecamp: Max Health"], player = 1, flags = 2, own = true,

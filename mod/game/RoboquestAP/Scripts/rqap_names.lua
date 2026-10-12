@@ -67,6 +67,30 @@ N.KEY_COLLECTABLE = {
     SecretWaterKey = true, MuseumKey = true, StadiumKey = true, CinemaKey = true,
 }
 
+-- Key item -> its DT_Collectables row (the Ruins Key's pickup has no row; the Road key's row is RuinsKey).
+N.KEY_ROW = {
+    ["Road Key"] = "RuinsKey",
+    ["Quarry Key"] = "QuarryKey",
+    ["Fields Key"] = "FieldsKey",
+    ["Electrical Key"] = "ElectricalKey",
+    ["Secret Water Key"] = "SecretWaterKey",
+    ["Museum Key"] = "MuseumKey",
+    ["Stadium Key"] = "StadiumKey",
+    ["Cinema Key"] = "CinemaKey",
+}
+
+-- Key pickup actor class (/Game/Blueprint/Interactive/Reward/Collectable) -> the key item it gives.
+N.KEY_PICKUP = {
+    BP_Interactive_RoadKey_C = "Road Key",
+    BP_Interactive_MineKey_C = "Quarry Key",
+    BP_Interactive_FieldsKey_C = "Fields Key",
+    BP_Interactive_ElectricalKey_C = "Electrical Key",
+    BP_Interactive_SecretWaterKey_C = "Secret Water Key",
+    BP_Interactive_MuseumKey_C = "Museum Key",
+    BP_Interactive_StadiumKey_C = "Stadium Key",
+    BP_Interactive_CinemaKey_C = "Cinema Key",
+}
+
 -- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
 N.ITEM_REWARD = {
     ["Grappling Hook"] = R.Grapple,
@@ -206,7 +230,6 @@ N.META_REWARD = {
     PerkReroll1 = { "Perk Reroll", 1 },
     PerkReroll2 = { "Perk Reroll", 2 },
     PerkReroll3 = { "Perk Reroll", 3 },
-    PriceReduction = { "Price Reduction", 1 },
     SecondWind1 = { "Second Wind", 1 },
     SecondWind2 = { "Second Wind", 2 },
     SkillCoodown = { "Skill Cooldown", 1 },

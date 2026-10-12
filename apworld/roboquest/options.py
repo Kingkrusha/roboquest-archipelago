@@ -65,13 +65,16 @@ class FillerType(Choice):
     What the filler items are.
     Pickups: 3 to 10 Power Cells, 3 to 10 Wrenches, or a random item you don't have yet (within the rarity
     range below; lower rarities are more common).
+    Pickups And Data Logs: the same, plus Data Logs (only logs you have already found are unlocked, so the
+    ones that are still checks stay in the world).
     Compendium: Data Logs, Weapon Cards and Enemy Cards.
     """
 
     display_name = "Filler Type"
     option_compendium = 0
     option_pickups = 1
-    default = option_pickups
+    option_pickups_and_data_logs = 2
+    default = option_pickups_and_data_logs
 
 
 class PickupMinRarity(Choice):
@@ -145,6 +148,7 @@ class DataLogChecks(Toggle):
     """Finding data logs is a check (counted, in any order)."""
 
     display_name = "Data Log Checks"
+    default = 1
 
 
 class CardChecks(Toggle):

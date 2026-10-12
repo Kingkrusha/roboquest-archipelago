@@ -164,6 +164,11 @@ function A.in_run()
     return level ~= nil and level ~= "" and level ~= "None"
 end
 
+-- The basecamp: the player exists and no run is going.
+function A.at_basecamp()
+    return local_player() ~= nil and not A.in_run()
+end
+
 -- On screen only; the logic logs its messages itself.
 function A.message(text)
     Overlay.show(text, clock())
@@ -400,21 +405,38 @@ function A.grant_power_cells(amount)
     return (call("OnGrantPowerCell", local_player(), "OnGrantPowerCell", amount))
 end
 
--- Drops a random item (DT_Items: perks and upgrades) of the given EItemRarity (0 Common, 1 Rare,
--- 2 Epic, 3 Legendary) next to the player, rerolling ones the player already has. Returns the row.
+-- Corrupted items (EItemRarity Corrupted, 4) have downsides and are never given. GetItemRow fills an
+-- Item struct (Rarity at its end); if that can't be read, a row name with "Corrupt" in it counts.
+local rarity_unreadable_logged = false
+local function item_is_corrupted(gs, row)
+    if row:lower():find("corrupt") then
+        return true
+    end
+    local out = {}
+    local ok = pcall(function() return gs:GetItemRow(FName(row), out, true) end)
+    local rarity = ok and out.Rarity
+    if type(rarity) == "number" then
+        return rarity == 4
+    end
+    if not rarity_unreadable_logged then
+        rarity_unreadable_logged = true
+        log("The rarity of item " .. row .. " could not be read (" .. tostring(ok and rarity) .. ")")
+    end
+    return false
+end
+
+-- Gives the player a random item (DT_Items: perks and upgrades) of the given EItemRarity (0 Common,
+-- 1 Rare, 2 Epic, 3 Legendary) straight into the inventory, like picking it up: test 7's dropped items
+-- did not always land at the player. Rerolls items the player has and corrupted ones. Returns the row.
 local no_item_logged = {}
-function A.spawn_random_item(rarity)
+function A.give_random_item(rarity)
     local player = local_player()
     local gs = game_state()
     if not player or not gs then
         return false
     end
-    local ok_loc, location = pcall(function() return player:K2_GetActorLocation() end)
-    if not ok_loc then
-        return false
-    end
     local row
-    for _ = 1, 5 do
+    for _ = 1, 8 do
         -- (SeedID LocalLoot (5), Rarity, ExcludedItemRows, bFromChest): test 6 passed the rarity first and
         -- got a garbage row back.
         local ok, rolled = call("GetRandomItemRowFromRarity", gs, "GetRandomItemRowFromRarity", 5, rarity, {}, true)
@@ -424,19 +446,24 @@ function A.spawn_random_item(rarity)
                 no_item_logged[rarity] = true
                 log("No item row for rarity " .. tostring(rarity) .. ": " .. (rolled and ("%q"):format(rolled) or "nil"))
             end
-            return false
-        end
-        row = rolled
-        local owned_ok, owned = pcall(function() return player:GetItemRefByRowName(FName(rolled)) end)
-        if not (owned_ok and valid(owned)) then
             break
         end
+        if not item_is_corrupted(gs, rolled) then
+            local owned_ok, owned = pcall(function() return player:GetItemRefByRowName(FName(rolled)) end)
+            if not (owned_ok and valid(owned)) then
+                row = rolled
+                break
+            end
+            row = row or rolled -- one the player has, if nothing better turns up
+        end
     end
-    local ok = call("SpawnPickupItem", gs, "SpawnPickupItem",
-        { X = location.X, Y = location.Y, Z = location.Z + 50 }, { Pitch = 0, Yaw = 0, Roll = 0 },
-        FName(row), false, true)
+    if not row then
+        return false
+    end
+    -- (ItemRowName, RandomSeed, bFromPerkSelector, bFromRunSave)
+    local ok = call("OnPickItem", player, "OnPickItem", FName(row), math.random(1, 1000000), false, false)
     if ok then
-        log("Dropped item " .. row .. " (rarity " .. tostring(rarity) .. ")")
+        log("Gave item " .. row .. " (rarity " .. tostring(rarity) .. ")")
     end
     return ok and row
 end
@@ -508,35 +535,56 @@ function A.current_class()
     return ok and to_text(row) or nil
 end
 
--- ERank (0 S, 1 A, 2 B, ...) of a finished stage: the run recap's rank for the level, else the game
--- state's last rank (unless recap_only). nil when neither answers. UNCONFIRMED which one works.
-local recap_logged = false
-function A.stage_rank(level, recap_only)
+-- The run recap's ranks by level as { level = rank }, or nil and why not. The call may hand back the map
+-- itself, its parameter wrapper (test 7: "ForEach" was nil on it), or a plain table.
+local function run_recap_ranks()
     local gi = game_instance()
-    local rank
-    local keys = {}
-    local ok_recap, err = pcall(function()
-        gi:GetRunRecapRankByLevels():ForEach(function(key, value)
-            local name = to_text(key:get())
-            keys[#keys + 1] = name .. "=" .. tostring(value:get())
-            if name == level then
-                rank = value:get()
-            end
-        end)
-    end)
-    if type(rank) == "number" then
-        return rank, "run recap"
+    local ok, map = pcall(function() return gi:GetRunRecapRankByLevels() end)
+    if not ok then
+        return nil, tostring(map)
     end
-    if not recap_logged then
-        recap_logged = true
-        log("Run recap has no rank for " .. tostring(level) .. ": "
-            .. (ok_recap and ("{" .. table.concat(keys, ", ") .. "}") or tostring(err)))
+    local ranks = {}
+    local function add(key, value)
+        local k = to_text(type(key) == "userdata" and key.get and key:get() or key)
+        local v = type(value) == "userdata" and value.get and value:get() or value
+        if type(v) == "number" then
+            ranks[k] = v
+        end
     end
-    if recap_only then
-        return nil
+    local readers = {
+        function(m) m:ForEach(add) end,
+        function(m) m:get():ForEach(add) end,
+        function(m) for key, value in pairs(m) do add(key, value) end end,
+    }
+    for _, read in ipairs(readers) do
+        local ok_read = pcall(read, map)
+        if ok_read and next(ranks) then
+            return ranks
+        end
     end
+    return ranks, ("unreadable " .. type(map))
+end
+
+-- ERank (0 S, 1 A, 2 B, ...) of a finished stage: the run recap's rank for the level, else (unless
+-- recap_only, and only when the recap can't be read) the game state's last rank. nil when neither answers.
+-- Test 7: "last rank" was one stage off for some stages, so the recap is preferred and every lookup is logged.
+function A.stage_rank(level, recap_only)
+    local ranks, why = run_recap_ranks()
+    local listed = {}
+    for name, rank in pairs(ranks or {}) do
+        listed[#listed + 1] = name .. "=" .. tostring(rank)
+    end
+    table.sort(listed)
     local gs = game_state()
     local ok, last = pcall(function() return gs:GetLastRank({}, {}, {}) end)
+    log(("Rank lookup for %s: recap {%s}%s, last rank %s"):format(tostring(level), table.concat(listed, ", "),
+        why and (" (" .. why .. ")") or "", ok and tostring(last) or "?"))
+    if ranks and type(ranks[level]) == "number" then
+        return ranks[level], "run recap"
+    end
+    if recap_only or (ranks and next(ranks)) then
+        return nil
+    end
     if ok and type(last) == "number" then
         return last, "last rank"
     end
@@ -734,7 +782,7 @@ local function start_hiding(widget, entry, quiet)
 end
 
 -- A splash is about to be displayed. Takes the matching hide request, if any.
-local function take_pending(layout)
+local function take_pending(layout, keep)
     local now = clock()
     for i = #hide.pending, 1, -1 do
         if now - hide.pending[i].at > PENDING_SECONDS then
@@ -743,6 +791,9 @@ local function take_pending(layout)
     end
     for i, entry in ipairs(hide.pending) do
         if entry.layout == nil or entry.layout == layout then
+            if keep then
+                return entry
+            end
             return table.remove(hide.pending, i)
         end
     end
@@ -1168,31 +1219,63 @@ end
 -- already open has no pickup, tests 5 and 6).
 local key_scan_at, key_scans_left = nil, 0
 local key_seen = {}
+local logic_ref = nil
+
+-- One key pickup actor in the level: logged with its stage and position, and taken out if its check is
+-- already done (the game spawns it again each run because the mod takes the key reward back).
+local function handle_key_actor(key, why)
+    if not valid(key) then
+        return false
+    end
+    local id = tostring(address(key))
+    local class = widget_class_name(key)
+    local removed = false
+    if logic_ref and logic_ref:key_pickup_unwanted(class) then
+        pcall(function() key:SetActorHiddenInGame(true) end)
+        pcall(function() key:SetActorEnableCollision(false) end)
+        removed = (pcall(function() key:K2_DestroyActor() end))
+    end
+    if not key_seen[id] then
+        key_seen[id] = true
+        local ok_loc, location = pcall(function() return key:K2_GetActorLocation() end)
+        log(("Key pickup %s in %s at %s (%s)%s"):format(class, tostring(A.current_level()),
+            ok_loc and ("%.0f, %.0f, %.0f"):format(location.X, location.Y, location.Z) or "?", why,
+            removed and ", removed: its check is done" or ""))
+    end
+    return true
+end
+
+-- The scan: the native class and every interactive actor, logging the class names that show up (so
+-- the Buddy Bot, Shovel and Sword pickups can be told apart next).
 local function log_key_pickups()
-    local level = A.current_level()
     local found = 0
-    -- The native class first, then every interactive actor with Key in its class name (test 7: the
-    -- native class alone found nothing in a stage that had a key).
+    local kinds = {}
     for _, class in ipairs({ "InteractiveKey", "Interactive" }) do
-        local ok, keys = pcall(FindAllOf, class)
-        if ok and type(keys) == "table" then
-            for _, key in ipairs(keys) do
-                if valid(key) then
-                    local name = widget_class_name(key)
-                    local id = tostring(address(key))
-                    if (class == "InteractiveKey" or name:find("Key")) and not key_seen[id] then
-                        key_seen[id] = true
+        local ok, actors = pcall(FindAllOf, class)
+        if ok and type(actors) == "table" then
+            for _, actor in ipairs(actors) do
+                if valid(actor) then
+                    local name = widget_class_name(actor)
+                    if class == "Interactive" then
+                        kinds[name] = (kinds[name] or 0) + 1
+                    end
+                    if (class == "InteractiveKey" or name:find("Key")) and handle_key_actor(actor, "scan") then
                         found = found + 1
-                        local ok_loc, location = pcall(function() return key:K2_GetActorLocation() end)
-                        log(("Key pickup %s in %s at %s"):format(name, tostring(level),
-                            ok_loc and ("%.0f, %.0f, %.0f"):format(location.X, location.Y, location.Z) or "?"))
                     end
                 end
             end
         end
     end
+    local listed = {}
+    for name, count in pairs(kinds) do
+        listed[#listed + 1] = name .. " x" .. count
+    end
+    table.sort(listed)
+    if key_scans_left == 2 then
+        log("Interactive actors in " .. tostring(A.current_level()) .. ": " .. table.concat(listed, ", "))
+    end
     if found == 0 and key_scans_left == 0 then
-        log("No new key pickup in " .. tostring(level))
+        log("No key pickup found in " .. tostring(A.current_level()))
     end
 end
 
@@ -1202,7 +1285,7 @@ function Game.update_overlay()
     update_hiding()
     if key_scan_at and clock() >= key_scan_at then
         key_scans_left = key_scans_left - 1
-        key_scan_at = key_scans_left > 0 and clock() + 20 or nil
+        key_scan_at = key_scans_left > 0 and clock() + 12 or nil
         pcall(log_key_pickups)
     end
 end
@@ -1210,6 +1293,7 @@ end
 -- Connects the game's events to the logic. now() returns seconds.
 function Game.install(logic, now)
     clock = now
+    logic_ref = logic
     local last_level, last_level_time = nil, -100
 
     add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
@@ -1250,7 +1334,7 @@ function Game.install(logic, now)
             return
         end
         last_level, last_level_time = level, now()
-        key_scan_at, key_scans_left = now() + 8, 3
+        key_scan_at, key_scans_left = now() + 3, 4
         key_seen = {}
         logic:on_level(level)
         -- Every run starts in the Canyon; that stands in when the level generator can't be asked.
@@ -1304,9 +1388,13 @@ function Game.install(logic, now)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end, 1)
     -- A key picked up in a level (DT_Collectables row; the player comes first).
     splash_hook("OnPickCollectable", "collectable", function(_, row) return to_text(param(row)) end, 2)
-    add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(_, title, _, _, _, layout)
+    add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(context, title, _, _, _, layout)
         local ok, text = pcall(function() return to_text(param(title)) end)
         log("Unlock splash: " .. (ok and text or "?") .. " (layout " .. tostring(param(layout)) .. ")")
+        -- Hidden before it is shown: test 7's Ranger splash flashed before the hiding took hold.
+        if take_pending(param(layout), true) then
+            set_hidden(param(context))
+        end
     end, function(context, _, _, _, _, layout)
         local widget = param(context)
         local entry = take_pending(param(layout))
@@ -1325,6 +1413,10 @@ function Game.install(logic, now)
         local level = A.current_level()
         local ok, boss_time = pcall(function() return param(data).BossDuration end)
         logic:on_level_end(level, ok and type(boss_time) == "number" and boss_time > 0, now())
+    end)
+    -- A key pickup being set up: logged, and removed if its check is done.
+    add_hook(MODULE .. "AInteractiveKey:SetupKey", function() end, function(context)
+        handle_key_actor(param(context), "SetupKey")
     end)
     add_hook(MODULE .. "ABossTile:OnBossDeath", function()
         logic:on_boss_killed(A.current_level())

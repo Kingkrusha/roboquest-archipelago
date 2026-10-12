@@ -22,6 +22,17 @@ class TestEverythingOn(RoboquestTestBase):
         self.assertEqual(filler, set())
 
 
+class TestDefaultFiller(RoboquestTestBase):
+    def test_data_logs_are_filler_and_checks(self) -> None:
+        pool = {item.name for item in self.multiworld.itempool}
+        self.assertIn("Data Log", pool)
+        self.assertTrue({"Wrench", "Power Cells", "Random Item"} <= pool)
+        self.assertNotIn("Weapon Card", pool)
+        self.assertEqual(self.world.fill_slot_data()["data_log_checks"], 1)
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertIn(data.data_log_location_name(data.DATA_LOG_ROWS[0]), names)
+
+
 class TestEverythingOff(RoboquestTestBase):
     options = {
         "boss_checks": False,

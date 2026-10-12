@@ -44,8 +44,12 @@ if they can't be emptied, a received key sends its `Find <key>` check itself. Ba
 player at the start of every stage (and at once when one arrives during a stage). Filler is applied
 once, during a run: 3 to 10 Wrenches, 3 to 10 Power Cells, or a random item (`DT_Items`, rolled by
 rarity within `pickup_min_rarity`..`pickup_max_rarity`, lower rarities more likely, rerolled if the
-player has it, a lower rarity if none is left) dropped next to the player; if no item can be dropped
-for about 10 seconds of a run, Wrenches come instead.
+player has it and not corrupted, a lower rarity if none is left) added straight to the inventory
+(`Character_Player:OnPickItem`); if no item can be given for about 10 seconds of a run, Wrenches come
+instead. A Data Log unlocks a log the player doesn't have yet (its pickup stays in the world and stays a
+check; a replay of the log at the basecamp is not a find); with every log unlocked it is Wrenches.
+Filler waits for the start of the next stage, so what arrives at the basecamp is given at the start of
+the next run.
 
 Things the game unlocks on its own that are Archipelago items (keys, gadgets, classes, Power Crystals,
 the special weapons, the Collector, Endless Mode) are taken back, so they only come from Archipelago. A
@@ -240,7 +244,15 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   into each stage ("Key pickup ... at x, y, z"); if the lists don't help, a stand-in (the key's own
   `BP_Interactive_*Key`) can be spawned at those positions.
 - Random items: `GetRandomItemRowFromRarity(SeedID, Rarity, ...)` (test 6 passed the rarity first and
-  dropped an empty box) and `SpawnPickupItem` on the game state.
+  dropped an empty box) and `Character_Player:OnPickItem` (test 7 spawned them; some missed the player),
+  and that `GetItemRow` shows an item's rarity so corrupted ones are skipped.
+- Data logs given as filler: that the pickup still spawns for an unlocked log and calling it counts
+  (`UnlockStory`; the log says "Found the pickup of a data log that was already awarded").
+- Key and special-weapon pickups that are already found: removed through the `AInteractiveKey:SetupKey`
+  hook and a scan (log: "Key pickup ... removed"); the scan also lists every interactive actor class so
+  the Buddy Bot, Shovel and Sword pickups can be told apart.
+- Stage ranks: the log now prints the recap map and the game's last rank for every lookup ("Rank lookup
+  for ..."), since test 7 paid a stage's rank for its neighbour.
 - The class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
   in its class name is hidden while the splash plays and stays hidden until a splash that should be
   seen; the log names each one ("Also hid ...").

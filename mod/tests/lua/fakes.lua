@@ -105,6 +105,7 @@ function fakes.game()
         }
     end
     function game.in_run() return game.running end
+    function game.at_basecamp() return not game.running end
     function game.current_level() return game.level end
     function game.tutorial_done() return game.tutorial end
     function game.skip_tutorial() game.tutorial = true; record("skip_tutorial", ""); return true end
@@ -138,7 +139,7 @@ function fakes.game()
     function game.wrench_amount() return game.wrenches end
     function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
     game.item_rarities = {}
-    function game.spawn_random_item(rarity)
+    function game.give_random_item(rarity)
         game.item_rarities[#game.item_rarities + 1] = rarity
         if game.no_items and game.no_items[rarity] then
             return false

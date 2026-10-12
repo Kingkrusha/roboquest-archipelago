@@ -98,9 +98,11 @@ def build() -> str:
         "KEY_FIND": {key: f"Find {key}" for key in data.STAGE_UNLOCK_ITEMS},
         "CLASS_SPOT": {c: f"Class Unlock Spot: {c}" for c in data.UNLOCKABLE_CLASSES},
         "QUEST": {q: f"Quest: {q}" for q in data.NPC_QUESTS},
-        "BASECAMP_UPGRADES": [{"name": name, "levels": levels} for name, levels in data.BASECAMP_UPGRADES],
+        # Only the upgrades the world really has: scouting a location the seed lacks fails the whole
+        # request on the server (test 7: the basecamp descriptions never changed).
+        "BASECAMP_UPGRADES": [{"name": name, "levels": levels} for name, levels in data.AVAILABLE_UPGRADES],
         "BASECAMP_PURCHASE": {
-            name: data.basecamp_purchase_names(name, levels) for name, levels in data.BASECAMP_UPGRADES
+            name: data.basecamp_purchase_names(name, levels) for name, levels in data.AVAILABLE_UPGRADES
         },
         "GADGET_BUNDLE_PURCHASE": [
             f"Basecamp Purchase: Gadget Bundle {i}" for i in range(1, data.GADGET_BUNDLE_COUNT + 1)
