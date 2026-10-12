@@ -248,6 +248,11 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   and that `GetItemRow` shows an item's rarity so corrupted ones are skipped.
 - Data logs given as filler: that the pickup still spawns for an unlocked log and calling it counts
   (`UnlockStory`; the log says "Found the pickup of a data log that was already awarded").
+- Data log pickups: the pickup is a check only; the game's unlock of the log is taken back
+  (`remove_story`: the log lists the save properties it tries) and its splash (`UnlockTextWidget:OnUnlockedStory`)
+  is hidden, unless the log was awarded as filler. The log line "Data log pickup X (already unlocked: ...)" shows
+  whether pickups of awarded logs spawn.
+- The Collector is granted without the mod's own splash (test 8 crashed in `OnUnlockedPermanentReward` for it).
 - Key and special-weapon pickups that are already found: removed through the `AInteractiveKey:SetupKey`
   hook and a scan (log: "Key pickup ... removed"); the scan also lists every interactive actor class so
   the Buddy Bot, Shovel and Sword pickups can be told apart.

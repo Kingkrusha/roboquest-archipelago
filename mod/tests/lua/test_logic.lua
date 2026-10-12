@@ -445,6 +445,42 @@ test("data log filler unlocks a log; its pickup stays a check", function()
     receive(logic, rqap, { "Data Log", "Data Log" })
     check(game.wrenches > wrenches, "wrenches instead")
 end)
+test("a data log pickup is a check and the log is taken back unless it was awarded", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    game.stories["Slim_Ruins_01"] = true
+    logic:on_story("Slim_Ruins_01")
+    logic:tick(0)
+    check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is a check")
+    check(not game.stories["Slim_Ruins_01"], "the log is taken back")
+    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its splash is hidden")
+    -- An awarded log stays.
+    receive(logic, rqap, { "Data Log" })
+    local row = next(game.stories)
+    logic:on_story(row)
+    logic:tick(0)
+    check(game.stories[row], "an awarded log stays")
+    -- With the checks off the pickup keeps its vanilla effect.
+    local logic2, _, game2 = setup({ data_log_checks = 0 })
+    game2.running = true
+    logic2:on_stage_start(false)
+    game2.stories["Slim_Ruins_01"] = true
+    logic2:on_story("Slim_Ruins_01")
+    logic2:tick(0)
+    check(game2.stories["Slim_Ruins_01"], "kept when data log checks are off")
+    check_eq(logic2:on_splash("story", "Slim_Ruins_01"), nil, "splash shown when checks are off")
+end)
+
+test("the Collector is granted without a splash of the mod's own", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Basecamp: Collector" })
+    check(game.rewards[R.DeadCellCollector], "collector granted")
+    for _, splash in ipairs(game.splashes) do
+        check(not splash:find("reward"), "no reward splash: " .. splash)
+    end
+end)
+
 test("deathlink both ways without echo", function()
     local logic, rqap, game = setup()
     rqap.queue({ deaths = { { source = "Friend", cause = "fell" } } })

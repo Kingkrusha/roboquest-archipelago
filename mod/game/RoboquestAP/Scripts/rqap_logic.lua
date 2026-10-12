@@ -78,6 +78,7 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_artefacts = false
     self.revoke_classes = {} -- DT_PlayerClasses rows to take back
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
+    self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
     self.slot_data = rqap.get("slot_data") or {}
@@ -560,6 +561,8 @@ function Logic:on_splash(kind, value)
         hide = not self:granted_crystal_rows()[value]
     elseif kind == "collectable" then
         hide = self.names.KEY_COLLECTABLE[value] == true
+    elseif kind == "story" then
+        hide = self.ids.DATA_LOG[value] ~= nil and self:option("data_log_checks", 0) ~= 0
     end
     return hide and "hide" or nil
 end
@@ -653,9 +656,11 @@ function Logic:sync_grants()
     end
 
     if self:owns("Basecamp: Collector") then
+        -- No splash of the mod's own: test 8 crashed the game inside OnUnlockedPermanentReward for the
+        -- Collector, which has no splash.
         self:grant_once("npc:Collector", function()
             return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"], true)
-        end, { "reward", names.ITEM_REWARD["Collector"] })
+        end)
     end
     if self:owns("Basecamp: Burger Bill") then
         self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
@@ -1008,6 +1013,9 @@ function Logic:on_story(row)
     end
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
+    elseif self.ids.DATA_LOG[row] and self:option("data_log_checks", 0) ~= 0 then
+        -- Test 8: the pickup is a check; the log itself comes from a Data Log item, not from the pickup.
+        self.revoke_stories[row] = true
     end
     self:check(self.ids.DATA_LOG[row])
 end
@@ -1362,6 +1370,11 @@ function Logic:apply_save_revocations()
         local pending = self.revoke_classes
         self.revoke_classes = {}
         self:revoke_from_save(pending, self.game.remove_class, "class")
+    end
+    if next(self.revoke_stories) then
+        local pending = self.revoke_stories
+        self.revoke_stories = {}
+        self:revoke_from_save(pending, self.game.remove_story, "data log")
     end
     if next(self.revoke_crystals) then
         local pending = self.revoke_crystals

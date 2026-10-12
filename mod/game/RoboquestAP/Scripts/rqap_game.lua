@@ -502,6 +502,49 @@ function A.unlock_story(row)
     return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
 end
 
+-- Takes a data log back out of the save. Which save property holds the unlocked logs isn't known (the
+-- game reads it through IsStoryUnlocked), so the profile's properties with "Stor" in the name are
+-- listed once and tried.
+local story_properties
+local function find_story_properties(profile)
+    if story_properties then
+        return story_properties
+    end
+    story_properties = {}
+    local seen = {}
+    pcall(function()
+        local class = profile:GetClass()
+        local depth = 0
+        while class and valid(class) and depth < 8 do
+            class:ForEachProperty(function(property)
+                local name = property:GetFName():ToString()
+                if name:lower():find("stor") and not seen[name] then
+                    seen[name] = true
+                    story_properties[#story_properties + 1] = name
+                end
+            end)
+            class = class:GetSuperStruct()
+            depth = depth + 1
+        end
+    end)
+    log("Save properties that may hold data logs: " .. (#story_properties > 0 and table.concat(story_properties, ", ") or "none found"))
+    return story_properties
+end
+
+function A.remove_story(row)
+    local profile = save_profile()
+    if not profile then
+        return false
+    end
+    for _, property in ipairs(find_story_properties(profile)) do
+        remove_from(property, row)
+        if not A.is_story_unlocked(row) then
+            return true
+        end
+    end
+    return false
+end
+
 -- Tutorial ------------------------------------------------------------------------------------------
 
 -- True or false; nil while the game instance can't be asked.
@@ -746,6 +789,34 @@ local function hide_unlock_widgets()
     end
 end
 
+-- Test 8: the Ranger spot still showed "class unlocked" text and sound with the picture blanked. Lists
+-- the visible widgets so the next log shows which one that is.
+local function log_visible_widgets(tag)
+    local ok, all = pcall(FindAllOf, "UserWidget")
+    if not ok or type(all) ~= "table" then
+        return
+    end
+    local counts, order = {}, {}
+    for _, widget in ipairs(all) do
+        if valid(widget) then
+            local shown_ok, shown = pcall(function() return widget:IsVisible() end)
+            if shown_ok and shown then
+                local name = widget_class_name(widget)
+                if not counts[name] then
+                    order[#order + 1] = name
+                    counts[name] = 0
+                end
+                counts[name] = counts[name] + 1
+            end
+        end
+    end
+    local listed = {}
+    for _, name in ipairs(order) do
+        listed[#listed + 1] = name .. " x" .. counts[name]
+    end
+    log("Visible widgets (" .. tag .. "): " .. table.concat(listed, ", "))
+end
+
 -- hide_me: also tell the splash to go away (not when another splash is coming up on it).
 local function end_hiding(hide_me)
     hide.extra = nil
@@ -781,6 +852,10 @@ local function start_hiding(widget, entry, quiet)
         end
         hide.scan = true
         hide_unlock_widgets()
+        if not quiet then
+            log_visible_widgets("class splash hidden")
+            hide.log_again = clock() + 1
+        end
     end
     pcall(function() widget:HideMe() end)
     if not quiet then
@@ -820,6 +895,10 @@ local function update_hiding()
         set_hidden(hide.widget)
         if hide.scan then
             hide_unlock_widgets()
+        end
+        if hide.log_again and clock() >= hide.log_again then
+            hide.log_again = nil
+            log_visible_widgets("1 s later")
         end
         for _, extra in ipairs(hide.extra or {}) do
             if valid(extra) then
@@ -1393,6 +1472,8 @@ function Game.install(logic, now)
     splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end, 1)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end, 1)
+    -- A data log picked up in a level: its pickup is a check, so the log's splash is not for the pickup.
+    splash_hook("OnUnlockedStory", "story", function(row) return to_text(param(row)) end, 1)
     -- A key picked up in a level (DT_Collectables row; the player comes first).
     splash_hook("OnPickCollectable", "collectable", function(_, row) return to_text(param(row)) end, 2)
     add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(context, title, _, _, _, layout)
@@ -1420,6 +1501,16 @@ function Game.install(logic, now)
         local level = A.current_level()
         local ok, boss_time = pcall(function() return param(data).BossDuration end)
         logic:on_level_end(level, ok and type(boss_time) == "number" and boss_time > 0, now())
+    end)
+    -- A data log pickup being set up: logged once per log to see whether it appears after its log was awarded.
+    local story_pickups_logged = {}
+    add_hook(MODULE .. "AInteractiveStory:OnBlueprintSetStoryRowName", function(_, row, already)
+        local name = to_text(param(row))
+        if not story_pickups_logged[name] then
+            story_pickups_logged[name] = true
+            log(("Data log pickup %s in %s (already unlocked: %s)"):format(name, tostring(A.current_level()),
+                tostring(param(already))))
+        end
     end)
     -- A key pickup being set up: logged, and removed if its check is done.
     add_hook(MODULE .. "AInteractiveKey:SetupKey", function() end, function(context)
