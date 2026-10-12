@@ -944,6 +944,15 @@ function A.patch_class_texts()
             for _, block in ipairs(all) do
                 local ok_text, text = pcall(function() return block:GetText():ToString() end)
                 local new = ok_text and class_texts[text]
+                if ok_text and not new and type(text) == "string" then
+                    -- A progress count is added to some texts ("... 750 enemies (0/750)").
+                    for original, replacement in pairs(class_texts) do
+                        if #original >= 8 and text:sub(1, #original) == original then
+                            new = replacement
+                            break
+                        end
+                    end
+                end
                 if new and pcall(function() block:SetText(FText(new)) end) then
                     changed = changed + 1
                 elseif ok_text and type(text) == "string" and text:lower():find("unlock") and not class_text_seen[text] then
@@ -1020,7 +1029,7 @@ function A.clear_key_door_checks(rows)
         local ok, err = pcall(function()
             local found = table_object:FindRow(row)
             if found == nil then
-                error("no such row")
+                return -- not every name in the mod's list is a row (test 7: no RoadKey; the Road key is RuinsKey)
             end
             local data = found
             local ok_field, checks = pcall(function() return data.OtherRewardsToCheck end)
@@ -1157,24 +1166,33 @@ end
 -- Key pickups in the level (AInteractiveKey), logged a few seconds after each stage starts: where
 -- each key lies, so a stand-in can be placed where the game no longer spawns one (a key whose door is
 -- already open has no pickup, tests 5 and 6).
-local key_scan_at = nil
+local key_scan_at, key_scans_left = nil, 0
+local key_seen = {}
 local function log_key_pickups()
     local level = A.current_level()
-    local ok, keys = pcall(FindAllOf, "InteractiveKey")
     local found = 0
-    if ok and type(keys) == "table" then
-        for _, key in ipairs(keys) do
-            if valid(key) then
-                found = found + 1
-                local name = widget_class_name(key)
-                local ok_loc, location = pcall(function() return key:K2_GetActorLocation() end)
-                log(("Key pickup %s in %s at %s"):format(name, tostring(level),
-                    ok_loc and ("%.0f, %.0f, %.0f"):format(location.X, location.Y, location.Z) or "?"))
+    -- The native class first, then every interactive actor with Key in its class name (test 7: the
+    -- native class alone found nothing in a stage that had a key).
+    for _, class in ipairs({ "InteractiveKey", "Interactive" }) do
+        local ok, keys = pcall(FindAllOf, class)
+        if ok and type(keys) == "table" then
+            for _, key in ipairs(keys) do
+                if valid(key) then
+                    local name = widget_class_name(key)
+                    local id = tostring(address(key))
+                    if (class == "InteractiveKey" or name:find("Key")) and not key_seen[id] then
+                        key_seen[id] = true
+                        found = found + 1
+                        local ok_loc, location = pcall(function() return key:K2_GetActorLocation() end)
+                        log(("Key pickup %s in %s at %s"):format(name, tostring(level),
+                            ok_loc and ("%.0f, %.0f, %.0f"):format(location.X, location.Y, location.Z) or "?"))
+                    end
+                end
             end
         end
     end
-    if found == 0 then
-        log("No key pickup in " .. tostring(level))
+    if found == 0 and key_scans_left == 0 then
+        log("No new key pickup in " .. tostring(level))
     end
 end
 
@@ -1183,7 +1201,8 @@ function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     update_hiding()
     if key_scan_at and clock() >= key_scan_at then
-        key_scan_at = nil
+        key_scans_left = key_scans_left - 1
+        key_scan_at = key_scans_left > 0 and clock() + 20 or nil
         pcall(log_key_pickups)
     end
 end
@@ -1231,7 +1250,8 @@ function Game.install(logic, now)
             return
         end
         last_level, last_level_time = level, now()
-        key_scan_at = now() + 8
+        key_scan_at, key_scans_left = now() + 8, 3
+        key_seen = {}
         logic:on_level(level)
         -- Every run starts in the Canyon; that stands in when the level generator can't be asked.
         local first = A.is_first_level_of_run()

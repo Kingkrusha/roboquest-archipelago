@@ -195,7 +195,10 @@ function Logic:tick(now)
                 self.revoke_after_run = {}
                 -- The run's last stage (won or not) only has a rank if the run recap recorded one.
                 if self.run_level then
-                    self:on_level_end(self.run_level, nil, self.now, true)
+                    -- After a boss kill the game's last rank is that stage's; after a death it is the
+                    -- one before (already paid), so only the run recap may answer then.
+                    local boss_won = self.boss_level == self.run_level
+                    self:on_level_end(self.run_level, boss_won, self.now, not boss_won)
                     self.run_level = nil
                 end
                 self.class_descriptions_done = false
