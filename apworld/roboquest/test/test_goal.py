@@ -35,6 +35,59 @@ class TestDefaults(RoboquestTestBase):
         self.assertEqual(len(self.get_items_by_name("Basecamp: Price Reduction")), 0)
 
 
+class TestPlacementLogic(RoboquestTestBase):
+    def test_late_puzzles_need_the_early_unlocks_and_gadgets(self) -> None:
+        for needed in (*data.EARLY_UNLOCK_ITEMS, data.GRAPPLING_HOOK, data.JETPACK):
+            self.collect_all_but([needed])
+            for location in data.LATE_LOCATIONS:
+                self.assertFalse(self.can_reach_location(location), f"{location} without {needed}")
+            self.collect_by_name(needed)
+            for location in data.LATE_LOCATIONS:
+                self.assertTrue(self.can_reach_location(location), f"{location} with {needed}")
+            self.multiworld.state = self.multiworld.get_all_state(False)
+            self.multiworld.state.prog_items[self.player].clear()
+
+    def test_late_puzzles_need_most_gadgets(self) -> None:
+        self.collect_all_but(list(data.GADGETS))
+        self.collect_by_name([data.GRAPPLING_HOOK, data.JETPACK, *data.EARLY_UNLOCK_ITEMS])
+        others = [g for g in data.GADGETS if g not in (data.GRAPPLING_HOOK, data.JETPACK)]
+        count = data.LATE_GADGET_COUNT - 2  # the two core gadgets count too
+        self.collect_by_name(others[: count - 1])
+        self.assertFalse(self.can_reach_location("Quest: Burger Bill"))
+        self.collect_by_name(others[count - 1 : count])
+        self.assertTrue(self.can_reach_location("Quest: Burger Bill"))
+
+
+class TestPlacement(RoboquestTestBase):
+    """With the items placed (the base class only creates them)."""
+
+    def location_of(self, name: str):
+        from Fill import distribute_items_restrictive
+
+        # Placed here, not in setUp, so the base class's own fill test still starts from unplaced items.
+        if not getattr(self, "_placed", False):
+            distribute_items_restrictive(self.multiworld)
+            self._placed = True
+        (item,) = self.get_items_by_name(name)
+        return item.location
+
+    def test_early_unlocks_sit_at_early_checks(self) -> None:
+        for name in data.EARLY_UNLOCK_ITEMS:
+            location = self.location_of(name)
+            self.assertIn(location.name, data.EARLY_LOCATIONS, name)
+
+    def test_superbot_sits_at_a_late_puzzle(self) -> None:
+        location = self.location_of("Class: Superbot")
+        self.assertIn(location.name, data.LATE_LOCATIONS)
+        self.assertNotIn(location.name, ("Class Unlock Spot: Superbot", "Quest: Superbot"))
+
+    def test_nothing_early_behind_the_late_puzzles(self) -> None:
+        self.location_of("Class: Superbot")  # places the items
+        for name in data.LATE_LOCATIONS:
+            location = self.multiworld.get_location(name, self.player)
+            self.assertNotIn(location.item.name, data.EARLY_UNLOCK_ITEMS)
+
+
 class TestRequiredDifficulty(RoboquestTestBase):
     options = {"required_difficulty": "guardian_2"}
 

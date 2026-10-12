@@ -27,6 +27,11 @@ class RoboquestWorld(World):
 
     origin_region_name = data.BASECAMP
 
+    def generate_early(self) -> None:
+        # The early unlocks and the Superbot class are placed by rules.set_item_placement_rules, which only
+        # looks at this world's own items.
+        self.options.local_items.value |= {*data.EARLY_UNLOCK_ITEMS, items.class_item_name("Superbot")}
+
     def create_regions(self) -> None:
         regions.create_and_connect_regions(self)
         locations.create_all_locations(self)

@@ -212,6 +212,39 @@ GADGET_BUNDLE_COUNT = 5
 
 BASECAMP_NPCS = ("Collector", "Burger Bill")
 
+# Placement logic (Dominic, 2026-10-12). The three basecamp unlocks other upgrades depend on are
+# progression and only placed at early checks, ones reached in nearly every play session.
+EARLY_UNLOCK_ITEMS = ("Basecamp: Smithing Joe", "Basecamp: Bazaar Bob", "Basecamp: Chef Paul")
+EARLY_LOCATIONS = (
+    "Enter Canyon",
+    "Enter Oasis",
+    "Defeat the Oasis Boss",
+    "Find Road Key",
+    "Class Unlock Spot: Ranger",
+    "Basecamp Purchase: Chef Paul",
+    "Basecamp Purchase: Smithing Joe",
+    "Basecamp Purchase: Bazaar Bob",
+    "Basecamp Purchase: Starting Weapon 3",
+    "Basecamp Purchase: Max Chest Weapon 1",
+    "Basecamp Purchase: Add Max Health",
+    "Basecamp Purchase: Starting Ticket 1",
+    "Basecamp Purchase: Starting Ticket 2",
+    "Basecamp Purchase: Max Better Affix 1",
+    "Basecamp Purchase: Perk Choice 1",
+    "Basecamp Purchase: Affix Elite Luck 1",
+)
+# Late game puzzles: the Chromatic Cell (Elementalist), Superbot, Burger Bill and the Collector. They need
+# the early unlocks, the Grappling Hook, the Jetpack and most of the gadgets, so nothing early sits behind
+# them, and the Superbot class is only placed at one of them (after most gadgets, so his kit works).
+LATE_LOCATIONS = (
+    "Class Unlock Spot: Elementalist",
+    "Class Unlock Spot: Superbot",
+    "Quest: Superbot",
+    "Quest: Burger Bill",
+    "Quest: Dead Cell Collector",
+)
+LATE_GADGET_COUNT = 8  # of the 12 gadgets
+
 COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
 

@@ -11,6 +11,16 @@ Permanent unlocks are shuffled into the multiworld: the six Power Crystals, gadg
 Jetpack), the keys and doors that open locked stages, class unlocks, Basecamp upgrades, the Collector and
 Burger Bill, and the special weapons Buddy Bot, the Shovel and Captain Mc Slice. Stages that are open in the base game stay open.
 
+## Where do items end up?
+
+The world keeps early and late game apart:
+- Smithing Joe, Bazaar Bob and Chef Paul (other Basecamp upgrades depend on them) are placed at early checks only:
+  the first stages, the Oasis boss, the Ranger spot, the Road key and the first Basecamp purchases.
+- The Chromatic Cell (Elementalist spot), Superbot (class spot and quest), Burger Bill and the Collector are late
+  game puzzles. They need the three early unlocks, the Grappling Hook, the Jetpack and 8 of the 12 gadgets, so no
+  early item is placed behind them.
+- The Superbot class is only placed at one of those puzzles, after most gadgets, so his kit works.
+
 ## What is the goal?
 
 Defeat the final boss on the Moon. The Goal option picks what else is needed:
