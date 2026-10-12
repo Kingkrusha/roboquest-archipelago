@@ -565,6 +565,8 @@ local function run_recap_ranks()
     return ranks, ("unreadable " .. type(map))
 end
 
+local rank_lookup_logged = {}
+
 -- ERank (0 S, 1 A, 2 B, ...) of a finished stage: the run recap's rank for the level, else (unless
 -- recap_only, and only when the recap can't be read) the game state's last rank. nil when neither answers.
 -- Test 7: "last rank" was one stage off for some stages, so the recap is preferred and every lookup is logged.
@@ -577,8 +579,13 @@ function A.stage_rank(level, recap_only)
     table.sort(listed)
     local gs = game_state()
     local ok, last = pcall(function() return gs:GetLastRank({}, {}, {}) end)
-    log(("Rank lookup for %s: recap {%s}%s, last rank %s"):format(tostring(level), table.concat(listed, ", "),
-        why and (" (" .. why .. ")") or "", ok and tostring(last) or "?"))
+    local line = ("Rank lookup for %s: recap {%s}%s, last rank %s"):format(tostring(level), table.concat(listed, ", "),
+        why and (" (" .. why .. ")") or "", ok and tostring(last) or "?")
+    -- A stage that never finishes (a death) is retried for a while; the same answer is logged once.
+    if rank_lookup_logged[level] ~= line then
+        rank_lookup_logged[level] = line
+        log(line)
+    end
     if ranks and type(ranks[level]) == "number" then
         return ranks[level], "run recap"
     end
