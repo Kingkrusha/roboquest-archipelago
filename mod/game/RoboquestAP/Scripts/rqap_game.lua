@@ -404,62 +404,17 @@ function A.grant_wrench(amount)
     return grew(gi_before, gi_after) or grew(player_before, player_after)
 end
 
--- Test 9: power cells given with OnGrantPowerCell were logged as given but Dominic often got none, and
--- the log could not tell. The player's numeric properties with "cell" in their name are listed once,
--- the amount is read before and after, and if it did not grow the property is written directly.
-local cell_properties
-local function find_cell_properties(player)
-    if cell_properties then
-        return cell_properties
+-- Power cells are "tickets" in the game's code (Character_Player.CurrentTicket, found in the object
+-- dump after test 10). OnGrantPowerCell(Amount: float) only plays the pickup feedback, so test 9's
+-- power cells showed a message and left the count alone. AddTicket(amount, bStarting) adds them; the
+-- count is a per-run value, so they have to be given during a run.
+local function current_tickets(player)
+    local ok, value = pcall(function() return player.CurrentTicket end)
+    if ok and type(value) == "userdata" then
+        local got, inner = pcall(function() return value:get() end)
+        value = got and inner or nil
     end
-    cell_properties = {}
-    local seen = {}
-    local ok, err = pcall(function()
-        local class = player:GetClass()
-        local depth = 0
-        while class and valid(class) and depth < 10 do
-            class:ForEachProperty(function(property)
-                local name = property:GetFName():ToString()
-                local lower = name:lower()
-                if not seen[name] and (lower:find("cell") or lower:find("energy") or lower:find("battery")) then
-                    seen[name] = true
-                    cell_properties[#cell_properties + 1] = name
-                end
-            end)
-            class = class:GetSuperStruct()
-            depth = depth + 1
-        end
-    end)
-    if not ok then
-        log("Listing the player's power cell properties failed: " .. tostring(err))
-    end
-    log("Player properties with cell, energy or battery in the name: " .. (#cell_properties > 0 and table.concat(cell_properties, ", ") or "none found"))
-    return cell_properties
-end
-
-local function read_cells(player)
-    local values = {}
-    for _, name in ipairs(find_cell_properties(player)) do
-        -- Only plain numbers: some of these are arrays or object references (test 10: reading an array
-        -- through unwrap threw on every attempt and held up every filler item behind it).
-        local ok, value = pcall(function()
-            local raw = player[name]
-            if type(raw) == "number" then
-                return raw
-            end
-            if type(raw) == "userdata" then
-                local inner = raw:get()
-                if type(inner) == "number" then
-                    return inner
-                end
-            end
-            return nil
-        end)
-        if ok and type(value) == "number" then
-            values[name] = value
-        end
-    end
-    return values
+    return (ok and type(value) == "number") and value or nil
 end
 
 function A.grant_power_cells(amount)
@@ -467,34 +422,20 @@ function A.grant_power_cells(amount)
     if not player then
         return false
     end
-    local before = read_cells(player)
-    local ok = call("OnGrantPowerCell", player, "OnGrantPowerCell", amount)
-    local after = read_cells(player)
-    local grew, tracked, report = false, false, {}
-    for name, value in pairs(before) do
-        tracked = true
-        report[#report + 1] = ("%s %s -> %s"):format(name, tostring(value), tostring(after[name]))
-        if after[name] ~= nil and after[name] > value then
-            grew = true
+    local before = current_tickets(player)
+    local ok = call("AddTicket", player, "AddTicket", amount, false)
+    local after = current_tickets(player)
+    log(("Power cells (%d): CurrentTicket %s -> %s"):format(amount, tostring(before), tostring(after)))
+    if before ~= nil and after ~= nil then
+        if after > before then
+            return true
         end
-    end
-    table.sort(report)
-    log(("Power cells (%d): %s"):format(amount, tracked and table.concat(report, ", ") or "no property to read"))
-    if tracked and not grew then
-        -- The call did nothing: write the amount straight into the property named for power cells.
-        local name
-        for candidate in pairs(before) do
-            if candidate:lower():find("power") then
-                name = candidate
-                break
-            end
-        end
-        if name then
-            local written, err = pcall(function() player[name] = before[name] + amount end)
-            log(written and ("Wrote " .. name .. " directly: " .. tostring(before[name]) .. " -> " .. tostring(before[name] + amount))
-                or ("Writing " .. name .. " failed: " .. tostring(err)))
-            return written
-        end
+        -- The call did nothing: write the count, then show the pickup feedback.
+        local written, err = pcall(function() player.CurrentTicket = before + amount end)
+        log(written and ("Wrote CurrentTicket directly: " .. before .. " -> " .. (before + amount))
+            or ("Writing CurrentTicket failed: " .. tostring(err)))
+        call("OnGrantPowerCell", player, "OnGrantPowerCell", amount)
+        return written
     end
     return ok
 end
