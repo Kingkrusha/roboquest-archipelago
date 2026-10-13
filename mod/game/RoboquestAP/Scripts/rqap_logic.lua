@@ -1084,6 +1084,17 @@ function Logic:on_story(row)
     self:check(self.ids.DATA_LOG[row])
 end
 
+-- A data log pickup that is in the level: true if it should go. Its check is done and the log was not
+-- sent from Archipelago (a log that was sent keeps its pickup until the pickup is found).
+function Logic:story_pickup_unwanted(row)
+    local location = self.ids.DATA_LOG[row]
+    if not location or self:option("data_log_checks", 0) == 0 or self.awarded_logs[row] then
+        return false
+    end
+    local id = self.ids.LOCATIONS[location]
+    return id ~= nil and self.rqap.is_checked(id)
+end
+
 function Logic:on_level(level_row)
     local stage = self.names.LEVEL[level_row]
     if not stage then

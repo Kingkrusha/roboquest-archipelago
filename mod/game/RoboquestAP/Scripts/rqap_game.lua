@@ -1371,6 +1371,64 @@ local function handle_key_actor(key, why)
     return true
 end
 
+-- One data log pickup actor (AInteractiveStory): logged once per log, and taken out if its check is
+-- done and the log was not sent from Archipelago (the mod takes picked-up logs back, so the game would
+-- spawn the pickup every run).
+local story_pickups_logged = {}
+function Game.handle_story_pickup(actor, name, why)
+    if not name or name == "" or name == "None" then
+        return
+    end
+    local removed = false
+    if valid(actor) and logic_ref and logic_ref:story_pickup_unwanted(name) then
+        pcall(function() actor:SetActorHiddenInGame(true) end)
+        pcall(function() actor:SetActorEnableCollision(false) end)
+        removed = (pcall(function() actor:K2_DestroyActor() end))
+    end
+    local key = name .. (removed and "!" or "")
+    if not story_pickups_logged[key] then
+        story_pickups_logged[key] = true
+        log(("Data log pickup %s in %s (%s)%s"):format(name, tostring(A.current_level()), why,
+            removed and ", removed: its check is done" or ""))
+    end
+end
+
+-- The scan of data log pickups in the level, for when neither setter hook fires: the row name is read
+-- from the actor (property name not confirmed, so a few are tried and the one that works is logged).
+local STORY_ROW_PROPERTIES = { "StoryRowName", "RowName", "StoryRow", "StoryName" }
+local story_property_logged = false
+local function scan_story_pickups()
+    local ok, actors = pcall(FindAllOf, "InteractiveStory")
+    if not ok or type(actors) ~= "table" then
+        return
+    end
+    for _, actor in ipairs(actors) do
+        if valid(actor) then
+            local name
+            for _, property in ipairs(STORY_ROW_PROPERTIES) do
+                local ok_read, value = pcall(function() return actor[property] end)
+                if ok_read and value ~= nil then
+                    local ok_text, text = pcall(to_text, value)
+                    if ok_text and text and text ~= "" and text ~= "None" then
+                        name = text
+                        if not story_property_logged then
+                            story_property_logged = true
+                            log("Data log pickup row read from the property " .. property)
+                        end
+                        break
+                    end
+                end
+            end
+            if name then
+                Game.handle_story_pickup(actor, name, "scan")
+            elseif not story_property_logged then
+                story_property_logged = true
+                log("Data log pickup found, but its row name could not be read")
+            end
+        end
+    end
+end
+
 -- The scan: the native class and every interactive actor, logging the class names that show up (so
 -- the Buddy Bot, Shovel and Sword pickups can be told apart next).
 local function log_key_pickups()
@@ -1413,6 +1471,7 @@ function Game.update_overlay()
         key_scans_left = key_scans_left - 1
         key_scan_at = key_scans_left > 0 and clock() + 12 or nil
         pcall(log_key_pickups)
+        pcall(scan_story_pickups)
     end
 end
 
@@ -1542,15 +1601,17 @@ function Game.install(logic, now)
         local ok, boss_time = pcall(function() return param(data).BossDuration end)
         logic:on_level_end(level, ok and type(boss_time) == "number" and boss_time > 0, now())
     end)
-    -- A data log pickup being set up: logged once per log to see whether it appears after its log was awarded.
-    local story_pickups_logged = {}
-    add_hook(MODULE .. "AInteractiveStory:OnBlueprintSetStoryRowName", function(_, row, already)
-        local name = to_text(param(row))
-        if not story_pickups_logged[name] then
-            story_pickups_logged[name] = true
-            log(("Data log pickup %s in %s (already unlocked: %s)"):format(name, tostring(A.current_level()),
-                tostring(param(already))))
-        end
+    -- A data log pickup being set up: logged once per log, and removed if its check is done (the mod
+    -- takes the log back, so the game would spawn it every run).
+    local handle_story_pickup = Game.handle_story_pickup
+    add_hook(MODULE .. "AInteractiveStory:OnBlueprintSetStoryRowName", function() end, function(context, row)
+        local ok, name = pcall(function() return to_text(param(row)) end)
+        handle_story_pickup(param(context), ok and name or nil, "event")
+    end)
+    -- The native setter; the Blueprint event above has never been seen firing.
+    add_hook(MODULE .. "AInteractiveStory:SetStoryRowName", function() end, function(context, row)
+        local ok, name = pcall(function() return to_text(param(row)) end)
+        handle_story_pickup(param(context), ok and name or nil, "setter")
     end)
     -- A key pickup being set up: logged, and removed if its check is done.
     add_hook(MODULE .. "AInteractiveKey:SetupKey", function() end, function(context)

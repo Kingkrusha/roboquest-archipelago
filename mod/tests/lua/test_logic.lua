@@ -525,6 +525,31 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     check_eq(logic2:on_splash("story", "Slim_Ruins_01"), nil, "splash shown when checks are off")
 end)
 
+test("a data log pickup goes once its check is done, unless the log was sent from Archipelago", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    check(not logic:story_pickup_unwanted("Slim_Ruins_01"), "kept before it is picked up")
+    game.stories["Slim_Ruins_01"] = true
+    logic:on_story("Slim_Ruins_01")
+    logic:tick(0)
+    check(logic:story_pickup_unwanted("Slim_Ruins_01"), "gone after the pickup")
+    check(not logic:story_pickup_unwanted("Not_A_Log"), "unknown rows are left alone")
+    -- A log sent from Archipelago keeps its pickup until the pickup is found.
+    receive(logic, rqap, { "Data Log" })
+    local row
+    for story in pairs(game.stories) do
+        if story ~= "Slim_Ruins_01" then
+            row = story
+        end
+    end
+    check(row and logic.awarded_logs[row], "the log was awarded")
+    check(not logic:story_pickup_unwanted(row), "the pickup of a sent log stays")
+    -- With the checks off nothing is removed.
+    local logic2 = setup({ data_log_checks = 0 })
+    check(not logic2:story_pickup_unwanted("Slim_Ruins_01"), "kept when data log checks are off")
+end)
+
 test("the Collector is granted without a splash of the mod's own", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Basecamp: Collector" })
