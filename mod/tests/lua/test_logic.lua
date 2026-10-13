@@ -114,6 +114,20 @@ test("special weapons: finding one is a check, the weapon comes from Archipelago
     check(game.rewards[R.Sword], "sword granted once received")
 end)
 
+test("a grant the save lost (a crash before it was written) is made again, once", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Captain Mc Slice" })
+    check(game.rewards[R.Sword], "granted")
+    game.rewards[R.Sword] = nil -- the game crashed before the save had it
+    logic.dirty = true
+    logic:tick(10)
+    check(game.rewards[R.Sword], "granted again once the save is scanned")
+    game.rewards[R.Sword] = nil
+    logic.dirty = true
+    logic:tick(20)
+    check(not game.rewards[R.Sword], "not a third time in the same session")
+end)
+
 test("a special weapon received while it is in use in the run gets no splash of the mod's own", function()
     local logic, rqap, game = setup()
     game.unlock_permanent_reward(R.Shovel) -- found in the level, kept until the basecamp

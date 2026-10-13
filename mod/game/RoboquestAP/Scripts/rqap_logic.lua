@@ -79,6 +79,8 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_classes = {} -- DT_PlayerClasses rows to take back
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
+    self.regranted = {}      -- grants made again because the save lost them
+    self.verify_grants = false
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
     self.slot_data = rqap.get("slot_data") or {}
@@ -170,6 +172,7 @@ function Logic:tick(now)
             self.ticks_since_scan = 0
             self:scan()
         end
+        self.verify_grants = self.ticks_since_scan == 0
         self:apply_revocations()
         self:apply_save_revocations()
         self:sync_grants()
@@ -496,10 +499,19 @@ end
 -- Grants each permanent item once per profile. The game saves what it was given in the profile's
 -- separate save, so "granted" (kept in the AP profile) stays in step with it.
 -- splash = { kind, value }: the game's unlock splash to show for it, unless the game showed one itself.
-function Logic:grant_once(key, fn, splash)
+-- present (optional): returns false when what was granted is no longer in the save. Test 9 crashed the
+-- game 25 s after Captain Mc Slice was granted and the save never got it, yet it was marked granted. It
+-- is only asked when the save is scanned, and a key is granted again once per session at most.
+function Logic:grant_once(key, fn, splash, present)
     local granted = self.rqap.get("granted") or {}
     if granted[key] then
-        return
+        if not (self.verify_grants and present) or self.regranted[key] or present() ~= false then
+            return
+        end
+        self.regranted[key] = true
+        self:log("Granted " .. key .. " earlier, but it is not in the save; granting it again")
+        granted[key] = nil
+        self.rqap.set("granted", granted)
     end
     self.splashed = {}
     if type(splash) == "function" then
@@ -600,6 +612,20 @@ function Logic:setup_save(snapshot)
     end
 end
 
+-- Whether the save holds a value: nil when it can't be read now.
+function Logic:in_save(set, key)
+    local snapshot = self.game.snapshot()
+    if not snapshot then
+        return nil
+    end
+    return snapshot[set][tostring(key)] == true
+end
+
+function Logic:reward_in_save(value)
+    local have = self.game.has_permanent_reward(value)
+    return have
+end
+
 function Logic:sync_grants()
     local game = self.game
     local names = self.names
@@ -610,13 +636,13 @@ function Logic:sync_grants()
     local start_class = self:starting_class()
     self:grant_once("class:" .. start_class, function()
         return game.unlock_class(self.class_row_by_name[start_class])
-    end)
+    end, nil, function() return self:in_save("classes", self.class_row_by_name[start_class]) end)
 
     for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
         local level = self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]
         self:grant_once("crystal:" .. i, function()
             return game.add_crystal(level, true)
-        end, { "crystal", level })
+        end, { "crystal", level }, function() return self:in_save("crystals", level) end)
     end
 
     for _, gadget in ipairs(self.ids.GADGETS) do
@@ -632,7 +658,8 @@ function Logic:sync_grants()
                     self:log("Could not equip " .. gadget)
                 end
                 return ok
-            end, { "artefact", self.artefact_row_by_gadget[gadget] })
+            end, { "artefact", self.artefact_row_by_gadget[gadget] },
+                function() return self:in_save("artefacts", self.artefact_row_by_gadget[gadget]) end)
         end
     end
 
@@ -642,7 +669,7 @@ function Logic:sync_grants()
             -- The splash still shows the key.
             self:grant_once("door:" .. key, function()
                 return game.unlock_permanent_reward(names.KEY_DOOR[key], true)
-            end, { "reward", names.KEY_REWARD[key] })
+            end, { "reward", names.KEY_REWARD[key] }, function() return self:reward_in_save(names.KEY_DOOR[key]) end)
             -- With its door open the game doesn't spawn the key's pickup either (test 6), so finding
             -- the key counts as done.
             local find = self.ids.LOCATIONS[self.ids.KEY_FIND[key]]
@@ -657,7 +684,8 @@ function Logic:sync_grants()
         if self:owns("Class: " .. class) then
             self:grant_once("class:" .. class, function()
                 return game.unlock_class(self.class_row_by_name[class])
-            end, { "class", self.class_row_by_name[class] })
+            end, { "class", self.class_row_by_name[class] },
+                function() return self:in_save("classes", self.class_row_by_name[class]) end)
         end
     end
 
@@ -666,7 +694,7 @@ function Logic:sync_grants()
         -- Collector, which has no splash.
         self:grant_once("npc:Collector", function()
             return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"], true)
-        end)
+        end, nil, function() return self:reward_in_save(names.ITEM_REWARD["Collector"]) end)
     end
     if self:owns("Basecamp: Burger Bill") then
         self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
@@ -684,7 +712,7 @@ function Logic:sync_grants()
                     return nil
                 end
                 return { "reward", reward }
-            end)
+            end, function() return self:reward_in_save(reward) end)
         end
     end
     if self:owns(self.ids.ENDLESS_MODE) then

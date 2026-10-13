@@ -260,7 +260,10 @@ end
 
 function A.has_permanent_reward(value)
     local ok, result = call("HasPermanentReward", game_instance(), "HasPermanentReward", value)
-    return ok and result == true
+    if not ok then
+        return nil -- can't be asked now
+    end
+    return result == true
 end
 
 function A.clear_permanent_rewards()
@@ -401,8 +404,85 @@ function A.grant_wrench(amount)
     return grew(gi_before, gi_after) or grew(player_before, player_after)
 end
 
+-- Test 9: power cells given with OnGrantPowerCell were logged as given but Dominic often got none, and
+-- the log could not tell. The player's numeric properties with "cell" in their name are listed once,
+-- the amount is read before and after, and if it did not grow the property is written directly.
+local cell_properties
+local function find_cell_properties(player)
+    if cell_properties then
+        return cell_properties
+    end
+    cell_properties = {}
+    local seen = {}
+    local ok, err = pcall(function()
+        local class = player:GetClass()
+        local depth = 0
+        while class and valid(class) and depth < 10 do
+            class:ForEachProperty(function(property)
+                local name = property:GetFName():ToString()
+                if not seen[name] and name:lower():find("cell") then
+                    seen[name] = true
+                    cell_properties[#cell_properties + 1] = name
+                end
+            end)
+            class = class:GetSuperStruct()
+            depth = depth + 1
+        end
+    end)
+    if not ok then
+        log("Listing the player's power cell properties failed: " .. tostring(err))
+    end
+    log("Player properties with cell in the name: " .. (#cell_properties > 0 and table.concat(cell_properties, ", ") or "none found"))
+    return cell_properties
+end
+
+local function read_cells(player)
+    local values = {}
+    for _, name in ipairs(find_cell_properties(player)) do
+        local ok, value = pcall(function() return player[name] end)
+        value = ok and unwrap(value) or nil
+        if type(value) == "number" then
+            values[name] = value
+        end
+    end
+    return values
+end
+
 function A.grant_power_cells(amount)
-    return (call("OnGrantPowerCell", local_player(), "OnGrantPowerCell", amount))
+    local player = local_player()
+    if not player then
+        return false
+    end
+    local before = read_cells(player)
+    local ok = call("OnGrantPowerCell", player, "OnGrantPowerCell", amount)
+    local after = read_cells(player)
+    local grew, tracked, report = false, false, {}
+    for name, value in pairs(before) do
+        tracked = true
+        report[#report + 1] = ("%s %s -> %s"):format(name, tostring(value), tostring(after[name]))
+        if after[name] ~= nil and after[name] > value then
+            grew = true
+        end
+    end
+    table.sort(report)
+    log(("Power cells (%d): %s"):format(amount, tracked and table.concat(report, ", ") or "no property to read"))
+    if tracked and not grew then
+        -- The call did nothing: write the amount straight into the property named for power cells.
+        local name
+        for candidate in pairs(before) do
+            if candidate:lower():find("power") then
+                name = candidate
+                break
+            end
+        end
+        if name then
+            local written, err = pcall(function() player[name] = before[name] + amount end)
+            log(written and ("Wrote " .. name .. " directly: " .. tostring(before[name]) .. " -> " .. tostring(before[name] + amount))
+                or ("Writing " .. name .. " failed: " .. tostring(err)))
+            return written
+        end
+    end
+    return ok
 end
 
 -- Corrupted items (EItemRarity Corrupted, 4) have downsides and are never given. GetItemRow fills an
@@ -868,21 +948,29 @@ local function start_hiding(widget, entry, quiet)
     end
     hide.widget = widget
     hide.widget_address = address(widget)
-    hide.until_time = clock() + HIDE_SECONDS
+    -- Test 9: a data log's splash came several seconds late, and the gadget screen that follows the
+    -- Ranger spot showed up a second after the class splash; the search for unlock widgets runs on its own
+    -- clock now, not only while the splash widget itself is kept hidden.
+    local story = entry.kind == "story"
+    hide.until_time = clock() + (story and 20 or HIDE_SECONDS)
     set_hidden(widget)
-    if entry.kind == "class" then
-        local extra = class_unlock_widget()
-        if extra and extra ~= widget then
-            keep_hidden(extra)
-            if not quiet then
-                log("Also hid the class unlock screen (" .. widget_class_name(extra) .. ")")
+    if entry.kind == "class" or story then
+        if entry.kind == "class" then
+            local extra = class_unlock_widget()
+            if extra and extra ~= widget then
+                keep_hidden(extra)
+                if not quiet then
+                    log("Also hid the class unlock screen (" .. widget_class_name(extra) .. ")")
+                end
             end
         end
         hide.scan = true
+        hide.scan_until = clock() + (story and 20 or 12)
         hide_unlock_widgets()
         if not quiet then
-            log_visible_widgets("class splash hidden")
-            hide.log_again = clock() + 1
+            log_visible_widgets(entry.kind .. " splash hidden")
+            hide.log_again = clock() + (story and 4 or 1)
+            hide.log_again_tag = story and "4 s later" or "1 s later"
         end
     end
     pcall(function() widget:HideMe() end)
@@ -912,6 +1000,17 @@ end
 
 -- Keeps a hidden splash hidden while it plays. Call from the game thread.
 local function update_hiding()
+    if hide.scan_until then
+        if clock() < hide.scan_until then
+            hide_unlock_widgets()
+        else
+            hide.scan_until = nil
+        end
+    end
+    if hide.log_again and clock() >= hide.log_again then
+        hide.log_again = nil
+        log_visible_widgets(hide.log_again_tag or "later")
+    end
     if not hide.widget then
         return
     end
@@ -921,13 +1020,6 @@ local function update_hiding()
         end_hiding(true)
     else
         set_hidden(hide.widget)
-        if hide.scan then
-            hide_unlock_widgets()
-        end
-        if hide.log_again and clock() >= hide.log_again then
-            hide.log_again = nil
-            log_visible_widgets("1 s later")
-        end
         for _, extra in ipairs(hide.extra or {}) do
             if valid(extra) then
                 set_hidden(extra)

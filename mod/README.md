@@ -255,6 +255,9 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - The Collector is granted without the mod's own splash (test 8 crashed in `OnUnlockedPermanentReward` for it).
 - A special weapon (Buddy Bot, Shovel, Captain Mc Slice) received while the same weapon is in use in a run (found in the level, kept until the basecamp) gets no splash of the mod's own: test 9 crashed in it (same access violation as test 8).
 - Data log pickups (test 9): the splash was blocked but the log stayed, since no profile property with "Stor" in its name exists. The take-back now logs every profile property ("Save profile properties"), tries those with "Stor" or "Log", and falls back to the game's ResetStoryUnlocked followed by unlocking the other logs again (their splashes hidden).
+- Test 9 lost Captain Mc Slice: the game crashed 25 s after the grant and the save never had it while the mod had it marked granted. Grants are now checked against the save whenever it is scanned and made again once per session if missing.
+- Power cells (test 9: logged as given, often not received): the count of the player's properties with "cell" in the name is logged before and after (`Power cells (N): ...`); if it did not grow, a property with "power" in its name is written directly.
+- A class or data log splash starts a search for widgets with "Unlock" in the class name that runs for 12 s (20 s for data logs) on its own clock; the visible widgets are logged again 1 s (class) or 4 s (log) later.
 - Key and special-weapon pickups that are already found: removed through the `AInteractiveKey:SetupKey`
   hook and a scan (log: "Key pickup ... removed"); the scan also lists every interactive actor class so
   the Buddy Bot, Shovel and Sword pickups can be told apart.
