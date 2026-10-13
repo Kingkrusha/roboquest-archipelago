@@ -537,75 +537,20 @@ function A.unlock_story(row)
     return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
 end
 
--- Takes a data log back out of the save. Which save property holds the unlocked logs isn't known (the
--- game reads it through IsStoryUnlocked, and test 9 found no property with "Stor" in its name), so every
--- property of the profile is listed once for the log, and the ones with "Stor" or "Log" in the name are
--- tried. If none works, the game's own ResetStoryUnlocked clears all logs and the others (known_rows,
--- the logs the mod knows) are unlocked again.
-local story_properties
-local function find_story_properties(profile)
-    if story_properties then
-        return story_properties
-    end
-    story_properties = {}
-    local seen, all = {}, {}
-    local ok, err = pcall(function()
-        local class = profile:GetClass()
-        local depth = 0
-        while class and valid(class) and depth < 8 do
-            class:ForEachProperty(function(property)
-                local name = property:GetFName():ToString()
-                if not seen[name] then
-                    seen[name] = true
-                    all[#all + 1] = name
-                    local lower = name:lower()
-                    if lower:find("stor") or lower:find("log") then
-                        story_properties[#story_properties + 1] = name
-                    end
-                end
-            end)
-            class = class:GetSuperStruct()
-            depth = depth + 1
-        end
-    end)
-    if not ok then
-        log("Listing the save profile's properties failed: " .. tostring(err))
-    end
-    log("Save profile properties: " .. (#all > 0 and table.concat(all, ", ") or "none found"))
-    log("Save properties that may hold data logs: " .. (#story_properties > 0 and table.concat(story_properties, ", ") or "none found"))
-    return story_properties
-end
-
-function A.remove_story(row, known_rows)
-    local profile = save_profile()
-    if not profile then
+-- Takes data logs back out of the save. The profile has no property for them (they live in the
+-- compendium data, which the profile keeps as a string), and the game has no call to lock a single log,
+-- only ResetStoryUnlocked for all of them. So all are cleared and the ones to keep unlocked again. Test 10
+-- crashed 18 s after such a reset in a stage (the story capsule widget of the pickup was still around),
+-- so the logic does this at the basecamp only.
+function A.reset_stories(keep)
+    if not call("ResetStoryUnlocked", game_instance(), "ResetStoryUnlocked") then
         return false
     end
-    for _, property in ipairs(find_story_properties(profile)) do
-        remove_from(property, row)
-        if not A.is_story_unlocked(row) then
-            return true
-        end
-    end
-    if not known_rows then
-        return false
-    end
-    -- Clear all logs and unlock the others again (the caller keeps the splashes of these hidden).
-    local keep = {}
-    for _, other in ipairs(known_rows) do
-        if other ~= row and A.is_story_unlocked(other) then
-            keep[#keep + 1] = other
-        end
-    end
-    local ok = call("ResetStoryUnlocked", game_instance(), "ResetStoryUnlocked")
-    if not ok then
-        return false
-    end
-    for _, other in ipairs(keep) do
-        A.unlock_story(other)
+    for _, row in ipairs(keep) do
+        A.unlock_story(row)
     end
     log("Reset the data logs and unlocked " .. #keep .. " again")
-    return not A.is_story_unlocked(row)
+    return true
 end
 
 -- Tutorial ------------------------------------------------------------------------------------------
@@ -833,22 +778,39 @@ local function widget_class_name(widget)
     return ok and name or "?"
 end
 
--- While a class splash is hidden: any other visible widget with "Unlock" in its class name is part of it.
-local function hide_unlock_widgets()
-    local ok, all = pcall(FindAllOf, "UserWidget")
-    if not ok or type(all) ~= "table" then
-        return
-    end
-    for _, widget in ipairs(all) do
-        local key = valid(widget) and address(widget)
-        if key and key ~= hide.widget_address and hide.kept[key] == nil then
-            local name = widget_class_name(widget)
-            local shown_ok, shown = pcall(function() return widget:IsVisible() end)
-            if name:find("Unlock") and shown_ok and shown then
-                keep_hidden(widget)
-                log("Also hid " .. name)
+-- While a class or data log splash is hidden: the other widgets that belong to it. Looked up by their class
+-- names (test 10: walking every UserWidget in every tick made the game slow); at most every 0.3 s.
+local UNLOCK_WIDGET_CLASSES = { "WGT_UnlockText_C", "WGT_ArtefactUnlock_C" }
+local STORY_WIDGET_CLASSES = { "WGT_StoryCapsule_Entry_C" }
+local last_widget_scan = 0
+
+local function hide_widgets_of(classes)
+    for _, class_name in ipairs(classes) do
+        local ok, all = pcall(FindAllOf, class_name)
+        if ok and type(all) == "table" then
+            for _, widget in ipairs(all) do
+                local key = valid(widget) and address(widget)
+                if key and key ~= hide.widget_address and hide.kept[key] == nil then
+                    local shown_ok, shown = pcall(function() return widget:IsVisible() end)
+                    if shown_ok and shown then
+                        keep_hidden(widget)
+                        log("Also hid " .. class_name)
+                    end
+                end
             end
         end
+    end
+end
+
+local function hide_unlock_widgets()
+    local now = clock()
+    if now - last_widget_scan < 0.3 then
+        return
+    end
+    last_widget_scan = now
+    hide_widgets_of(UNLOCK_WIDGET_CLASSES)
+    if hide.scan_story then
+        hide_widgets_of(STORY_WIDGET_CLASSES)
     end
 end
 
@@ -920,12 +882,15 @@ local function start_hiding(widget, entry, quiet)
             end
         end
         hide.scan = true
+        hide.scan_story = story -- test 10: a data log's late splash is WGT_StoryCapsule_Entry_C
         hide.scan_until = clock() + (story and 20 or 12)
         hide_unlock_widgets()
         if not quiet then
-            log_visible_widgets(entry.kind .. " splash hidden")
-            hide.log_again = clock() + (story and 4 or 1)
-            hide.log_again_tag = story and "4 s later" or "1 s later"
+            if not story then -- the data log case is known (test 10), and the list is a hitch
+                log_visible_widgets("class splash hidden")
+                hide.log_again = clock() + 1
+                hide.log_again_tag = "1 s later"
+            end
         end
     end
     pcall(function() widget:HideMe() end)

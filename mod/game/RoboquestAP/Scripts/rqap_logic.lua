@@ -82,6 +82,7 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.regranted = {}      -- grants made again because the save lost them
     self.filler_failures = {} -- item index -> failed tries to give it
+    self.grant_errors = {}    -- error message -> times it was logged
     self.verify_grants = false
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
@@ -492,7 +493,15 @@ function Logic:grant(fn)
     self:absorb()
     self.last_wrenches = nil -- whatever the mod gave is not a pickup
     if not ok then
-        self:log("Grant failed: " .. tostring(result))
+        -- The same error can repeat every tick (test 10: 4779 times, which slowed the game); it is
+        -- logged the first few times and then every 200th.
+        local message = tostring(result)
+        local key = message:match("^[^\n]*")
+        self.grant_errors[key] = (self.grant_errors[key] or 0) + 1
+        local count = self.grant_errors[key]
+        if count <= 3 or count % 200 == 0 then
+            self:log("Grant failed" .. (count > 3 and (" (" .. count .. " times)") or "") .. ": " .. message)
+        end
         return false
     end
     return result
@@ -616,7 +625,8 @@ end
 
 -- Whether the save holds a value: nil when it can't be read now.
 function Logic:in_save(set, key)
-    local snapshot = self.game.snapshot()
+    -- One snapshot per verification, not one per grant (reading the whole save is not cheap).
+    local snapshot = self.verify_snapshot
     if not snapshot then
         return nil
     end
@@ -631,6 +641,7 @@ end
 function Logic:sync_grants()
     local game = self.game
     local names = self.names
+    self.verify_snapshot = self.verify_grants and game.snapshot() or nil
 
     if not self:has_slot_data() then
         return -- the starting class isn't known yet
@@ -1424,13 +1435,21 @@ function Logic:apply_save_revocations()
         self.revoke_classes = {}
         self:revoke_from_save(pending, self.game.remove_class, "class")
     end
-    if next(self.revoke_stories) then
+    if next(self.revoke_stories) and not self.game.in_run() then
+        -- At the basecamp only (see A.reset_stories): clear the logs and unlock the awarded ones again.
+        local keep = {}
+        for row in pairs(self.awarded_logs) do
+            keep[#keep + 1] = row
+        end
+        table.sort(keep)
         local pending = self.revoke_stories
         self.revoke_stories = {}
-        local rows = sorted_keys(self.ids.DATA_LOG)
         self.quiet_stories = true
-        self:revoke_from_save(pending, function(row) return self.game.remove_story(row, rows) end, "data log")
+        local reset = self:grant(function() return self.game.reset_stories(keep) end)
         self.quiet_stories = false
+        for _, row in ipairs(sorted_keys(pending)) do
+            self:log((reset and "Took back" or "Could not take back") .. " data log " .. row .. "; it comes from Archipelago")
+        end
     end
     if next(self.revoke_crystals) then
         local pending = self.revoke_crystals

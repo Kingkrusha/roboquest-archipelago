@@ -167,7 +167,13 @@ function fakes.game()
     function game.grant_missing_card(category) game.card_category = category; return true end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
-    function game.remove_story(row, known) game.stories[row] = nil; game.story_rows = known; record("remove_story", row); return true end
+    function game.reset_stories(keep)
+        game.stories = {}
+        for _, row in ipairs(keep) do game.stories[row] = true end
+        game.story_keep = keep
+        record("reset_stories", #keep)
+        return true
+    end
     function game.set_card_multiplier(percent)
         game.card_percent = percent
         return 10, nil

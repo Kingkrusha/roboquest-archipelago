@@ -484,7 +484,7 @@ test("data log filler unlocks a log; its pickup stays a check", function()
     receive(logic, rqap, { "Data Log", "Data Log" })
     check(game.wrenches > wrenches, "wrenches instead")
 end)
-test("a data log pickup is a check and the log is taken back unless it was awarded", function()
+test("a data log pickup is a check and the log is taken back at the basecamp unless it was awarded", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     game.running = true
     logic:on_stage_start(false)
@@ -492,25 +492,34 @@ test("a data log pickup is a check and the log is taken back unless it was award
     logic:on_story("Slim_Ruins_01")
     logic:tick(0)
     check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is a check")
-    check(not game.stories["Slim_Ruins_01"], "the log is taken back")
+    check(game.stories["Slim_Ruins_01"], "not reset during the stage (test 10 crashed 18 s after a reset)")
     check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its splash is hidden")
-    check(game.story_rows and #game.story_rows == 54, "the game is told which logs exist, for the reset fallback")
-    -- Logs unlocked again by that fallback don't show their splashes.
+    -- Logs unlocked again by the reset don't show their splashes.
     logic.granting, logic.quiet_stories = true, true
     check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "splash of a log unlocked again is hidden")
     logic.granting, logic.quiet_stories = false, false
-    -- An awarded log stays.
+    game.running = false
+    logic:tick(1)
+    check(not game.stories["Slim_Ruins_01"], "taken back at the basecamp")
+    -- An awarded log stays through a reset.
+    game.running = true
+    logic:on_stage_start(true)
     receive(logic, rqap, { "Data Log" })
     local row = next(game.stories)
-    logic:on_story(row)
-    logic:tick(0)
+    check(row, "the log was awarded")
+    game.stories["Slim_Ruins_01"] = true
+    logic:on_story("Slim_Ruins_01")
+    game.running = false
+    logic:tick(2)
     check(game.stories[row], "an awarded log stays")
+    check(not game.stories["Slim_Ruins_01"], "a picked up one goes")
     -- With the checks off the pickup keeps its vanilla effect.
     local logic2, _, game2 = setup({ data_log_checks = 0 })
     game2.running = true
     logic2:on_stage_start(false)
     game2.stories["Slim_Ruins_01"] = true
     logic2:on_story("Slim_Ruins_01")
+    game2.running = false
     logic2:tick(0)
     check(game2.stories["Slim_Ruins_01"], "kept when data log checks are off")
     check_eq(logic2:on_splash("story", "Slim_Ruins_01"), nil, "splash shown when checks are off")
