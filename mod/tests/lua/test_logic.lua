@@ -402,6 +402,20 @@ test("a Random Item tries lower rarities, then becomes Wrenches", function()
     check_eq(game.wrenches, Logic.FILLER_MAX, "wrenches instead")
 end)
 
+test("a filler item that keeps failing is dropped so the ones behind it still arrive", function()
+    local logic, rqap, game = setup()
+    game.running = true
+    logic:on_stage_start(true)
+    game.grant_power_cells = function() error("TArray index out of range") end
+    receive(logic, rqap, { "Power Cells", "Wrench" })
+    logic:tick(1)
+    check_eq(game.wrenches, 0, "held up at first")
+    for t = 2, Logic.FILLER_GIVE_UP_TRIES + 1 do
+        logic:tick(t)
+    end
+    check(game.wrenches > 0, "the wrench behind it arrives")
+end)
+
 test("basecamp upgrades only take effect once received", function()
     local logic, rqap = setup()
     check(not logic:allow_meta_reward("BazaarBob"), "bought but not received")

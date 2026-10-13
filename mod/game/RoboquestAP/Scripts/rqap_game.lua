@@ -420,7 +420,8 @@ local function find_cell_properties(player)
         while class and valid(class) and depth < 10 do
             class:ForEachProperty(function(property)
                 local name = property:GetFName():ToString()
-                if not seen[name] and name:lower():find("cell") then
+                local lower = name:lower()
+                if not seen[name] and (lower:find("cell") or lower:find("energy") or lower:find("battery")) then
                     seen[name] = true
                     cell_properties[#cell_properties + 1] = name
                 end
@@ -432,16 +433,29 @@ local function find_cell_properties(player)
     if not ok then
         log("Listing the player's power cell properties failed: " .. tostring(err))
     end
-    log("Player properties with cell in the name: " .. (#cell_properties > 0 and table.concat(cell_properties, ", ") or "none found"))
+    log("Player properties with cell, energy or battery in the name: " .. (#cell_properties > 0 and table.concat(cell_properties, ", ") or "none found"))
     return cell_properties
 end
 
 local function read_cells(player)
     local values = {}
     for _, name in ipairs(find_cell_properties(player)) do
-        local ok, value = pcall(function() return player[name] end)
-        value = ok and unwrap(value) or nil
-        if type(value) == "number" then
+        -- Only plain numbers: some of these are arrays or object references (test 10: reading an array
+        -- through unwrap threw on every attempt and held up every filler item behind it).
+        local ok, value = pcall(function()
+            local raw = player[name]
+            if type(raw) == "number" then
+                return raw
+            end
+            if type(raw) == "userdata" then
+                local inner = raw:get()
+                if type(inner) == "number" then
+                    return inner
+                end
+            end
+            return nil
+        end)
+        if ok and type(value) == "number" then
             values[name] = value
         end
     end

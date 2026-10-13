@@ -25,6 +25,7 @@ Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 Logic.SCAN_EVERY_TICKS = 8
 -- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
 Logic.ITEM_GIVE_UP_TRIES = 40
+Logic.FILLER_GIVE_UP_TRIES = 120
 
 local function invert(map)
     local result = {}
@@ -80,6 +81,7 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.regranted = {}      -- grants made again because the save lost them
+    self.filler_failures = {} -- item index -> failed tries to give it
     self.verify_grants = false
     self.deathlink_pending_until = nil
     self.reported = {}      -- one-time log lines
@@ -810,9 +812,17 @@ function Logic:apply_one_shot_items()
         if self.filler[name] then
             if not self:apply_filler(name) then
                 self:log_once("filler_wait_" .. (applied + 1), "Could not give " .. name .. " yet; trying again")
-                break
+                -- Test 10: one item that always failed held up everything behind it, so it is
+                -- dropped after a while.
+                local tries = (self.filler_failures[applied + 1] or 0) + 1
+                self.filler_failures[applied + 1] = tries
+                if tries < Logic.FILLER_GIVE_UP_TRIES then
+                    break
+                end
+                self:log("Giving up on " .. name .. " (item " .. (applied + 1) .. ") after " .. tries .. " tries")
+            else
+                self:log("Gave " .. name)
             end
-            self:log("Gave " .. name)
         end
         applied = applied + 1
     end
