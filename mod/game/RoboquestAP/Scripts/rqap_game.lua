@@ -503,35 +503,45 @@ function A.unlock_story(row)
 end
 
 -- Takes a data log back out of the save. Which save property holds the unlocked logs isn't known (the
--- game reads it through IsStoryUnlocked), so the profile's properties with "Stor" in the name are
--- listed once and tried.
+-- game reads it through IsStoryUnlocked, and test 9 found no property with "Stor" in its name), so every
+-- property of the profile is listed once for the log, and the ones with "Stor" or "Log" in the name are
+-- tried. If none works, the game's own ResetStoryUnlocked clears all logs and the others (known_rows,
+-- the logs the mod knows) are unlocked again.
 local story_properties
 local function find_story_properties(profile)
     if story_properties then
         return story_properties
     end
     story_properties = {}
-    local seen = {}
-    pcall(function()
+    local seen, all = {}, {}
+    local ok, err = pcall(function()
         local class = profile:GetClass()
         local depth = 0
         while class and valid(class) and depth < 8 do
             class:ForEachProperty(function(property)
                 local name = property:GetFName():ToString()
-                if name:lower():find("stor") and not seen[name] then
+                if not seen[name] then
                     seen[name] = true
-                    story_properties[#story_properties + 1] = name
+                    all[#all + 1] = name
+                    local lower = name:lower()
+                    if lower:find("stor") or lower:find("log") then
+                        story_properties[#story_properties + 1] = name
+                    end
                 end
             end)
             class = class:GetSuperStruct()
             depth = depth + 1
         end
     end)
+    if not ok then
+        log("Listing the save profile's properties failed: " .. tostring(err))
+    end
+    log("Save profile properties: " .. (#all > 0 and table.concat(all, ", ") or "none found"))
     log("Save properties that may hold data logs: " .. (#story_properties > 0 and table.concat(story_properties, ", ") or "none found"))
     return story_properties
 end
 
-function A.remove_story(row)
+function A.remove_story(row, known_rows)
     local profile = save_profile()
     if not profile then
         return false
@@ -542,7 +552,25 @@ function A.remove_story(row)
             return true
         end
     end
-    return false
+    if not known_rows then
+        return false
+    end
+    -- Clear all logs and unlock the others again (the caller keeps the splashes of these hidden).
+    local keep = {}
+    for _, other in ipairs(known_rows) do
+        if other ~= row and A.is_story_unlocked(other) then
+            keep[#keep + 1] = other
+        end
+    end
+    local ok = call("ResetStoryUnlocked", game_instance(), "ResetStoryUnlocked")
+    if not ok then
+        return false
+    end
+    for _, other in ipairs(keep) do
+        A.unlock_story(other)
+    end
+    log("Reset the data logs and unlocked " .. #keep .. " again")
+    return not A.is_story_unlocked(row)
 end
 
 -- Tutorial ------------------------------------------------------------------------------------------

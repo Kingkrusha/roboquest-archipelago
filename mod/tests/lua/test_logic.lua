@@ -466,6 +466,11 @@ test("a data log pickup is a check and the log is taken back unless it was award
     check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is a check")
     check(not game.stories["Slim_Ruins_01"], "the log is taken back")
     check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its splash is hidden")
+    check(game.story_rows and #game.story_rows == 54, "the game is told which logs exist, for the reset fallback")
+    -- Logs unlocked again by that fallback don't show their splashes.
+    logic.granting, logic.quiet_stories = true, true
+    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "splash of a log unlocked again is hidden")
+    logic.granting, logic.quiet_stories = false, false
     -- An awarded log stays.
     receive(logic, rqap, { "Data Log" })
     local row = next(game.stories)

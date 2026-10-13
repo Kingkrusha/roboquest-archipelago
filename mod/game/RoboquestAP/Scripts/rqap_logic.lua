@@ -541,6 +541,9 @@ end
 -- show it again. Otherwise "hide" when it is for something the mod takes back.
 function Logic:on_splash(kind, value)
     if self.granting then
+        if kind == "story" and self.quiet_stories then
+            return "hide" -- logs unlocked again after a reset of all of them
+        end
         self.splashed = self.splashed or {}
         self.splashed[kind .. ":" .. tostring(value)] = true
         return nil
@@ -1386,7 +1389,10 @@ function Logic:apply_save_revocations()
     if next(self.revoke_stories) then
         local pending = self.revoke_stories
         self.revoke_stories = {}
-        self:revoke_from_save(pending, self.game.remove_story, "data log")
+        local rows = sorted_keys(self.ids.DATA_LOG)
+        self.quiet_stories = true
+        self:revoke_from_save(pending, function(row) return self.game.remove_story(row, rows) end, "data log")
+        self.quiet_stories = false
     end
     if next(self.revoke_crystals) then
         local pending = self.revoke_crystals
