@@ -502,6 +502,9 @@ function Logic:grant_once(key, fn, splash)
         return
     end
     self.splashed = {}
+    if type(splash) == "function" then
+        splash = splash()
+    end
     if self:grant(fn) then
         granted[key] = true
         self.rqap.set("granted", granted)
@@ -667,9 +670,18 @@ function Logic:sync_grants()
     end
     for _, weapon in ipairs(self.ids.SPECIAL_WEAPONS) do
         if self:owns(weapon) then
+            local reward = names.ITEM_REWARD[weapon]
             self:grant_once("weapon:" .. weapon, function()
-                return game.unlock_permanent_reward(names.ITEM_REWARD[weapon], true)
-            end, { "reward", names.ITEM_REWARD[weapon] })
+                return game.unlock_permanent_reward(reward, true)
+            end, function()
+                -- Test 9 crashed in the mod's own splash when the weapon was found in the same run and
+                -- is the one in use (it stays in the save until the basecamp): then there is no new
+                -- unlock for the game to show, so none is forced.
+                if game.has_permanent_reward(reward) then
+                    return nil
+                end
+                return { "reward", reward }
+            end)
         end
     end
     if self:owns(self.ids.ENDLESS_MODE) then

@@ -253,6 +253,7 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   is hidden, unless the log was awarded as filler. The log line "Data log pickup X (already unlocked: ...)" shows
   whether pickups of awarded logs spawn.
 - The Collector is granted without the mod's own splash (test 8 crashed in `OnUnlockedPermanentReward` for it).
+- A special weapon (Buddy Bot, Shovel, Captain Mc Slice) received while the same weapon is in use in a run (found in the level, kept until the basecamp) gets no splash of the mod's own: test 9 crashed in it (same access violation as test 8).
 - Key and special-weapon pickups that are already found: removed through the `AInteractiveKey:SetupKey`
   hook and a scan (log: "Key pickup ... removed"); the scan also lists every interactive actor class so
   the Buddy Bot, Shovel and Sword pickups can be told apart.

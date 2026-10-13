@@ -114,6 +114,17 @@ test("special weapons: finding one is a check, the weapon comes from Archipelago
     check(game.rewards[R.Sword], "sword granted once received")
 end)
 
+test("a special weapon received while it is in use in the run gets no splash of the mod's own", function()
+    local logic, rqap, game = setup()
+    game.unlock_permanent_reward(R.Shovel) -- found in the level, kept until the basecamp
+    logic:tick(0)
+    receive(logic, rqap, { "Shovel" })
+    for _, splash in ipairs(game.splashes) do
+        check(splash ~= "reward:" .. tostring(R.Shovel), "no forced splash for a weapon already in use")
+    end
+    check(game.rewards[R.Shovel], "still unlocked")
+end)
+
 test("a key picked up after it was received is still a check, and its door stays open", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Road Key" })
