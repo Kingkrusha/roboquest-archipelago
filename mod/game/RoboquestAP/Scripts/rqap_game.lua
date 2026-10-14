@@ -718,6 +718,8 @@ local SPLASH = {
     crystal = function(w, value) w:OnUnlockedCrystal(FName(value)) end,
 }
 
+local splash_states_logged = 0
+
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
 function A.show_unlock(kind, value)
     local widget, why = unlock_widget()
@@ -728,6 +730,17 @@ function A.show_unlock(kind, value)
     local ok, err = pcall(SPLASH[kind], widget, value)
     if not ok then
         log("Unlock splash for " .. kind .. " " .. tostring(value) .. " failed: " .. tostring(err))
+    elseif splash_states_logged < 8 then
+        -- Test 13: the call went through but nothing was seen on screen; what the widget looks like now.
+        splash_states_logged = splash_states_logged + 1
+        local function read(fn)
+            local ok_read, result = pcall(fn)
+            return ok_read and tostring(result) or ("(" .. tostring(result) .. ")")
+        end
+        log(("Splash widget %s after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
+            read(function() return widget:GetClass():GetFName():ToString() end), kind, tostring(value),
+            read(function() return widget:GetVisibility() end), read(function() return widget:IsVisible() end),
+            read(function() return widget:IsInViewport() end), read(function() return widget:GetRenderOpacity() end)))
     end
     return ok
 end
@@ -1520,10 +1533,13 @@ local function log_key_pickups()
     end
 end
 
+local restore_stale_delegates -- defined with the delegate code below
+
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     update_hiding()
+    restore_stale_delegates()
     if key_scan_at and clock() >= key_scan_at then
         key_scans_left = key_scans_left - 1
         key_scan_at = key_scans_left > 0 and clock() + 12 or nil
@@ -1535,36 +1551,225 @@ end
 -- The signal behind an unlock splash: the game's unlock calls broadcast a multicast delegate that the
 -- splash widgets listen to (APlayerController.DelegateOnUnlockStory, Character_Player.DelegateOnUnlockClass,
 -- DelegateUnlockArtefact, DelegateOnUnlockCrystal, DelegateOnUnlockPermanentReward). Giving the game a
--- missing row (test 12) or hiding the widgets (tests 3-11) still left the text and sound, so the listeners are
--- dropped just before the game's own unlock call of something the mod takes back. The mod shows its own
--- splash for what it grants (A.show_unlock calls the widget directly), so nothing else needs the delegate.
--- EXPERIMENTAL: whether Lua can clear a multicast delegate is not confirmed; what happens is logged.
+-- missing row (test 12) or hiding the widgets (tests 3-11) still left the text and sound; clearing the
+-- delegate's listeners just before the game's own unlock call removes the splash for good (test 13), but
+-- it also removed the splashes the mod wants (the Recon class received from Archipelago), so the listeners
+-- are put back after the unlock call. EXPERIMENTAL: how a delegate's listeners are read and added again
+-- from Lua is not confirmed; what works is logged, and a delegate that can't be restored stays cleared.
+local DELEGATE_LISTENERS = {
+    story = { { "UnlockTextWidget", "OnUnlockedStory" }, { "StoryCapsuleEntryWidget", "OnUnlockedStory" } },
+    class = { { "UnlockTextWidget", "OnUnlockedClass" } },
+    artefact = { { "UnlockTextWidget", "OnUnlockedArtefact" } },
+    reward = { { "UnlockTextWidget", "OnUnlockedPermanentReward" } },
+    crystal = { { "UnlockTextWidget", "OnUnlockedCrystal" } },
+}
 local delegate_logged = {}
-local function clear_delegate(owner, property, label)
-    if not valid(owner) then
+local suppressed = {}        -- label -> { owner =, property = } for the unlock call in progress
+local delegate_stuck = {}    -- label -> true once a delegate could not be restored
+
+local function log_once(key, text)
+    if not delegate_logged[key] then
+        delegate_logged[key] = true
+        log(text)
+    end
+end
+
+-- Which of the usual method names the delegate userdata has (logged once per delegate).
+local function probe_delegate(delegate, label)
+    if delegate_logged[label .. ":probe"] then
+        return
+    end
+    delegate_logged[label .. ":probe"] = true
+    local found = {}
+    for _, name in ipairs({ "Add", "AddUnique", "Remove", "Clear", "Broadcast", "GetBindings", "GetInvocationList",
+        "GetAllObjects", "IsBound", "Num", "Copy", "Contains" }) do
+        local ok, value = pcall(function() return delegate[name] end)
+        if ok and value ~= nil then
+            found[#found + 1] = name
+        end
+    end
+    log(("Delegate %s methods: %s"):format(label, #found > 0 and table.concat(found, ", ") or "(none found)"))
+end
+
+-- What the delegate's listeners look like when read from Lua (logged once), so the next test shows how
+-- to put them back exactly instead of by guessing the widgets.
+local function describe_bindings(delegate, label)
+    if delegate_logged[label .. ":bindings"] then
+        return
+    end
+    delegate_logged[label .. ":bindings"] = true
+    local ok, result = pcall(function() return delegate:GetBindings() end)
+    if not ok then
+        log(("Delegate %s bindings: unreadable (%s)"):format(label, tostring(result)))
+        return
+    end
+    local parts = {}
+    if type(result) == "table" then
+        for index, entry in ipairs(result) do
+            local text = tostring(entry)
+            if type(entry) == "table" then
+                text = ""
+                for key, value in pairs(entry) do
+                    text = text .. tostring(key) .. "=" .. tostring(value) .. " "
+                end
+            end
+            parts[#parts + 1] = text
+            if index >= 6 then
+                break
+            end
+        end
+        log(("Delegate %s bindings: %d (%s)"):format(label, #result, table.concat(parts, "; ")))
+    else
+        log(("Delegate %s bindings: %s %s"):format(label, type(result), tostring(result)))
+    end
+end
+
+local function suppress_delegate(owner, property, label)
+    if delegate_stuck[label] or not valid(owner) then
         return false
     end
     local ok, err = pcall(function()
         local delegate = owner[property]
-        if not delegate_logged[label .. ":type"] then
-            delegate_logged[label .. ":type"] = true
-            log(("Delegate %s (%s): %s"):format(label, property, type(delegate)))
-        end
         if delegate == nil then
             error("no such property")
         end
+        probe_delegate(delegate, label)
+        describe_bindings(delegate, label)
         delegate:Clear()
     end)
     if ok then
-        if not delegate_logged[label .. ":ok"] then
-            delegate_logged[label .. ":ok"] = true
-            log("Cleared the listeners of the " .. label .. " delegate")
-        end
-    elseif not delegate_logged[label .. ":err"] then
-        delegate_logged[label .. ":err"] = true
-        log("Could not clear the " .. label .. " delegate: " .. tostring(err))
+        suppressed[label] = { owner = owner, property = property, at = clock() }
+        log_once(label .. ":ok", "Cleared the listeners of the " .. label .. " delegate")
+    else
+        log_once(label .. ":err", "Could not clear the " .. label .. " delegate: " .. tostring(err))
     end
     return ok
+end
+
+-- The widget a listener entry stands for (the HUD's unlock splash, or the story capsule popup).
+local function listener_object(class_name)
+    if class_name == "UnlockTextWidget" then
+        return (unlock_widget())
+    end
+    local ok, object = pcall(FindFirstOf, class_name)
+    return (ok and valid(object)) and object or nil
+end
+
+-- Puts the listeners back once the game's unlock call is done.
+local function restore_delegate(label)
+    local entry = suppressed[label]
+    if not entry then
+        return
+    end
+    suppressed[label] = nil
+    local restored = 0
+    local failure
+    for _, listener in ipairs(DELEGATE_LISTENERS[label] or {}) do
+        local object = listener_object(listener[1])
+        if object then
+            local added = false
+            for _, attempt in ipairs({
+                function(d) d:Add(object, FName(listener[2])) end,
+                function(d) d:Add(object, listener[2]) end,
+                function(d) d:AddUnique(object, FName(listener[2])) end,
+            }) do
+                local ok, err = pcall(function() attempt(entry.owner[entry.property]) end)
+                if ok then
+                    added = true
+                    break
+                end
+                failure = err
+            end
+            if added then
+                restored = restored + 1
+            end
+        end
+    end
+    if restored > 0 then
+        log_once(label .. ":restored", ("Put the %s listeners back (%d)"):format(label, restored))
+    else
+        delegate_stuck[label] = true
+        log_once(label .. ":stuck", "Could not put the " .. label .. " listeners back (" .. tostring(failure)
+            .. "); that delegate stays cleared")
+    end
+end
+
+-- The listeners go back half a second after the game's call, not inside its post-hook: whether the
+-- splash is started inside the hooked function or a little later is not known, and clearing the
+-- delegate only helps while the broadcast is still to come. A call that never reports back is undone
+-- after 3 s.
+local RESTORE_DELAY = 0.5
+local function restore_delegate_later(label)
+    local entry = suppressed[label]
+    if entry then
+        entry.ready_at = clock() + RESTORE_DELAY
+    end
+end
+
+restore_stale_delegates = function()
+    for label, entry in pairs(suppressed) do
+        if clock() >= (entry.ready_at or entry.at + 3) then
+            restore_delegate(label)
+        end
+    end
+end
+
+-- Stopping the unlock of a data log also removed the pickup's sound (test 13: "completely silent"), so the
+-- pickup's own interaction sound is played. EXPERIMENTAL: which property holds it is not confirmed.
+local function story_pickup_actor(row)
+    local ok, actors = pcall(FindAllOf, "BP_Interactive_Story_C")
+    if ok and type(actors) == "table" then
+        for _, actor in ipairs(actors) do
+            if valid(actor) then
+                local ok_row, value = pcall(function() return to_text(actor.StoryRowName) end)
+                if ok_row and value == row then
+                    return actor
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function play_sound(sound)
+    local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+    if not valid(statics) then
+        error("no GameplayStatics")
+    end
+    statics:PlaySound2D(player_controller(), sound, 1.0, 1.0, 0.0, nil, nil, true)
+end
+
+local pickup_sound_logged = {}
+local function play_pickup_sound(row)
+    local actor = story_pickup_actor(row)
+    if not actor then
+        log_once("sound:actor", "Pickup sound: the pickup actor of " .. row .. " was not found")
+        return false
+    end
+    for _, property in ipairs({ "InteractSoundLoaded", "InteractSound" }) do
+        local ok_get, sound = pcall(function()
+            local value = actor[property]
+            if value ~= nil and type(value) == "userdata" and value.get then
+                value = value:get()
+            elseif value ~= nil and type(value) == "userdata" and value.Get then
+                value = value:Get()
+            end
+            return value
+        end)
+        if ok_get and valid(sound) then
+            local ok, err = pcall(play_sound, sound)
+            log_once("sound:" .. property .. (ok and ":ok" or ":err"), ok
+                and ("Played the pickup sound from " .. property)
+                or ("Could not play the pickup sound from " .. property .. ": " .. tostring(err)))
+            if ok then
+                return true
+            end
+        elseif not pickup_sound_logged[property] then
+            pickup_sound_logged[property] = true
+            log(("Pickup sound: %s is %s%s"):format(property, type(sound), ok_get and "" or (" (" .. tostring(sound) .. ")")))
+        end
+    end
+    return false
 end
 
 -- Connects the game's events to the logic. now() returns seconds.
@@ -1573,34 +1778,36 @@ function Game.install(logic, now)
     logic_ref = logic
     local last_level, last_level_time = nil, -100
 
+    -- A splash the mod doesn't want gets its delegate cleared for the game's call; one the mod does want
+    -- (it is granting) makes sure the widgets are listening.
+    local function splash_gate(label, kind, value, owner, property)
+        if logic.granting then
+            restore_delegate(label)
+        elseif logic:on_splash(kind, value) == "hide" then
+            suppress_delegate(owner(), property, label)
+        end
+    end
+
     add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
         local value = param(reward)
         logic:on_permanent_reward(value)
-        if not logic.granting and logic:on_splash("reward", value) == "hide" then
-            clear_delegate(local_player(), "DelegateOnUnlockPermanentReward", "reward")
-        end
-    end)
+        splash_gate("reward", "reward", value, local_player, "DelegateOnUnlockPermanentReward")
+    end, function() restore_delegate_later("reward") end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockArtefact", function(_, row)
         local name = to_text(param(row))
         logic:on_artefact(name)
-        if not logic.granting and logic:on_splash("artefact", name) == "hide" then
-            clear_delegate(local_player(), "DelegateUnlockArtefact", "artefact")
-        end
-    end)
+        splash_gate("artefact", "artefact", name, local_player, "DelegateUnlockArtefact")
+    end, function() restore_delegate_later("artefact") end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockPlayerClass", function(_, class)
         local name = to_text(param(class))
         logic:on_class(name)
-        if not logic.granting and logic:on_splash("class", name) == "hide" then
-            clear_delegate(local_player(), "DelegateOnUnlockClass", "class")
-        end
-    end)
+        splash_gate("class", "class", name, local_player, "DelegateOnUnlockClass")
+    end, function() restore_delegate_later("class") end)
     add_hook(BP_GAME_INSTANCE .. ":AddCrystalFound", function(_, level)
         local name = to_text(param(level))
         logic:on_crystal(name)
-        if not logic.granting and logic:on_splash("crystal", name) == "hide" then
-            clear_delegate(local_player(), "DelegateOnUnlockCrystal", "crystal")
-        end
-    end)
+        splash_gate("crystal", "crystal", name, local_player, "DelegateOnUnlockCrystal")
+    end, function() restore_delegate_later("crystal") end)
     add_hook(MODULE .. "AGameInstance:UnlockAchievement", function(_, id)
         logic:on_achievement(to_text(param(id)))
     end)
@@ -1626,14 +1833,15 @@ function Game.install(logic, now)
             if ok then
                 blocked_stories[name] = clock()
                 story_block_until = clock() + 20
-                clear_delegate(player_controller(), "DelegateOnUnlockStory", "story")
+                suppress_delegate(player_controller(), "DelegateOnUnlockStory", "story")
                 log("Stopped the unlock of data log " .. name .. " (row set to None)")
+                play_pickup_sound(name)
             else
                 log("Could not stop the unlock of data log " .. name .. ": " .. tostring(err))
                 logic:story_block_failed(name)
             end
         end
-    end)
+    end, function() restore_delegate_later("story") end)
     add_hook(MODULE .. "AGameInstance:AddEntryToCompendium", function(_, name)
         local ok, text = pcall(function() return to_text(param(name)) end)
         if ok and text and not logic.granting and story_block_until > clock()
