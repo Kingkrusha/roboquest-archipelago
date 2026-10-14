@@ -599,7 +599,8 @@ function Logic:on_splash(kind, value)
     elseif kind == "collectable" then
         hide = self.names.KEY_COLLECTABLE[value] == true
     elseif kind == "story" then
-        hide = self.ids.DATA_LOG[value] ~= nil and self:option("data_log_checks", 0) ~= 0
+        -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound).
+        hide = value == "None" or (self.ids.DATA_LOG[value] ~= nil and self:option("data_log_checks", 0) ~= 0)
     end
     return hide and "hide" or nil
 end
@@ -917,9 +918,17 @@ function Logic:apply_filler(name)
             return self:apply_filler("Wrench") -- every log is unlocked
         end
         local row = candidates[self.random(#candidates)]
+        for _, wanted in ipairs(game.preferred_log_rows and game.preferred_log_rows() or {}) do
+            if self.ids.DATA_LOG[wanted] and not game.is_story_unlocked(wanted) then
+                row = wanted -- a test asked for this one
+                break
+            end
+        end
         if self:grant(function() return game.unlock_story(row) end) then
             self.awarded_logs[row] = true
             self.rqap.set("awarded_logs", self.awarded_logs)
+            self:log("Data Log item unlocks " .. row .. (self.rqap.is_checked(self.ids.LOCATIONS[self.ids.DATA_LOG[row] or ""] or -1)
+                and " (its pickup was already found)" or ""))
             self:notify("Archipelago: a data log")
             return true
         end

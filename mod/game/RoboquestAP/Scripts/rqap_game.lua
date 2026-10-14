@@ -537,6 +537,27 @@ function A.unlock_story(row)
     return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
 end
 
+-- For testing: the data log rows to hand out first, one per line in test_log_rows.txt next to the Scripts
+-- folder (so a pickup that is easy to find can be tested). Nothing when the file is missing.
+function A.preferred_log_rows()
+    local rows = {}
+    pcall(function()
+        local source = debug.getinfo(1, "S").source:gsub("^@", "")
+        local dir = source:match("^(.*)[/\\][^/\\]*$")
+        local file = io.open(dir .. "/../test_log_rows.txt", "r")
+        if file then
+            for line in file:lines() do
+                local row = line:match("^%s*(%S+)%s*$")
+                if row then
+                    rows[#rows + 1] = row
+                end
+            end
+            file:close()
+        end
+    end)
+    return rows
+end
+
 -- Takes data logs back out of the save. The profile has no property for them (they live in the
 -- compendium data, which the profile keeps as a string), and the game has no call to lock a single log,
 -- only ResetStoryUnlocked for all of them. So all are cleared and the ones to keep unlocked again. Test 10
@@ -858,6 +879,7 @@ local function end_hiding(hide_me)
     hide.widget, hide.visibility = nil, nil
 end
 
+local story_widgets_logged = false
 local function start_hiding(widget, entry, quiet)
     if hide.widget == nil then
         local ok, visibility = pcall(function() return widget:GetVisibility() end)
@@ -886,8 +908,9 @@ local function start_hiding(widget, entry, quiet)
         hide.scan_until = clock() + (story and 20 or 12)
         hide_unlock_widgets()
         if not quiet then
-            if not story then -- the data log case is known (test 10), and the list is a hitch
-                log_visible_widgets("class splash hidden")
+            if not story or not story_widgets_logged then -- the list is a hitch, so a data log gets it once
+                story_widgets_logged = story or story_widgets_logged
+                log_visible_widgets(entry.kind .. " splash hidden")
                 hide.log_again = clock() + 1
                 hide.log_again_tag = "1 s later"
             end
@@ -1509,6 +1532,41 @@ function Game.update_overlay()
     end
 end
 
+-- The signal behind an unlock splash: the game's unlock calls broadcast a multicast delegate that the
+-- splash widgets listen to (APlayerController.DelegateOnUnlockStory, Character_Player.DelegateOnUnlockClass,
+-- DelegateUnlockArtefact, DelegateOnUnlockCrystal, DelegateOnUnlockPermanentReward). Giving the game a
+-- missing row (test 12) or hiding the widgets (tests 3-11) still left the text and sound, so the listeners are
+-- dropped just before the game's own unlock call of something the mod takes back. The mod shows its own
+-- splash for what it grants (A.show_unlock calls the widget directly), so nothing else needs the delegate.
+-- EXPERIMENTAL: whether Lua can clear a multicast delegate is not confirmed; what happens is logged.
+local delegate_logged = {}
+local function clear_delegate(owner, property, label)
+    if not valid(owner) then
+        return false
+    end
+    local ok, err = pcall(function()
+        local delegate = owner[property]
+        if not delegate_logged[label .. ":type"] then
+            delegate_logged[label .. ":type"] = true
+            log(("Delegate %s (%s): %s"):format(label, property, type(delegate)))
+        end
+        if delegate == nil then
+            error("no such property")
+        end
+        delegate:Clear()
+    end)
+    if ok then
+        if not delegate_logged[label .. ":ok"] then
+            delegate_logged[label .. ":ok"] = true
+            log("Cleared the listeners of the " .. label .. " delegate")
+        end
+    elseif not delegate_logged[label .. ":err"] then
+        delegate_logged[label .. ":err"] = true
+        log("Could not clear the " .. label .. " delegate: " .. tostring(err))
+    end
+    return ok
+end
+
 -- Connects the game's events to the logic. now() returns seconds.
 function Game.install(logic, now)
     clock = now
@@ -1516,16 +1574,32 @@ function Game.install(logic, now)
     local last_level, last_level_time = nil, -100
 
     add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
-        logic:on_permanent_reward(param(reward))
+        local value = param(reward)
+        logic:on_permanent_reward(value)
+        if not logic.granting and logic:on_splash("reward", value) == "hide" then
+            clear_delegate(local_player(), "DelegateOnUnlockPermanentReward", "reward")
+        end
     end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockArtefact", function(_, row)
-        logic:on_artefact(to_text(param(row)))
+        local name = to_text(param(row))
+        logic:on_artefact(name)
+        if not logic.granting and logic:on_splash("artefact", name) == "hide" then
+            clear_delegate(local_player(), "DelegateUnlockArtefact", "artefact")
+        end
     end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockPlayerClass", function(_, class)
-        logic:on_class(to_text(param(class)))
+        local name = to_text(param(class))
+        logic:on_class(name)
+        if not logic.granting and logic:on_splash("class", name) == "hide" then
+            clear_delegate(local_player(), "DelegateOnUnlockClass", "class")
+        end
     end)
     add_hook(BP_GAME_INSTANCE .. ":AddCrystalFound", function(_, level)
-        logic:on_crystal(to_text(param(level)))
+        local name = to_text(param(level))
+        logic:on_crystal(name)
+        if not logic.granting and logic:on_splash("crystal", name) == "hide" then
+            clear_delegate(local_player(), "DelegateOnUnlockCrystal", "crystal")
+        end
     end)
     add_hook(MODULE .. "AGameInstance:UnlockAchievement", function(_, id)
         logic:on_achievement(to_text(param(id)))
@@ -1552,6 +1626,7 @@ function Game.install(logic, now)
             if ok then
                 blocked_stories[name] = clock()
                 story_block_until = clock() + 20
+                clear_delegate(player_controller(), "DelegateOnUnlockStory", "story")
                 log("Stopped the unlock of data log " .. name .. " (row set to None)")
             else
                 log("Could not stop the unlock of data log " .. name .. ": " .. tostring(err))

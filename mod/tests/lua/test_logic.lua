@@ -578,6 +578,20 @@ test("a data log pickup's unlock is stopped in a run only, and not for a log tha
     check(logic3:on_story("Slim_Ruins_01") ~= "block", "left alone when data log checks are off")
 end)
 
+test("a Data Log item can be pointed at a row for testing", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
+    game.preferred_log_rows = function() return { "Not_A_Log", "Superbot_Canyon_01" } end
+    receive(logic, rqap, { "Data Log" })
+    check(game.stories["Superbot_Canyon_01"], "the wanted log was unlocked")
+    check(logic.awarded_logs["Superbot_Canyon_01"], "and remembered as awarded")
+end)
+
+test("a stopped data log unlock hides its splash, which carries the row None", function()
+    local logic = setup({ data_log_checks = 1 })
+    check_eq(logic:on_splash("story", "None"), "hide", "None is hidden")
+    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "a log's splash is hidden")
+end)
+
 test("a data log pickup goes once its check is done, unless the log was sent from Archipelago", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     game.running = true
