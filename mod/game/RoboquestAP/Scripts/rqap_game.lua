@@ -1344,6 +1344,7 @@ end
 -- each key lies, so a stand-in can be placed where the game no longer spawns one (a key whose door is
 -- already open has no pickup, tests 5 and 6).
 local key_scan_at, key_scans_left = nil, 0
+local blocked_stories, story_block_until = {}, 0 -- data logs whose unlock was stopped, and until when
 local key_seen = {}
 local logic_ref = nil
 
@@ -1540,8 +1541,47 @@ function Game.install(logic, now)
             log(("Weapon card progress: %s +%s"):format(to_text(param(weapon)), tostring(param(multiplier))))
         end
     end)
+    -- A data log pickup's unlock is stopped at the source (test 11: hiding the splashes after the fact
+    -- did not work): the row is replaced by one that doesn't exist, so nothing is unlocked and nothing
+    -- is broadcast to the splash widgets. If the game unlocks the log anyway (AddEntryToCompendium with
+    -- the real row), the logic falls back to taking it back at the basecamp.
     add_hook(MODULE .. "APlayerController:UnlockStory", function(_, row)
-        logic:on_story(to_text(param(row)))
+        local name = to_text(param(row))
+        if logic:on_story(name) == "block" then
+            local ok, err = pcall(function() row:set(FName("None")) end)
+            if ok then
+                blocked_stories[name] = clock()
+                story_block_until = clock() + 20
+                log("Stopped the unlock of data log " .. name .. " (row set to None)")
+            else
+                log("Could not stop the unlock of data log " .. name .. ": " .. tostring(err))
+                logic:story_block_failed(name)
+            end
+        end
+    end)
+    add_hook(MODULE .. "AGameInstance:AddEntryToCompendium", function(_, name)
+        local ok, text = pcall(function() return to_text(param(name)) end)
+        if ok and text and not logic.granting and story_block_until > clock()
+            and (blocked_stories[text] or text == "None") then
+            log("Compendium entry added while a log unlock was stopped: " .. text)
+            if blocked_stories[text] then
+                blocked_stories[text] = nil
+                logic:story_block_failed(text)
+            end
+        end
+    end)
+    -- The capsule popup of a stopped unlock gets the missing row too.
+    add_hook(MODULE .. "StoryCapsuleEntryWidget:OnUnlockedStory", function(_, row)
+        if story_block_until > clock() and not logic.granting then
+            pcall(function() row:set(FName("None")) end)
+            log("Blocked the story capsule popup")
+        end
+    end)
+    add_hook(MODULE .. "StoryCapsuleEntryWidget:DisplayStory", function(_, row)
+        if story_block_until > clock() and not logic.granting then
+            pcall(function() row:set(FName("None")) end)
+            log("Blocked the story capsule display")
+        end
     end)
     -- Stage start. The first test showed Character_Player:OnMulticastLevelGenerationFinished never
     -- fires, so several candidates found in the object dump are hooked; the first to fire for a level

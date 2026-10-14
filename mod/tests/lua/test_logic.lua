@@ -490,7 +490,8 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     game.running = true
     logic:on_stage_start(false)
     game.stories["Slim_Ruins_01"] = true
-    logic:on_story("Slim_Ruins_01")
+    check_eq(logic:on_story("Slim_Ruins_01"), "block", "the game's unlock is stopped")
+    logic:story_block_failed("Slim_Ruins_01") -- ... and when that did not work, the log is taken back
     logic:tick(0)
     check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is a check")
     check(game.stories["Slim_Ruins_01"], "not reset during the stage (test 10 crashed 18 s after a reset)")
@@ -533,6 +534,7 @@ test("data logs are only reset once the basecamp has settled", function()
     logic:on_stage_start(false)
     game.stories["Slim_Ruins_01"] = true
     logic:on_story("Slim_Ruins_01")
+    logic:story_block_failed("Slim_Ruins_01")
     game.running = false -- back at the basecamp (test 11 crashed when the reset came in its first frame)
     for _ = 1, Logic.BASECAMP_SETTLE_TICKS - 1 do
         logic:tick(1)
@@ -545,10 +547,35 @@ test("data logs are only reset once the basecamp has settled", function()
     game.running = true
     logic:on_stage_start(false)
     logic:on_story("Slim_Ruins_01")
+    logic:story_block_failed("Slim_Ruins_01")
     logic:tick(2)
     game.running = false
     logic:tick(3)
     check(game.stories["Slim_Ruins_01"], "the wait starts again after a run")
+end)
+
+test("a data log pickup's unlock is stopped in a run only, and not for a log that was awarded", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    check_eq(logic:on_story("Slim_Ruins_01"), "block", "stopped in a run")
+    logic:tick(0)
+    check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is still a check")
+    check(not logic.revoke_stories["Slim_Ruins_01"], "nothing to take back when it was stopped")
+    receive(logic, rqap, { "Data Log" })
+    local row
+    for story in pairs(game.stories) do
+        row = story
+    end
+    check(row and logic.awarded_logs[row], "a log was awarded")
+    check(logic:on_story(row) ~= "block", "an awarded log is left alone")
+    local logic2, _, game2 = setup({ data_log_checks = 1 })
+    game2.running = false
+    check(logic2:on_story("Slim_Ruins_01") ~= "block", "not stopped outside a run")
+    check(logic2.revoke_stories["Slim_Ruins_01"], "taken back at the basecamp instead")
+    local logic3 = setup({ data_log_checks = 0 })
+    logic3.game.running = true
+    check(logic3:on_story("Slim_Ruins_01") ~= "block", "left alone when data log checks are off")
 end)
 
 test("a data log pickup goes once its check is done, unless the log was sent from Archipelago", function()

@@ -1076,6 +1076,9 @@ function Logic:granted_crystal_rows()
     return rows
 end
 
+-- Returns "block" when the game's unlock of this log should be stopped before it happens (the log
+-- comes from a Data Log item, so the pickup is only a check): the game layer then hands the unlock a row
+-- that doesn't exist, which also stops the splashes that follow it (test 11: hiding them failed).
 function Logic:on_story(row)
     if self.granting then
         return
@@ -1083,13 +1086,26 @@ function Logic:on_story(row)
     if self.awarded_logs[row] and not (self.game.in_run() and self.stage_upgrades) then
         return -- the game replays unlocked logs at the basecamp; that isn't finding the pickup
     end
+    local block = false
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
     elseif self.ids.DATA_LOG[row] and self:option("data_log_checks", 0) ~= 0 then
         -- Test 8: the pickup is a check; the log itself comes from a Data Log item, not from the pickup.
-        self.revoke_stories[row] = true
+        if self.game.in_run() and not self.no_story_block then
+            block = true
+        else
+            self.revoke_stories[row] = true
+        end
     end
     self:check(self.ids.DATA_LOG[row])
+    return block and "block" or nil
+end
+
+-- The unlock of a log could not be stopped: it is taken back at the basecamp instead.
+function Logic:story_block_failed(row)
+    self:log("The unlock of data log " .. row .. " was not stopped; it will be taken back at the basecamp")
+    self.no_story_block = true -- the next ones are taken back the same way
+    self.revoke_stories[row] = true
 end
 
 -- A data log pickup that is in the level: true if it should go. Its check is done and the log was not
