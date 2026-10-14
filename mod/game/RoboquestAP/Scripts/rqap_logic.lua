@@ -23,6 +23,7 @@ Logic.RANK_GIVE_UP = 15
 Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 -- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
 Logic.SCAN_EVERY_TICKS = 8
+Logic.BASECAMP_SETTLE_TICKS = 48 -- 12 s at the basecamp before data logs are reset (test 11 crashed in its first frame)
 -- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
 Logic.ITEM_GIVE_UP_TRIES = 40
 Logic.FILLER_GIVE_UP_TRIES = 120
@@ -81,6 +82,8 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.regranted = {}      -- grants made again because the save lost them
+    self.camp_ticks = 0      -- ticks since the player has been at the basecamp
+    self.settle_ticks = Logic.BASECAMP_SETTLE_TICKS
     self.filler_failures = {} -- item index -> failed tries to give it
     self.grant_errors = {}    -- error message -> times it was logged
     self.verify_grants = false
@@ -176,6 +179,11 @@ function Logic:tick(now)
             self:scan()
         end
         self.verify_grants = self.ticks_since_scan == 0
+        if not self.game.in_run() and (not self.game.at_basecamp or self.game.at_basecamp()) then
+            self.camp_ticks = self.camp_ticks + 1
+        else
+            self.camp_ticks = 0
+        end
         self:apply_revocations()
         self:apply_save_revocations()
         self:sync_grants()
@@ -1446,8 +1454,10 @@ function Logic:apply_save_revocations()
         self.revoke_classes = {}
         self:revoke_from_save(pending, self.game.remove_class, "class")
     end
-    if next(self.revoke_stories) and not self.game.in_run() then
-        -- At the basecamp only (see A.reset_stories): clear the logs and unlock the awarded ones again.
+    if next(self.revoke_stories) and not self.game.in_run() and self.camp_ticks >= self.settle_ticks then
+        -- At the basecamp only (see A.reset_stories), once it has settled: test 11 crashed when the reset
+        -- and the unlock came in the first frame of the basecamp, while the player and HUD were loading.
+        -- Clear the logs and unlock the awarded ones again.
         local keep = {}
         for row in pairs(self.awarded_logs) do
             keep[#keep + 1] = row

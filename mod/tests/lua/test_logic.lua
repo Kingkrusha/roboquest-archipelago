@@ -486,6 +486,7 @@ test("data log filler unlocks a log; its pickup stays a check", function()
 end)
 test("a data log pickup is a check and the log is taken back at the basecamp unless it was awarded", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
+    logic.settle_ticks = 0
     game.running = true
     logic:on_stage_start(false)
     game.stories["Slim_Ruins_01"] = true
@@ -515,6 +516,7 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     check(not game.stories["Slim_Ruins_01"], "a picked up one goes")
     -- With the checks off the pickup keeps its vanilla effect.
     local logic2, _, game2 = setup({ data_log_checks = 0 })
+    logic2.settle_ticks = 0
     game2.running = true
     logic2:on_stage_start(false)
     game2.stories["Slim_Ruins_01"] = true
@@ -523,6 +525,30 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     logic2:tick(0)
     check(game2.stories["Slim_Ruins_01"], "kept when data log checks are off")
     check_eq(logic2:on_splash("story", "Slim_Ruins_01"), nil, "splash shown when checks are off")
+end)
+
+test("data logs are only reset once the basecamp has settled", function()
+    local logic, _, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    game.stories["Slim_Ruins_01"] = true
+    logic:on_story("Slim_Ruins_01")
+    game.running = false -- back at the basecamp (test 11 crashed when the reset came in its first frame)
+    for _ = 1, Logic.BASECAMP_SETTLE_TICKS - 1 do
+        logic:tick(1)
+    end
+    check(game.stories["Slim_Ruins_01"], "not reset while the basecamp loads")
+    logic:tick(1)
+    check(not game.stories["Slim_Ruins_01"], "reset once it has settled")
+    -- A new run and a return starts the wait again.
+    game.stories["Slim_Ruins_01"] = true
+    game.running = true
+    logic:on_stage_start(false)
+    logic:on_story("Slim_Ruins_01")
+    logic:tick(2)
+    game.running = false
+    logic:tick(3)
+    check(game.stories["Slim_Ruins_01"], "the wait starts again after a run")
 end)
 
 test("a data log pickup goes once its check is done, unless the log was sent from Archipelago", function()

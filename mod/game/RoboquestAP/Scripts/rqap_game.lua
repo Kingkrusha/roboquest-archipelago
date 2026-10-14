@@ -1395,35 +1395,68 @@ end
 
 -- The scan of data log pickups in the level, for when neither setter hook fires: the row name is read
 -- from the actor (property name not confirmed, so a few are tried and the one that works is logged).
-local STORY_ROW_PROPERTIES = { "StoryRowName", "RowName", "StoryRow", "StoryName" }
+local STORY_ROW_PROPERTIES = { "StoryRowName", "RowName", "StoryRow", "StoryName", "Story" }
+-- FindAllOf("InteractiveStory") found nothing in test 11 (as with "Interactive"): the Blueprint class is looked up.
+local STORY_PICKUP_CLASSES = { "BP_Interactive_Story_C", "InteractiveStory" }
 local story_property_logged = false
-local function scan_story_pickups()
-    local ok, actors = pcall(FindAllOf, "InteractiveStory")
-    if not ok or type(actors) ~= "table" then
+local story_properties_listed = false
+
+-- The property names of an actor's class and its parents, logged once (the row name property is not confirmed).
+local function list_story_properties(actor)
+    if story_properties_listed then
         return
     end
-    for _, actor in ipairs(actors) do
-        if valid(actor) then
-            local name
-            for _, property in ipairs(STORY_ROW_PROPERTIES) do
-                local ok_read, value = pcall(function() return actor[property] end)
-                if ok_read and value ~= nil then
-                    local ok_text, text = pcall(to_text, value)
-                    if ok_text and text and text ~= "" and text ~= "None" then
-                        name = text
-                        if not story_property_logged then
-                            story_property_logged = true
-                            log("Data log pickup row read from the property " .. property)
+    story_properties_listed = true
+    local names = {}
+    pcall(function()
+        local class = actor:GetClass()
+        for _ = 1, 4 do
+            if not class or not valid(class) then
+                break
+            end
+            class:ForEachProperty(function(property)
+                names[#names + 1] = tostring(property:GetFName():ToString())
+            end)
+            class = class:GetSuperStruct()
+        end
+    end)
+    log("Data log pickup properties: " .. table.concat(names, ", "))
+end
+
+local function scan_story_pickups()
+    local found = 0
+    for _, class in ipairs(STORY_PICKUP_CLASSES) do
+        local ok, actors = pcall(FindAllOf, class)
+        if ok and type(actors) == "table" then
+            for _, actor in ipairs(actors) do
+                if valid(actor) then
+                    found = found + 1
+                    list_story_properties(actor)
+                    local name
+                    for _, property in ipairs(STORY_ROW_PROPERTIES) do
+                        local ok_read, value = pcall(function() return actor[property] end)
+                        if ok_read and value ~= nil then
+                            local ok_text, text = pcall(to_text, value)
+                            if ok_text and text and text ~= "" and text ~= "None" then
+                                name = text
+                                if not story_property_logged then
+                                    story_property_logged = true
+                                    log("Data log pickup row read from the property " .. property)
+                                end
+                                break
+                            end
                         end
-                        break
+                    end
+                    if name then
+                        Game.handle_story_pickup(actor, name, "scan")
+                    elseif not story_property_logged then
+                        story_property_logged = true
+                        log("Data log pickup found, but its row name could not be read")
                     end
                 end
             end
-            if name then
-                Game.handle_story_pickup(actor, name, "scan")
-            elseif not story_property_logged then
-                story_property_logged = true
-                log("Data log pickup found, but its row name could not be read")
+            if found > 0 then
+                break
             end
         end
     end
