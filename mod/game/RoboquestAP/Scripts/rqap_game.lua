@@ -719,10 +719,23 @@ local SPLASH = {
 }
 
 local splash_states_logged = 0
+local bound_widget -- defined with the delegate code below
+local broadcast_splash -- defined with the delegate code below
+local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
 function A.show_unlock(kind, value)
-    local widget, why = unlock_widget()
+    -- A class or crystal splash is what the game does itself: its delegate is broadcast, so every listener
+    -- (the text, the big class screen) is called the way a pickup does it.
+    if (kind == "class" or kind == "crystal") and broadcast_splash(kind, value) then
+        return true
+    end
+    local widget = bound_widget(kind)
+    local source = widget and "listener" or "player"
+    local why
+    if not widget then
+        widget, why = unlock_widget()
+    end
     if not widget or not SPLASH[kind] then
         log("No unlock splash for " .. kind .. " " .. tostring(value) .. ": " .. tostring(why or "unknown kind"))
         return false
@@ -737,10 +750,11 @@ function A.show_unlock(kind, value)
             local ok_read, result = pcall(fn)
             return ok_read and tostring(result) or ("(" .. tostring(result) .. ")")
         end
-        log(("Splash widget %s after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
-            read(function() return widget:GetClass():GetFName():ToString() end), kind, tostring(value),
+        log(("Splash widget %s (%s) after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
+            read(function() return widget:GetClass():GetFName():ToString() end), source, kind, tostring(value),
             read(function() return widget:GetVisibility() end), read(function() return widget:IsVisible() end),
             read(function() return widget:IsInViewport() end), read(function() return widget:GetRenderOpacity() end)))
+        splash_checks[#splash_checks + 1] = { at = clock() + 1.0, widget = widget, kind = kind, value = value }
     end
     return ok
 end
@@ -1535,11 +1549,31 @@ end
 
 local restore_stale_delegates -- defined with the delegate code below
 
+-- The widget of the mod's own splash a second after the call (the state right after the call is
+-- misleading: the splash widget is collapsed until its animation starts).
+local function look_at_splashes()
+    for index = #splash_checks, 1, -1 do
+        local check = splash_checks[index]
+        if clock() >= check.at then
+            table.remove(splash_checks, index)
+            local function read(fn)
+                local ok, result = pcall(fn)
+                return ok and tostring(result) or ("(" .. tostring(result) .. ")")
+            end
+            log(("Splash widget 1 s after %s %s: visibility %s, visible %s, in viewport %s"):format(check.kind,
+                tostring(check.value), read(function() return check.widget:GetVisibility() end),
+                read(function() return check.widget:IsVisible() end), read(function() return check.widget:IsInViewport() end)))
+            log_visible_widgets("splash " .. check.kind)
+        end
+    end
+end
+
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     update_hiding()
     restore_stale_delegates()
+    look_at_splashes()
     if key_scan_at and clock() >= key_scan_at then
         key_scans_left = key_scans_left - 1
         key_scan_at = key_scans_left > 0 and clock() + 12 or nil
@@ -1554,17 +1588,19 @@ end
 -- missing row (test 12) or hiding the widgets (tests 3-11) still left the text and sound; clearing the
 -- delegate's listeners just before the game's own unlock call removes the splash for good (test 13), but
 -- it also removed the splashes the mod wants (the Recon class received from Archipelago), so the listeners
--- are put back after the unlock call. EXPERIMENTAL: how a delegate's listeners are read and added again
--- from Lua is not confirmed; what works is logged, and a delegate that can't be restored stays cleared.
-local DELEGATE_LISTENERS = {
-    story = { { "UnlockTextWidget", "OnUnlockedStory" }, { "StoryCapsuleEntryWidget", "OnUnlockedStory" } },
-    class = { { "UnlockTextWidget", "OnUnlockedClass" } },
-    artefact = { { "UnlockTextWidget", "OnUnlockedArtefact" } },
-    reward = { { "UnlockTextWidget", "OnUnlockedPermanentReward" } },
-    crystal = { { "UnlockTextWidget", "OnUnlockedCrystal" } },
+-- are put back after the unlock call. Test 14: `delegate:GetBindings()` lists them (entries with Object and
+-- FunctionName; the story delegate had 3, the reward delegate 2), and putting back the two widgets the mod
+-- guessed lost the others and was followed by a crash in the game's own reward splash. The bindings are
+-- now read before the clear and every one of them is added again with `delegate:Add(Object, FName)`.
+local DELEGATES = {
+    story = { owner = "controller", property = "DelegateOnUnlockStory", handler = "OnUnlockedStory" },
+    class = { owner = "player", property = "DelegateOnUnlockClass", handler = "OnUnlockedClass" },
+    artefact = { owner = "player", property = "DelegateUnlockArtefact", handler = "OnUnlockedArtefact" },
+    reward = { owner = "player", property = "DelegateOnUnlockPermanentReward", handler = "OnUnlockedPermanentReward" },
+    crystal = { owner = "player", property = "DelegateOnUnlockCrystal", handler = "OnUnlockedCrystal" },
 }
 local delegate_logged = {}
-local suppressed = {}        -- label -> { owner =, property = } for the unlock call in progress
+local suppressed = {}        -- label -> { owner =, property =, bindings = } for the unlock call in progress
 local delegate_stuck = {}    -- label -> true once a delegate could not be restored
 
 local function log_once(key, text)
@@ -1591,54 +1627,64 @@ local function probe_delegate(delegate, label)
     log(("Delegate %s methods: %s"):format(label, #found > 0 and table.concat(found, ", ") or "(none found)"))
 end
 
--- What the delegate's listeners look like when read from Lua (logged once), so the next test shows how
--- to put them back exactly instead of by guessing the widgets.
-local function describe_bindings(delegate, label)
-    if delegate_logged[label .. ":bindings"] then
-        return
-    end
-    delegate_logged[label .. ":bindings"] = true
+-- The delegate's listeners as { object =, name = } (function name as text). nil, why when unreadable.
+local function read_bindings(delegate)
     local ok, result = pcall(function() return delegate:GetBindings() end)
     if not ok then
-        log(("Delegate %s bindings: unreadable (%s)"):format(label, tostring(result)))
-        return
+        return nil, tostring(result)
     end
-    local parts = {}
-    if type(result) == "table" then
-        for index, entry in ipairs(result) do
-            local text = tostring(entry)
-            if type(entry) == "table" then
-                text = ""
-                for key, value in pairs(entry) do
-                    text = text .. tostring(key) .. "=" .. tostring(value) .. " "
-                end
-            end
-            parts[#parts + 1] = text
-            if index >= 6 then
-                break
-            end
+    if type(result) ~= "table" then
+        return nil, "GetBindings returned " .. type(result)
+    end
+    local bindings = {}
+    for _, entry in ipairs(result) do
+        local ok_entry, object, name = pcall(function()
+            local fn = entry.FunctionName
+            return entry.Object, (type(fn) == "string") and fn or fn:ToString()
+        end)
+        if not ok_entry or object == nil or not name then
+            return nil, "unreadable binding: " .. tostring(object)
         end
-        log(("Delegate %s bindings: %d (%s)"):format(label, #result, table.concat(parts, "; ")))
-    else
-        log(("Delegate %s bindings: %s %s"):format(label, type(result), tostring(result)))
+        bindings[#bindings + 1] = { object = object, name = name }
     end
+    return bindings
+end
+
+local function describe(bindings)
+    local parts = {}
+    for _, binding in ipairs(bindings) do
+        parts[#parts + 1] = widget_class_name(binding.object) .. ":" .. binding.name
+    end
+    return table.concat(parts, ", ")
 end
 
 local function suppress_delegate(owner, property, label)
     if delegate_stuck[label] or not valid(owner) then
         return false
     end
+    if suppressed[label] then
+        -- Cleared already by a call that has not been undone yet; its listeners are the ones to give back.
+        suppressed[label].at = clock()
+        suppressed[label].ready_at = nil
+        return true
+    end
+    local entry = { owner = owner, property = property, at = clock() }
     local ok, err = pcall(function()
         local delegate = owner[property]
         if delegate == nil then
             error("no such property")
         end
         probe_delegate(delegate, label)
-        describe_bindings(delegate, label)
+        local bindings, why = read_bindings(delegate)
+        if not bindings then
+            error("can't read the listeners (" .. tostring(why) .. "), so they could not be put back")
+        end
+        log_once(label .. ":bindings", ("Delegate %s bindings: %d (%s)"):format(label, #bindings, describe(bindings)))
+        entry.bindings = bindings
         delegate:Clear()
     end)
     if ok then
-        suppressed[label] = { owner = owner, property = property, at = clock() }
+        suppressed[label] = entry
         log_once(label .. ":ok", "Cleared the listeners of the " .. label .. " delegate")
     else
         log_once(label .. ":err", "Could not clear the " .. label .. " delegate: " .. tostring(err))
@@ -1646,13 +1692,47 @@ local function suppress_delegate(owner, property, label)
     return ok
 end
 
--- The widget a listener entry stands for (the HUD's unlock splash, or the story capsule popup).
-local function listener_object(class_name)
-    if class_name == "UnlockTextWidget" then
-        return (unlock_widget())
+-- The widget behind a splash: the object the game's own delegate calls (test 14: the widget the player
+-- hands out is not the one on screen, so the mod's own splash call went to a hidden widget).
+bound_widget = function(kind)
+    local delegate = DELEGATES[kind]
+    if not delegate or suppressed[kind] then
+        return nil
     end
-    local ok, object = pcall(FindFirstOf, class_name)
-    return (ok and valid(object)) and object or nil
+    local owner = delegate.owner == "controller" and player_controller() or local_player()
+    if not valid(owner) then
+        return nil
+    end
+    local ok, bindings = pcall(function() return (read_bindings(owner[delegate.property])) end)
+    if not ok or not bindings then
+        return nil
+    end
+    log_once(kind .. ":bindings", ("Delegate %s bindings: %d (%s)"):format(kind, #bindings, describe(bindings)))
+    for _, binding in ipairs(bindings) do
+        if binding.name == delegate.handler and valid(binding.object) then
+            return binding.object
+        end
+    end
+    return nil
+end
+
+broadcast_splash = function(kind, value)
+    local delegate = DELEGATES[kind]
+    if not delegate or suppressed[kind] or delegate_stuck[kind] then
+        return false
+    end
+    local owner = delegate.owner == "controller" and player_controller() or local_player()
+    if not valid(owner) then
+        return false
+    end
+    local ok, err = pcall(function() owner[delegate.property]:Broadcast(FName(value)) end)
+    if ok then
+        log(("Broadcast the %s splash for %s"):format(kind, tostring(value)))
+    else
+        log_once("broadcast:" .. kind, ("Could not broadcast the %s splash (%s); calling the widget instead"):format(kind,
+            tostring(err)))
+    end
+    return ok
 end
 
 -- Puts the listeners back once the game's unlock call is done.
@@ -1662,35 +1742,33 @@ local function restore_delegate(label)
         return
     end
     suppressed[label] = nil
-    local restored = 0
-    local failure
-    for _, listener in ipairs(DELEGATE_LISTENERS[label] or {}) do
-        local object = listener_object(listener[1])
-        if object then
-            local added = false
-            for _, attempt in ipairs({
-                function(d) d:Add(object, FName(listener[2])) end,
-                function(d) d:Add(object, listener[2]) end,
-                function(d) d:AddUnique(object, FName(listener[2])) end,
-            }) do
-                local ok, err = pcall(function() attempt(entry.owner[entry.property]) end)
-                if ok then
-                    added = true
-                    break
-                end
-                failure = err
-            end
-            if added then
+    local restored, failure = 0, nil
+    for _, binding in ipairs(entry.bindings or {}) do
+        if valid(binding.object) then
+            local ok, err = pcall(function()
+                entry.owner[entry.property]:Add(binding.object, FName(binding.name))
+            end)
+            if ok then
                 restored = restored + 1
+            else
+                failure = err
             end
         end
     end
-    if restored > 0 then
-        log_once(label .. ":restored", ("Put the %s listeners back (%d)"):format(label, restored))
+    local wanted = #(entry.bindings or {})
+    local ok_now, now_bound = pcall(function() return (read_bindings(entry.owner[entry.property])) end)
+    if not ok_now then
+        now_bound = nil
+    end
+    if restored == wanted and now_bound and #now_bound == wanted then
+        log_once(label .. ":restored", ("Put the %s listeners back (%d of %d): %s"):format(label, restored, wanted,
+            describe(now_bound)))
     else
-        delegate_stuck[label] = true
-        log_once(label .. ":stuck", "Could not put the " .. label .. " listeners back (" .. tostring(failure)
-            .. "); that delegate stays cleared")
+        log(("Put back %d of %d %s listeners (%s bound now)%s"):format(restored, wanted, label,
+            now_bound and tostring(#now_bound) or "?", failure and (" (" .. tostring(failure) .. ")") or ""))
+        if restored == 0 then
+            delegate_stuck[label] = true
+        end
     end
 end
 
@@ -1717,18 +1795,26 @@ end
 -- Stopping the unlock of a data log also removed the pickup's sound (test 13: "completely silent"), so the
 -- pickup's own interaction sound is played. EXPERIMENTAL: which property holds it is not confirmed.
 local function story_pickup_actor(row)
-    local ok, actors = pcall(FindAllOf, "BP_Interactive_Story_C")
-    if ok and type(actors) == "table" then
-        for _, actor in ipairs(actors) do
-            if valid(actor) then
-                local ok_row, value = pcall(function() return to_text(actor.StoryRowName) end)
-                if ok_row and value == row then
-                    return actor
+    local any
+    for _, class in ipairs(STORY_PICKUP_CLASSES) do
+        local ok, actors = pcall(FindAllOf, class)
+        if ok and type(actors) == "table" then
+            for _, actor in ipairs(actors) do
+                if valid(actor) then
+                    any = any or actor
+                    for _, property in ipairs(STORY_ROW_PROPERTIES) do
+                        local ok_row, value = pcall(function() return to_text(actor[property]) end)
+                        if ok_row and value == row then
+                            return actor, true
+                        end
+                    end
                 end
             end
         end
     end
-    return nil
+    -- Test 14: the actor of Reporter_Canyon_01 was not found by its row; the pickups share one sound, so
+    -- any pickup of the class will do.
+    return any, false
 end
 
 local function play_sound(sound)
@@ -1741,10 +1827,13 @@ end
 
 local pickup_sound_logged = {}
 local function play_pickup_sound(row)
-    local actor = story_pickup_actor(row)
+    local actor, exact = story_pickup_actor(row)
     if not actor then
-        log_once("sound:actor", "Pickup sound: the pickup actor of " .. row .. " was not found")
+        log_once("sound:actor", "Pickup sound: no data log pickup actor found for " .. row)
         return false
+    end
+    if not exact then
+        log_once("sound:other", "Pickup sound: the pickup actor of " .. row .. " was not found, using another one")
     end
     for _, property in ipairs({ "InteractSoundLoaded", "InteractSound" }) do
         local ok_get, sound = pcall(function()
