@@ -404,6 +404,19 @@ function A.grant_wrench(amount)
     return grew(gi_before, gi_after) or grew(player_before, player_after)
 end
 
+-- Takes wrenches away again (the game spends them the same way). True if a count went down.
+function A.take_wrenches(amount)
+    local gi_before, player_before = wrench_amounts()
+    call("UpdateWrenchAmount", game_instance(), "UpdateWrenchAmount", -amount, "Archipelago")
+    local gi_after, player_after = wrench_amounts()
+    log(("Wrenches taken back: game %s -> %s, player %s -> %s"):format(tostring(gi_before), tostring(gi_after),
+        tostring(player_before), tostring(player_after)))
+    local function fell(before, after)
+        return before ~= nil and after ~= nil and after < before
+    end
+    return fell(gi_before, gi_after) or fell(player_before, player_after)
+end
+
 -- Power cells are "tickets" in the game's code (Character_Player.CurrentTicket, found in the object
 -- dump after test 10). OnGrantPowerCell(Amount: float) only plays the pickup feedback, so test 9's
 -- power cells showed a message and left the count alone. AddTicket(amount, bStarting) adds them; the
@@ -721,10 +734,18 @@ local SPLASH = {
 local splash_states_logged = 0
 local bound_widget -- defined with the delegate code below
 local broadcast_splash -- defined with the delegate code below
+local reset_splash_state, release_widget -- defined with the hiding code below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
 function A.show_unlock(kind, value)
+    -- Test 15: no splash of the mod's own was ever seen after the mod had hidden one; whatever the
+    -- hiding left on the widgets is undone first.
+    reset_splash_state()
+    local target = bound_widget(kind)
+    if target then
+        release_widget(target)
+    end
     -- A class or crystal splash is what the game does itself: its delegate is broadcast, so every listener
     -- (the text, the big class screen) is called the way a pickup does it.
     if (kind == "class" or kind == "crystal") and broadcast_splash(kind, value) then
@@ -762,7 +783,7 @@ end
 -- Hiding a splash. The game loads a splash's effects before it appears, so telling it to hide when
 -- it is asked for is too early (test 3). Instead the widget is made invisible then and kept so while
 -- the splash plays; if the game's display call (DisplayNotify) can be hooked, it is done there too.
-local HIDE_SECONDS = 7
+local HIDE_SECONDS = 15 -- test 15: a hidden reward splash came back several seconds after 7 s
 local PENDING_SECONDS = 20
 local LAYOUT = { artefact = 0, class = 1, crystal = 2, collectable = 5 } -- EUnlockLayout; rewards vary
 local hide = {
@@ -904,6 +925,22 @@ local function end_hiding(hide_me)
         pcall(function() widget:SetRenderOpacity(1.0) end)
     end
     hide.widget, hide.visibility = nil, nil
+end
+
+reset_splash_state = function()
+    if hide.widget then
+        end_hiding(false)
+    end
+end
+
+-- Gives one widget back what the hiding took from it (it may be among the widgets kept hidden).
+release_widget = function(widget)
+    local kept = hide.kept[address(widget)]
+    if kept then
+        hide.kept[address(widget)] = nil
+        pcall(function() widget:SetVisibility(kept.visibility) end)
+    end
+    pcall(function() widget:SetRenderOpacity(1.0) end)
 end
 
 local story_widgets_logged = false
@@ -1560,9 +1597,11 @@ local function look_at_splashes()
                 local ok, result = pcall(fn)
                 return ok and tostring(result) or ("(" .. tostring(result) .. ")")
             end
-            log(("Splash widget 1 s after %s %s: visibility %s, visible %s, in viewport %s"):format(check.kind,
-                tostring(check.value), read(function() return check.widget:GetVisibility() end),
-                read(function() return check.widget:IsVisible() end), read(function() return check.widget:IsInViewport() end)))
+            log(("Splash widget %s %s s after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
+                read(function() return check.widget:GetClass():GetFName():ToString() end), check.after or 1,
+                check.kind, tostring(check.value), read(function() return check.widget:GetVisibility() end),
+                read(function() return check.widget:IsVisible() end), read(function() return check.widget:IsInViewport() end),
+                read(function() return check.widget:GetRenderOpacity() end)))
             log_visible_widgets("splash " .. check.kind)
         end
     end
@@ -1728,6 +1767,11 @@ broadcast_splash = function(kind, value)
     local ok, err = pcall(function() owner[delegate.property]:Broadcast(FName(value)) end)
     if ok then
         log(("Broadcast the %s splash for %s"):format(kind, tostring(value)))
+        local widget = bound_widget(kind)
+        if widget and #splash_checks < 12 then
+            splash_checks[#splash_checks + 1] = { at = clock() + 0.3, after = 0.3, widget = widget, kind = kind, value = value }
+            splash_checks[#splash_checks + 1] = { at = clock() + 2.5, after = 2.5, widget = widget, kind = kind, value = value }
+        end
     else
         log_once("broadcast:" .. kind, ("Could not broadcast the %s splash (%s); calling the widget instead"):format(kind,
             tostring(err)))
@@ -1825,27 +1869,64 @@ local function play_sound(sound)
     statics:PlaySound2D(player_controller(), sound, 1.0, 1.0, 0.0, nil, nil, true)
 end
 
-local pickup_sound_logged = {}
-local function play_pickup_sound(row)
+-- A sound property of an object as a loaded sound: the value itself, its Get() when it is a soft reference,
+-- and as a last resort a blocking load. Test 15: InteractSound was a userdata that was not a valid object
+-- (an asset that is not loaded), InteractSoundLoaded was null.
+local function resolve_sound(owner, property)
+    local ok_get, value = pcall(function() return owner[property] end)
+    if not ok_get or value == nil then
+        return nil, "unreadable (" .. tostring(value) .. ")"
+    end
+    if type(value) ~= "userdata" and type(value) ~= "table" then
+        return nil, "is " .. type(value)
+    end
+    if valid(value) then
+        return value
+    end
+    for _, method in ipairs({ "Get", "get" }) do
+        local ok_call, loaded = pcall(function() return value[method](value) end)
+        if ok_call and valid(loaded) then
+            return loaded
+        end
+    end
+    local ok_load, loaded = pcall(function()
+        local library = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
+        return library:LoadAsset_Blocking(value)
+    end)
+    if ok_load and valid(loaded) then
+        return loaded
+    end
+    local ok_text, text = pcall(function() return value:ToString() end)
+    return nil, "not loaded" .. (ok_text and (": " .. tostring(text)) or "") .. (ok_load and "" or (" (load failed: " .. tostring(loaded) .. ")"))
+end
+
+-- The sounds to try: the pickup's own, then the unlock splash's (the sound that came with the splash in
+-- tests 11 and 12, which is what the pickup should still play).
+local function sound_sources(row)
+    local sources = {}
     local actor, exact = story_pickup_actor(row)
     if not actor then
         log_once("sound:actor", "Pickup sound: no data log pickup actor found for " .. row)
-        return false
+    else
+        if not exact then
+            log_once("sound:other", "Pickup sound: the pickup actor of " .. row .. " was not found, using another one")
+        end
+        sources[#sources + 1] = { actor, "InteractSoundLoaded" }
+        sources[#sources + 1] = { actor, "InteractSound" }
     end
-    if not exact then
-        log_once("sound:other", "Pickup sound: the pickup actor of " .. row .. " was not found, using another one")
+    local widget = (bound_widget("story")) or (unlock_widget())
+    if widget then
+        sources[#sources + 1] = { widget, "UnlockedSoundLoaded" }
+        sources[#sources + 1] = { widget, "UnlockedSound" }
     end
-    for _, property in ipairs({ "InteractSoundLoaded", "InteractSound" }) do
-        local ok_get, sound = pcall(function()
-            local value = actor[property]
-            if value ~= nil and type(value) == "userdata" and value.get then
-                value = value:get()
-            elseif value ~= nil and type(value) == "userdata" and value.Get then
-                value = value:Get()
-            end
-            return value
-        end)
-        if ok_get and valid(sound) then
+    return sources
+end
+
+local function play_pickup_sound(row)
+    for _, source in ipairs(sound_sources(row)) do
+        local owner, property = source[1], source[2]
+        local sound, why = resolve_sound(owner, property)
+        if sound then
             local ok, err = pcall(play_sound, sound)
             log_once("sound:" .. property .. (ok and ":ok" or ":err"), ok
                 and ("Played the pickup sound from " .. property)
@@ -1853,9 +1934,8 @@ local function play_pickup_sound(row)
             if ok then
                 return true
             end
-        elseif not pickup_sound_logged[property] then
-            pickup_sound_logged[property] = true
-            log(("Pickup sound: %s is %s%s"):format(property, type(sound), ok_get and "" or (" (" .. tostring(sound) .. ")")))
+        else
+            log_once("sound:" .. property .. ":why", "Pickup sound: " .. property .. " " .. tostring(why))
         end
     end
     return false
@@ -2006,8 +2086,8 @@ function Game.install(logic, now)
             local widget = param(context)
             if entry and valid(widget) then
                 start_hiding(widget, entry)
-            elseif not entry and hide.widget then
-                end_hiding(false) -- a splash that should be seen
+            elseif not entry then
+                reset_splash_state() -- a splash that should be seen
             end
             entry = nil
         end)

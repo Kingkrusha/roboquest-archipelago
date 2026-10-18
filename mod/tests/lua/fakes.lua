@@ -137,6 +137,7 @@ function fakes.game()
     function game.create_meta_reward(row) game.meta[#game.meta + 1] = row; return true end
     function game.grant_wrench(n) game.wrenches = game.wrenches + n; return true end
     function game.wrench_amount() return game.wrenches end
+    function game.take_wrenches(n) game.wrenches = game.wrenches - n; return true end
     function game.grant_power_cells(n) game.power_cells = game.power_cells + n; return true end
     game.item_rarities = {}
     function game.give_random_item(rarity)

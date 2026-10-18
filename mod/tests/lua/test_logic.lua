@@ -845,3 +845,33 @@ test("wrenches: multiplier on what the game gives in a run, bonus for bosses", f
     plain_logic:tick(0)
     check_eq(plain.wrenches, 10, "no multiplier without the option")
 end)
+
+test("the wrenches a data log pickup pays are taken back; the log pays them when it arrives", function()
+    local logic, _, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    game.wrenches = 20
+    logic:tick(10)
+    check_eq(logic:on_story("Slim_Ruins_01"), "block", "stopped")
+    logic:tick(10.25)
+    check_eq(game.wrenches, 20, "nothing paid yet, nothing taken")
+    game.wrenches = 23 -- the pickup's own reward
+    logic:tick(10.5)
+    check_eq(game.wrenches, 20, "the 3 wrenches are taken back")
+    game.wrenches = 25 -- an enemy drop afterwards
+    logic:tick(11)
+    check_eq(game.wrenches, 25, "only once")
+end)
+
+test("a data log pickup that paid nothing within the wait takes nothing back", function()
+    local logic, _, game = setup({ data_log_checks = 1 })
+    game.running = true
+    logic:on_stage_start(false)
+    game.wrenches = 20
+    logic:tick(10)
+    logic:on_story("Slim_Ruins_01")
+    logic:tick(16)
+    game.wrenches = 30
+    logic:tick(16.25)
+    check_eq(game.wrenches, 30, "too late to be the pickup's")
+end)

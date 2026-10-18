@@ -24,6 +24,9 @@ Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 -- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
 Logic.SCAN_EVERY_TICKS = 8
 Logic.BASECAMP_SETTLE_TICKS = 48 -- 12 s at the basecamp before data logs are reset (test 11 crashed in its first frame)
+local DATA_LOG_WRENCHES = 3     -- what a data log pays
+local DATA_LOG_WRENCH_WAIT = 5  -- seconds after a stopped pickup unlock in which its wrenches are taken back
+
 -- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
 Logic.ITEM_GIVE_UP_TRIES = 40
 Logic.FILLER_GIVE_UP_TRIES = 120
@@ -228,6 +231,7 @@ function Logic:tick(now)
             self:reset_table_edits()
         end
         self.was_at_camp = at_camp
+        self:cancel_pickup_wrenches()
         self:watch_wrenches()
         self:apply_rank_bonus(now or 0)
         self:apply_descriptions()
@@ -1106,8 +1110,35 @@ function Logic:on_story(row)
             self.revoke_stories[row] = true
         end
     end
+    if block and self.game.take_wrenches and self.game.wrench_amount then
+        -- The pickup pays the log's wrenches by itself; they belong to the log, which comes from the item.
+        self.pickup_wrenches = { base = self.game.wrench_amount(), until_at = (self.now or 0) + DATA_LOG_WRENCH_WAIT }
+    end
     self:check(self.ids.DATA_LOG[row])
     return block and "block" or nil
+end
+
+-- Test 15: a data log pays 3 wrenches when its pickup is grabbed and 3 more when the log arrives as an
+-- item. The pickup is only a check, so the wrenches it paid are taken back (up to what came in right after it).
+function Logic:cancel_pickup_wrenches()
+    local pending = self.pickup_wrenches
+    if not pending then
+        return
+    end
+    if (self.now or 0) > pending.until_at or not pending.base then
+        self.pickup_wrenches = nil
+        return
+    end
+    local amount = self.game.wrench_amount and self.game.wrench_amount()
+    if not amount or amount <= pending.base then
+        return -- not paid yet
+    end
+    self.pickup_wrenches = nil
+    local owed = math.min(amount - pending.base, DATA_LOG_WRENCHES)
+    if self:grant(function() return self.game.take_wrenches(owed) end) then
+        self:log(("Took back the %d wrenches of a data log pickup (the log pays them when it arrives)"):format(owed))
+        self.last_wrenches = nil -- not a pickup
+    end
 end
 
 -- The unlock of a log could not be stopped: it is taken back at the basecamp instead.
