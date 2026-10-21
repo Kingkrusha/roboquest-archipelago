@@ -734,6 +734,7 @@ local SPLASH = {
 local splash_states_logged = 0
 local bound_widget -- defined with the delegate code below
 local broadcast_splash -- defined with the delegate code below
+local show_class_screen -- defined with the delegate code below
 local reset_splash_state, release_widget -- defined with the hiding code below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
@@ -748,6 +749,9 @@ function A.show_unlock(kind, value)
     end
     -- A class or crystal splash is what the game does itself: its delegate is broadcast, so every listener
     -- (the text, the big class screen) is called the way a pickup does it.
+    if kind == "class" then
+        show_class_screen(value)
+    end
     if (kind == "class" or kind == "crystal") and broadcast_splash(kind, value) then
         return true
     end
@@ -1779,6 +1783,30 @@ broadcast_splash = function(kind, value)
     return ok
 end
 
+-- Tests 14-17: the class delegate only reaches the small text widget, which stayed collapsed for every class the
+-- mod unlocked. The player has a Blueprint event for a class unlock (Character_Player.OnBlueprintUnlockClass) and
+-- the controller hands out the class unlock screen (OnBlueprintGetUnlockClassWidget); the event is what the game
+-- calls for a class, so it is called too. EXPERIMENTAL: what the event shows is not known.
+show_class_screen = function(row)
+    local player = local_player()
+    if not player then
+        return false
+    end
+    local screen = class_unlock_widget()
+    if screen then
+        release_widget(screen)
+    end
+    local ok, err = pcall(function() player:OnBlueprintUnlockClass(FName(row)) end)
+    log(ok and ("Called the class unlock event for " .. tostring(row)) or ("The class unlock event for " .. tostring(row) ..
+        " failed: " .. tostring(err)))
+    screen = screen or class_unlock_widget()
+    if ok and screen and #splash_checks < 12 then
+        splash_checks[#splash_checks + 1] = { at = clock() + 0.3, after = 0.3, widget = screen, kind = "class screen", value = row }
+        splash_checks[#splash_checks + 1] = { at = clock() + 2.5, after = 2.5, widget = screen, kind = "class screen", value = row }
+    end
+    return ok
+end
+
 -- Puts the listeners back once the game's unlock call is done.
 local function restore_delegate(label)
     local entry = suppressed[label]
@@ -2039,7 +2067,9 @@ function Game.install(logic, now)
         end)
     end
     splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end, 1)
-    splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end, 1)
+    -- Test 17: the row None made a broken gadget popup at Quest: Johnny (the game announces a gadget before the
+    -- delegate can be cleared), so gadget splashes are only hidden, not blocked.
+    splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end, 1)
     -- A data log picked up in a level: its pickup is a check, so the log's splash is not for the pickup.

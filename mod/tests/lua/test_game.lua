@@ -184,3 +184,13 @@ test("a class splash from the mod is broadcast through the delegate when it can 
     check(Game.adapter.show_unlock("class", "Recon"), "splash shown")
     check_eq(broadcast[1], "Recon", "broadcast")
 end)
+
+test("a class the mod unlocks also calls the player's class unlock event", function()
+    local delegate = fake_delegate({ { object({}), "OnUnlockedClass" } })
+    local Game = load_game({ class = delegate })
+    local called = {}
+    local player = FindFirstOf("World").GameState:GetLocalPlayerRef()
+    function player:OnBlueprintUnlockClass(name) called[#called + 1] = name end
+    Game.adapter.show_unlock("class", "Recon")
+    check_eq(called[1], "Recon", "the event was called")
+end)
