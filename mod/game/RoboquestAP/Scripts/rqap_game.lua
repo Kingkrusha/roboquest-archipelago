@@ -1836,30 +1836,14 @@ restore_stale_delegates = function()
     end
 end
 
--- Stopping the unlock of a data log also removed the pickup's sound (test 13: "completely silent"), so the
--- pickup's own interaction sound is played. EXPERIMENTAL: which property holds it is not confirmed.
-local function story_pickup_actor(row)
-    local any
-    for _, class in ipairs(STORY_PICKUP_CLASSES) do
-        local ok, actors = pcall(FindAllOf, class)
-        if ok and type(actors) == "table" then
-            for _, actor in ipairs(actors) do
-                if valid(actor) then
-                    any = any or actor
-                    for _, property in ipairs(STORY_ROW_PROPERTIES) do
-                        local ok_row, value = pcall(function() return to_text(actor[property]) end)
-                        if ok_row and value == row then
-                            return actor, true
-                        end
-                    end
-                end
-            end
-        end
-    end
-    -- Test 14: the actor of Reporter_Canyon_01 was not found by its row; the pickups share one sound, so
-    -- any pickup of the class will do.
-    return any, false
-end
+-- Stopping the unlock of a data log also removed the sound of its pickup (test 13: "completely silent"). The
+-- pickup's own sound can't be played from Lua: its sound properties hold assets that are not loaded (test 15)
+-- and reaching for the splash widget's sounds crashed the game (test 16). A game sound that is known by its
+-- asset path stands in for it; the wrench pickup is what a log pays.
+local PICKUP_SOUNDS = {
+    "/Game/Audio/Sound/Interactive/Pickup/SC_Pickup_Card.SC_Pickup_Card",
+    "/Game/Audio/Sound/Interactive/Pickup/SC_Pickup_Wrench.SC_Pickup_Wrench",
+}
 
 local function play_sound(sound)
     local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
@@ -1869,73 +1853,35 @@ local function play_sound(sound)
     statics:PlaySound2D(player_controller(), sound, 1.0, 1.0, 0.0, nil, nil, true)
 end
 
--- A sound property of an object as a loaded sound: the value itself, its Get() when it is a soft reference,
--- and as a last resort a blocking load. Test 15: InteractSound was a userdata that was not a valid object
--- (an asset that is not loaded), InteractSoundLoaded was null.
-local function resolve_sound(owner, property)
-    local ok_get, value = pcall(function() return owner[property] end)
-    if not ok_get or value == nil then
-        return nil, "unreadable (" .. tostring(value) .. ")"
+local function pickup_sound(path)
+    local ok, sound = pcall(StaticFindObject, path)
+    if ok and valid(sound) then
+        return sound
     end
-    if type(value) ~= "userdata" and type(value) ~= "table" then
-        return nil, "is " .. type(value)
-    end
-    if valid(value) then
-        return value
-    end
-    for _, method in ipairs({ "Get", "get" }) do
-        local ok_call, loaded = pcall(function() return value[method](value) end)
-        if ok_call and valid(loaded) then
-            return loaded
+    if LoadAsset then
+        log_once("sound:load:" .. path, "Pickup sound: loading " .. path)
+        pcall(LoadAsset, path)
+        ok, sound = pcall(StaticFindObject, path)
+        if ok and valid(sound) then
+            return sound
         end
     end
-    local ok_load, loaded = pcall(function()
-        local library = StaticFindObject("/Script/Engine.Default__KismetSystemLibrary")
-        return library:LoadAsset_Blocking(value)
-    end)
-    if ok_load and valid(loaded) then
-        return loaded
-    end
-    local ok_text, text = pcall(function() return value:ToString() end)
-    return nil, "not loaded" .. (ok_text and (": " .. tostring(text)) or "") .. (ok_load and "" or (" (load failed: " .. tostring(loaded) .. ")"))
-end
-
--- The sounds to try: the pickup's own, then the unlock splash's (the sound that came with the splash in
--- tests 11 and 12, which is what the pickup should still play).
-local function sound_sources(row)
-    local sources = {}
-    local actor, exact = story_pickup_actor(row)
-    if not actor then
-        log_once("sound:actor", "Pickup sound: no data log pickup actor found for " .. row)
-    else
-        if not exact then
-            log_once("sound:other", "Pickup sound: the pickup actor of " .. row .. " was not found, using another one")
-        end
-        sources[#sources + 1] = { actor, "InteractSoundLoaded" }
-        sources[#sources + 1] = { actor, "InteractSound" }
-    end
-    local widget = (bound_widget("story")) or (unlock_widget())
-    if widget then
-        sources[#sources + 1] = { widget, "UnlockedSoundLoaded" }
-        sources[#sources + 1] = { widget, "UnlockedSound" }
-    end
-    return sources
+    return nil
 end
 
 local function play_pickup_sound(row)
-    for _, source in ipairs(sound_sources(row)) do
-        local owner, property = source[1], source[2]
-        local sound, why = resolve_sound(owner, property)
+    for _, path in ipairs(PICKUP_SOUNDS) do
+        local sound = pickup_sound(path)
         if sound then
             local ok, err = pcall(play_sound, sound)
-            log_once("sound:" .. property .. (ok and ":ok" or ":err"), ok
-                and ("Played the pickup sound from " .. property)
-                or ("Could not play the pickup sound from " .. property .. ": " .. tostring(err)))
+            log_once("sound:" .. path .. (ok and ":ok" or ":err"), ok
+                and ("Played the pickup sound " .. path)
+                or ("Could not play the pickup sound " .. path .. ": " .. tostring(err)))
             if ok then
                 return true
             end
         else
-            log_once("sound:" .. property .. ":why", "Pickup sound: " .. property .. " " .. tostring(why))
+            log_once("sound:" .. path .. ":missing", "Pickup sound: " .. path .. " is not available")
         end
     end
     return false

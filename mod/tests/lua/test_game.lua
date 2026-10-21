@@ -131,14 +131,17 @@ test("a stopped data log unlock clears its delegate, plays the pickup's sound an
     local delegate = fake_delegate({ { object({}), "OnUnlockedStory" }, { object({}), "OnUnlockedStory" }, { object({}), "OnStoryHud" } })
     local played = {}
     local sound = object({})
-    local actor = object({ StoryRowName = { ToString = function() return "Citizen_Canyon_01" end }, InteractSound = sound })
     local statics = object({})
     function statics:PlaySound2D(_, s) played[#played + 1] = s end
     local Game, hooks, logic, advance = load_game({ story = delegate }, {
         on_story = function() return "block" end,
     })
-    _G.StaticFindObject = function() return statics end
-    _G.FindAllOf = function(class) return class == "BP_Interactive_Story_C" and { actor } or nil end
+    _G.StaticFindObject = function(path)
+        if path:find("SC_Pickup_Card", 1, true) then
+            return sound
+        end
+        return statics
+    end
     local row = { value = "Citizen_Canyon_01" }
     function row:get() return self.value end
     function row:set(name) self.value = name end
