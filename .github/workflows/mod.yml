@@ -22,8 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # libcairo2-dev: Archipelago's kivymd 2 pulls in pycairo, which Linux builds from source.
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build lua5.4 liblua5.4-dev
+        run: sudo apt-get update && sudo apt-get install -y ninja-build lua5.4 liblua5.4-dev libcairo2-dev
 
       - name: Generated Lua data is up to date
         run: python3 mod/tools/gen_lua_data.py --check
