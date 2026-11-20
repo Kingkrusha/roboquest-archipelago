@@ -225,7 +225,8 @@ LATE_LOCATIONS = (
     "Quest: Dead Cell Collector",
 )
 
-COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
+CARD_FILLER = ("Weapon Card", "Enemy Card")
+COMPENDIUM_FILLER = ("Data Log",) + CARD_FILLER
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
 
 # Special weapons with their own unlock in the game (DT_Weapons BuddyBot, Shovel, LaserSword). Each is a

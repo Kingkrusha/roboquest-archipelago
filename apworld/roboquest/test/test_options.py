@@ -77,3 +77,13 @@ class TestStartingClassElementalist(RoboquestTestBase):
 
     def test_elementalist(self) -> None:
         self.assertEqual(data.CLASSES[self.world.options.starting_class.value], "Elementalist")
+
+
+class TestCardFiller(RoboquestTestBase):
+    options = {"card_filler": True, "card_checks": True}
+
+    def test_cards_are_filler(self) -> None:
+        pool = {item.name for item in self.multiworld.itempool}
+        self.assertTrue(set(data.CARD_FILLER) <= pool)
+        self.assertIn("Data Log", pool)
+        self.assertEqual(self.world.fill_slot_data()["card_filler"], 1)

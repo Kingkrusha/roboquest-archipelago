@@ -165,7 +165,24 @@ function fakes.game()
         return nil
     end
     function game.unequip_artefact(row) game.equipped[row] = nil; record("unequip", row); return true end
-    function game.grant_missing_card(category) game.card_category = category; return true end
+    game.missing = { [0] = { "Pistol", "Shotgun" }, [1] = { "Drone", "Mole" } } -- by category
+    game.cards = {}
+    function game.missing_cards(category)
+        if game.cards_unknown then
+            return nil
+        end
+        local rows = {}
+        for _, row in ipairs(game.missing[category] or {}) do
+            if not game.cards[row] then rows[#rows + 1] = row end
+        end
+        return rows
+    end
+    function game.grant_card(row, category)
+        game.card_category = category
+        game.cards[row] = true
+        record("card", row)
+        return true
+    end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
     function game.reset_stories(keep)

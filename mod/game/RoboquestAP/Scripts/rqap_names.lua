@@ -265,4 +265,11 @@ end
 -- ECompendiumCategoryWithLevel
 N.COMPENDIUM = { Weapons = 0, Enemies = 1, Levels = 2 }
 
+-- DT_Enemy rows of the bosses that have a compendium card (bIsBoss and bInCompendium in DT_Enemy). The
+-- boss variants of Endless Mode have no card of their own. The game drops a boss's card when it is beaten for the first time. Iris2 is the Moon's boss.
+N.BOSS_CARD = {
+    Mole = true, Tower = true, BoomBoss = true, Moskito = true, Duke = true,
+    Caterpillar = true, DiscoBall = true, Beetle = true, Printer = true, Iris2 = true,
+}
+
 return N

@@ -282,7 +282,7 @@ test("achievements map through slot_data", function()
 end)
 
 test("cards count up", function()
-    local logic, rqap = setup()
+    local logic, rqap = setup({ card_checks = 1 })
     logic:on_card("Pistol", names.COMPENDIUM.Weapons)
     logic:on_card("Pistol", names.COMPENDIUM.Weapons)
     logic:on_card("Shotgun", names.COMPENDIUM.Weapons)
@@ -874,4 +874,38 @@ test("a data log pickup that paid nothing within the wait takes nothing back", f
     game.wrenches = 30
     logic:tick(16.25)
     check_eq(game.wrenches, 30, "too late to be the pickup's")
+end)
+
+test("card checks are not sent while they are off", function()
+    local logic, rqap = setup()
+    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
+    check(not sent_names(rqap)["Weapon Card 1"], "not sent")
+end)
+
+test("a received card unlocks a missing card, never a boss's, and counts for the card checks", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
+    receive(logic, rqap, { "Enemy Card" })
+    check(game.cards.Drone, "the missing enemy card")
+    check(not game.cards.Mole, "not the boss card")
+    check(sent_names(rqap)["Enemy Card 1"], "counts")
+    receive(logic, rqap, { "Enemy Card", "Enemy Card" })
+    check(not game.cards.Mole, "still not the boss card")
+    check(game.wrenches > 0, "Wrenches once every other card is unlocked")
+end)
+
+test("a received card waits while the game can't be asked", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    game.cards_unknown = true
+    receive(logic, rqap, { "Weapon Card" })
+    check(not next(game.cards), "nothing yet")
+    game.cards_unknown = false
+    logic:tick(10)
+    check(game.cards.Pistol or game.cards.Shotgun, "given later")
+end)
+
+test("a boss's card is the boss check of the stage it drops in", function()
+    local logic, rqap, game = setup()
+    game.level = "Mines"
+    logic:on_card("Mole", names.COMPENDIUM.Enemies)
+    check(sent_names(rqap)["Defeat the Quarry Boss"], "boss check")
 end)

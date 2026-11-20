@@ -52,6 +52,9 @@ Stages with no vanilla unlock condition stay open and are never gated by an item
 - Weapon Cards
 - Enemy Cards
 
+With `card_filler` (off by default) Weapon Cards and Enemy Cards join any filler type: each unlocks a
+missing card that is not a boss's (boss cards drop in the boss fights and send the boss checks).
+
 ### Filler (alternative: one-time pickups)
 
 With `filler_type: pickups`, the compendium filler is replaced by one-time pickups granted on receipt:

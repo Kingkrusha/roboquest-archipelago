@@ -74,12 +74,19 @@ def create_item_with_correct_classification(world: RoboquestWorld, name: str) ->
     return RoboquestItem(name, get_classification(world, name), ITEM_NAME_TO_ID[name], world.player)
 
 
-def get_random_filler_item_name(world: RoboquestWorld) -> str:
-    if world.options.filler_type == world.options.filler_type.option_pickups:
-        return world.random.choice(data.PICKUP_FILLER)
+def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
+    if world.options.filler_type == world.options.filler_type.option_compendium:
+        return data.COMPENDIUM_FILLER
+    pool = data.PICKUP_FILLER
     if world.options.filler_type == world.options.filler_type.option_pickups_and_data_logs:
-        return world.random.choice(("Data Log",) + data.PICKUP_FILLER)
-    return world.random.choice(data.COMPENDIUM_FILLER)
+        pool = ("Data Log",) + pool
+    if world.options.card_filler:
+        pool += data.CARD_FILLER
+    return pool
+
+
+def get_random_filler_item_name(world: RoboquestWorld) -> str:
+    return world.random.choice(filler_pool(world))
 
 
 def create_all_items(world: RoboquestWorld) -> None:

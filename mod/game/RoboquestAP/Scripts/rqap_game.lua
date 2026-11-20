@@ -516,27 +516,36 @@ function A.give_random_item(rarity)
     return ok and row
 end
 
-function A.grant_missing_card(category)
+-- The compendium cards the player doesn't have yet (row names), nil when the game can't be asked.
+function A.missing_cards(category)
     local gs = game_state()
     local fn = category == 0 and "GetMissingWeaponCards" or "GetMissingEnemyCards"
     local ok, missing = call(fn, gs, fn)
     if not ok or missing == nil then
-        return false
+        return nil
     end
-    local first
-    pcall(function()
+    local rows = {}
+    local ok_read, err = pcall(function()
         missing:ForEach(function(_, element)
-            if not first then
-                first = to_text(element:get())
+            local row = to_text(element:get())
+            if row and row ~= "" and row ~= "None" then
+                rows[#rows + 1] = row
             end
         end)
     end)
-    if not first then
-        return false
+    if not ok_read then
+        log("Could not read the missing cards: " .. tostring(err))
+        return nil
     end
-    local ok = call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(first), category)
+    return rows
+end
+
+-- Unlocks one compendium card the way a card pickup does, with the card's notification.
+function A.grant_card(row, category)
+    local ok = call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(row), category)
     if ok then
-        A.show_card_splash(first, category)
+        log("Unlocked the card " .. row)
+        A.show_card_splash(row, category)
     end
     return ok
 end
@@ -735,25 +744,32 @@ local splash_states_logged = 0
 local bound_widget -- defined with the delegate code below
 local broadcast_splash -- defined with the delegate code below
 local show_class_screen -- defined with the delegate code below
-local reset_splash_state, release_widget -- defined with the hiding code below
+local splash_handler_calls -- defined with the splash control below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
--- Shows the game's splash for something the mod just unlocked. False if there is no splash now.
+-- Shows the game's splash for something the mod just unlocked. False if there is no splash now. The
+-- splash is handed to the game the way its own unlocks do it, so a busy widget queues it.
 function A.show_unlock(kind, value)
-    -- Test 15: no splash of the mod's own was ever seen after the mod had hidden one; whatever the
-    -- hiding left on the widgets is undone first.
-    reset_splash_state()
-    local target = bound_widget(kind)
-    if target then
-        release_widget(target)
+    local calls = splash_handler_calls(kind)
+    local function reached()
+        return splash_handler_calls(kind) > calls
     end
-    -- A class or crystal splash is what the game does itself: its delegate is broadcast, so every listener
-    -- (the text, the big class screen) is called the way a pickup does it.
+    -- A class earned in a run calls the player's class unlock event (read from the game's code); the mod
+    -- does the same for a class it unlocks. Whatever that event shows, the text splash is checked below.
     if kind == "class" then
         show_class_screen(value)
+        if reached() then
+            log("The class unlock event showed the splash for " .. tostring(value))
+            return true
+        end
     end
+    -- A class or crystal splash is what the game does itself: its delegate is broadcast, so every listener
+    -- is called the way a pickup does it.
     if (kind == "class" or kind == "crystal") and broadcast_splash(kind, value) then
-        return true
+        if reached() then
+            return true
+        end
+        log("The " .. kind .. " broadcast did not reach a splash widget; calling it directly")
     end
     local widget = bound_widget(kind)
     local source = widget and "listener" or "player"
@@ -769,81 +785,41 @@ function A.show_unlock(kind, value)
     if not ok then
         log("Unlock splash for " .. kind .. " " .. tostring(value) .. " failed: " .. tostring(err))
     elseif splash_states_logged < 8 then
-        -- Test 13: the call went through but nothing was seen on screen; what the widget looks like now.
         splash_states_logged = splash_states_logged + 1
-        local function read(fn)
-            local ok_read, result = pcall(fn)
-            return ok_read and tostring(result) or ("(" .. tostring(result) .. ")")
-        end
-        log(("Splash widget %s (%s) after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
-            read(function() return widget:GetClass():GetFName():ToString() end), source, kind, tostring(value),
-            read(function() return widget:GetVisibility() end), read(function() return widget:IsVisible() end),
-            read(function() return widget:IsInViewport() end), read(function() return widget:GetRenderOpacity() end)))
-        splash_checks[#splash_checks + 1] = { at = clock() + 1.0, widget = widget, kind = kind, value = value }
+        splash_checks[#splash_checks + 1] = { at = clock() + 1.0, widget = widget, kind = kind, value = value,
+            source = source }
     end
     return ok
 end
-
--- Hiding a splash. The game loads a splash's effects before it appears, so telling it to hide when
--- it is asked for is too early (test 3). Instead the widget is made invisible then and kept so while
--- the splash plays; if the game's display call (DisplayNotify) can be hooked, it is done there too.
-local HIDE_SECONDS = 15 -- test 15: a hidden reward splash came back several seconds after 7 s
-local PENDING_SECONDS = 20
-local LAYOUT = { artefact = 0, class = 1, crystal = 2, collectable = 5 } -- EUnlockLayout; rewards vary
-local hide = {
-    pending = {},   -- { layout = n or nil, kind, value, at }
-    kept = {},      -- other widgets hidden for a class splash: address -> { widget, visibility to give back }
-    widget = nil,   -- the widget kept hidden
-    visibility = nil,
-    until_time = 0,
+-- Splash control. Read from the game's code (test 18 review): every unlock splash goes through the text
+-- widget's DisplayNotify, which the handlers (OnUnlockedClass, OnUnlockedPermanentReward, ...) call
+-- natively. The widget shows one splash at a time: a busy widget queues the next one in QueuedText, and
+-- HideMe, which the end of its Popup / PopupBig animation calls, ends the splash and starts the next
+-- queued one. Hiding the widget (tests 3-17) froze its animation, so hidden splashes came back seconds
+-- later, and a widget left collapsed in the middle of a splash stayed busy for the stage: every later
+-- splash only queued, which is why received classes never showed. The mod no longer touches visibility
+-- or opacity. An unwanted splash is stopped before the game broadcasts it (its delegate is cleared, see
+-- below); one that reaches the widget anyway is ended through the widget's own animation (StopAnimation,
+-- which ends in HideMe), and one that waits in the queue is ended as soon as it starts. Its sound has
+-- already played by then; only the broadcast can be stopped before the sound.
+local POPUPS = { "Popup", "PopupBig", "PopupMutator" }
+local SHOWING = 4 -- ESlateVisibility::SelfHitTestInvisible while a splash plays (Collapsed, 1, when idle)
+local STUCK_SECONDS = 15 -- a splash animation lasts a few seconds
+local splash = {
+    widget = nil,       -- the text widget last seen in a splash call
+    queue = {},         -- in step with QueuedText: true for a queued splash the mod doesn't want
+    started_at = nil,   -- when the splash on screen started, nil when none is
+    hide_calls = 0,     -- HideMe calls seen
+    handler_calls = {}, -- kind -> handler calls seen (tells whether a broadcast reached the widget)
+    end_next = nil,     -- what the splash that HideMe just started from the queue is, when it is unwanted
+    waiting_since = nil,
+    next_watch = 0,
 }
 
-local function set_hidden(widget)
-    pcall(function() widget:SetVisibility(2) end) -- ESlateVisibility::Hidden
-    -- Test 5: the Ranger splash still showed while hidden, so it is also made fully transparent.
-    pcall(function() widget:SetRenderOpacity(0.0) end)
-end
-
--- The big "class unlocked" screen, if the controller has one (OnBlueprintGetUnlockClassWidget).
-local function class_unlock_widget()
-    local pc = player_controller()
-    if not pc then
-        return nil
-    end
-    local ok, widget = pcall(function() return pc:OnBlueprintGetUnlockClassWidget() end)
-    return (ok and valid(widget)) and widget or nil
-end
-
--- Gives back the widgets hidden for a class splash; done when a splash should be seen.
-local function restore_kept()
-    for _, kept in pairs(hide.kept) do
-        local widget = kept.widget
-        if valid(widget) then
-            pcall(function() widget:SetRenderOpacity(1.0) end)
-            pcall(function() widget:SetVisibility(kept.visibility) end)
-        end
-    end
-    hide.kept = {}
-end
-
--- Lua sees a new wrapper for each lookup of the same object, so widgets are told apart by address.
+-- Lua sees a new wrapper for each lookup of the same object, so objects are told apart by address.
 local function address(widget)
     local ok, result = pcall(function() return widget:GetAddress() end)
     return ok and result or widget
-end
-
--- Hides a widget besides the splash for the rest of the splash, and keeps it hidden afterwards: test 6
--- showed an empty class unlock screen once the class splash was shown again (it waits for the player).
-local function keep_hidden(widget)
-    local key = address(widget)
-    if hide.kept[key] == nil then
-        local ok, visibility = pcall(function() return widget:GetVisibility() end)
-        visibility = (ok and type(visibility) == "number" and visibility ~= 2 and visibility ~= 1) and visibility or 4
-        hide.kept[key] = { widget = widget, visibility = visibility }
-    end
-    hide.extra = hide.extra or {}
-    hide.extra[#hide.extra + 1] = widget
-    set_hidden(widget)
 end
 
 local function widget_class_name(widget)
@@ -851,44 +827,185 @@ local function widget_class_name(widget)
     return ok and name or "?"
 end
 
--- While a class or data log splash is hidden: the other widgets that belong to it. Looked up by their class
--- names (test 10: walking every UserWidget in every tick made the game slow); at most every 0.3 s.
-local UNLOCK_WIDGET_CLASSES = { "WGT_UnlockText_C", "WGT_ArtefactUnlock_C" }
-local STORY_WIDGET_CLASSES = { "WGT_StoryCapsule_Entry_C" }
-local last_widget_scan = 0
+local function queue_length(widget)
+    local ok, length = pcall(function() return widget.QueuedText:GetArrayNum() end)
+    return (ok and type(length) == "number") and length or nil
+end
 
-local function hide_widgets_of(classes)
-    for _, class_name in ipairs(classes) do
-        local ok, all = pcall(FindAllOf, class_name)
-        if ok and type(all) == "table" then
-            for _, widget in ipairs(all) do
-                local key = valid(widget) and address(widget)
-                if key and key ~= hide.widget_address and hide.kept[key] == nil then
-                    local shown_ok, shown = pcall(function() return widget:IsVisible() end)
-                    if shown_ok and shown then
-                        keep_hidden(widget)
-                        log("Also hid " .. class_name)
-                    end
-                end
+local function visibility_of(widget)
+    local ok, visibility = pcall(function() return widget:GetVisibility() end)
+    return ok and visibility or nil
+end
+
+-- The popup animations playing on the widget; nil when that can't be asked.
+local function playing_popups(widget)
+    local playing, known = {}, false
+    for _, name in ipairs(POPUPS) do
+        local ok, is_playing, animation = pcall(function()
+            local animation = widget[name]
+            if animation == nil or not valid(animation) then
+                return false, nil
+            end
+            return widget:IsAnimationPlaying(animation) == true, animation
+        end)
+        if ok then
+            known = known or animation ~= nil
+            if is_playing then
+                playing[#playing + 1] = animation
             end
         end
     end
+    return known and playing or nil
 end
 
-local function hide_unlock_widgets()
-    local now = clock()
-    if now - last_widget_scan < 0.3 then
+-- Whether a splash plays on the widget: its animation, or (when that can't be asked) its visibility.
+local function is_showing(widget)
+    local playing = playing_popups(widget)
+    if playing then
+        return #playing > 0
+    end
+    return visibility_of(widget) == SHOWING
+end
+
+-- Keeps the record of the queue as long as the game's: what the game took off is taken off the front,
+-- what was queued without the mod seeing it is a splash the mod has nothing against.
+local function sync_queue(length)
+    if not length then
         return
     end
-    last_widget_scan = now
-    hide_widgets_of(UNLOCK_WIDGET_CLASSES)
-    if hide.scan_story then
-        hide_widgets_of(STORY_WIDGET_CLASSES)
+    while #splash.queue > length do
+        table.remove(splash.queue, 1)
+    end
+    while #splash.queue < length do
+        splash.queue[#splash.queue + 1] = false
+    end
+end
+
+-- Ends the splash on the widget the way the game does: its animation is stopped, which calls HideMe
+-- (the next queued splash starts, or the widget folds away). HideMe is called directly if stopping the
+-- animation did not.
+local function end_splash(widget, what)
+    local calls = splash.hide_calls
+    local stopped = 0
+    for _, animation in ipairs(playing_popups(widget) or {}) do
+        if splash.hide_calls ~= calls then
+            break -- HideMe ran and may have started the next splash; that one stays
+        end
+        if pcall(function() widget:StopAnimation(animation) end) then
+            stopped = stopped + 1
+        end
+    end
+    local how = stopped > 0 and "animation stopped" or "no animation playing"
+    if splash.hide_calls == calls then
+        local ok, err = pcall(function() widget:HideMe() end)
+        how = how .. (ok and ", HideMe called" or (", HideMe failed: " .. tostring(err)))
+    end
+    log(("Ended the splash for %s (%s; %s waiting)"):format(what, how, tostring(queue_length(widget))))
+end
+
+-- After a splash handler ran (call: what the widget looked like before it). Tells whether the splash
+-- was shown, queued or skipped by the game, and ends an unwanted one.
+local function after_splash_call(widget, call)
+    splash.widget = widget
+    local what = call.kind .. " " .. tostring(call.value)
+    local queued = queue_length(widget)
+    if call.queued and queued and queued > call.queued then
+        sync_queue(call.queued)
+        sync_queue(queued)
+        splash.queue[#splash.queue] = call.unwanted
+        log(("Splash for %s queued (%d waiting)%s"):format(what, queued,
+            call.unwanted and ", it is ended as soon as it starts" or ""))
+        return
+    end
+    sync_queue(queued)
+    local showing = is_showing(widget)
+    if not showing or call.showing then
+        -- Skipped by the game (e.g. a row it doesn't know, or a gadget replayed from the save), or the
+        -- splash on screen is an earlier one. Logged the first times only.
+        splash.skipped_logs = (splash.skipped_logs or 0) + 1
+        if splash.skipped_logs <= 20 then
+            log(("Splash for %s: nothing new shown (%s waiting, visibility %s)"):format(what, tostring(queued),
+                tostring(visibility_of(widget))))
+        end
+        return
+    end
+    splash.started_at = clock()
+    if call.unwanted then
+        end_splash(widget, what)
+    else
+        log("Splash for " .. what .. " shown")
+    end
+end
+
+-- HideMe ended a splash. A queued one started if the queue got shorter.
+local function after_hide_me(widget, queued_before)
+    splash.widget = widget
+    splash.hide_calls = splash.hide_calls + 1
+    local queued = queue_length(widget)
+    if queued_before and queued and queued < queued_before then
+        sync_queue(queued_before)
+        local unwanted = table.remove(splash.queue, 1)
+        sync_queue(queued)
+        splash.started_at = clock()
+        if unwanted then
+            splash.end_next = "a splash that waited in the queue"
+        end
+    else
+        sync_queue(queued)
+        splash.started_at = nil
+    end
+end
+
+-- Once a tick: ends a queued unwanted splash that just started (not inside HideMe, which the animation
+-- calls), and frees a widget that is stuck: a splash that plays far too long, or splashes waiting with
+-- nothing playing (nothing would ever call HideMe).
+local function watch_splash()
+    local widget = splash.widget
+    if widget and not valid(widget) then
+        splash.widget, widget = nil, nil
+        splash.queue, splash.started_at, splash.end_next, splash.waiting_since = {}, nil, nil, nil
+    end
+    if not widget then
+        return
+    end
+    if splash.end_next then
+        local what = splash.end_next
+        splash.end_next = nil
+        end_splash(widget, what)
+    end
+    if clock() < splash.next_watch then
+        return
+    end
+    splash.next_watch = clock() + 1
+    local showing = is_showing(widget)
+    local queued = queue_length(widget) or 0
+    if showing then
+        splash.waiting_since = nil
+        splash.started_at = splash.started_at or clock()
+        if clock() - splash.started_at > STUCK_SECONDS then
+            splash.started_at = clock()
+            end_splash(widget, "a splash that played for over " .. STUCK_SECONDS .. " s")
+        end
+    elseif queued > 0 then
+        splash.waiting_since = splash.waiting_since or clock()
+        if clock() - splash.waiting_since > 2 then
+            splash.waiting_since = nil
+            local ok, err = pcall(function() widget:HideMe() end)
+            log(("Splash widget had %d waiting with nothing playing; %s"):format(queued,
+                ok and "called HideMe" or ("HideMe failed: " .. tostring(err))))
+        end
+    else
+        splash.waiting_since = nil
+        splash.started_at = nil
     end
 end
 
 -- Test 8: the Ranger spot still showed "class unlocked" text and sound with the picture blanked. Lists
 -- the visible widgets so the next log shows which one that is.
+splash_handler_calls = function(kind)
+    return splash.handler_calls[kind] or 0
+end
+
 local function log_visible_widgets(tag)
     local ok, all = pcall(FindAllOf, "UserWidget")
     if not ok or type(all) ~= "table" then
@@ -913,130 +1030,6 @@ local function log_visible_widgets(tag)
         listed[#listed + 1] = name .. " x" .. counts[name]
     end
     log("Visible widgets (" .. tag .. "): " .. table.concat(listed, ", "))
-end
-
--- hide_me: also tell the splash to go away (not when another splash is coming up on it).
-local function end_hiding(hide_me)
-    hide.extra = nil
-    hide.scan = false
-    if hide.widget and valid(hide.widget) then
-        local widget = hide.widget
-        if hide_me then
-            pcall(function() widget:HideMe() end)
-        end
-        local visibility = hide.visibility or 4 -- SelfHitTestInvisible
-        pcall(function() widget:SetVisibility(visibility) end)
-        pcall(function() widget:SetRenderOpacity(1.0) end)
-    end
-    hide.widget, hide.visibility = nil, nil
-end
-
-reset_splash_state = function()
-    if hide.widget then
-        end_hiding(false)
-    end
-end
-
--- Gives one widget back what the hiding took from it (it may be among the widgets kept hidden).
-release_widget = function(widget)
-    local kept = hide.kept[address(widget)]
-    if kept then
-        hide.kept[address(widget)] = nil
-        pcall(function() widget:SetVisibility(kept.visibility) end)
-    end
-    pcall(function() widget:SetRenderOpacity(1.0) end)
-end
-
-local story_widgets_logged = false
-local function start_hiding(widget, entry, quiet)
-    if hide.widget == nil then
-        local ok, visibility = pcall(function() return widget:GetVisibility() end)
-        hide.visibility = (ok and type(visibility) == "number" and visibility ~= 2) and visibility or nil
-    end
-    hide.widget = widget
-    hide.widget_address = address(widget)
-    -- Test 9: a data log's splash came several seconds late, and the gadget screen that follows the
-    -- Ranger spot showed up a second after the class splash; the search for unlock widgets runs on its own
-    -- clock now, not only while the splash widget itself is kept hidden.
-    local story = entry.kind == "story"
-    hide.until_time = clock() + (story and 20 or HIDE_SECONDS)
-    set_hidden(widget)
-    if entry.kind == "class" or story then
-        if entry.kind == "class" then
-            local extra = class_unlock_widget()
-            if extra and extra ~= widget then
-                keep_hidden(extra)
-                if not quiet then
-                    log("Also hid the class unlock screen (" .. widget_class_name(extra) .. ")")
-                end
-            end
-        end
-        hide.scan = true
-        hide.scan_story = story -- test 10: a data log's late splash is WGT_StoryCapsule_Entry_C
-        hide.scan_until = clock() + (story and 20 or 12)
-        hide_unlock_widgets()
-        if not quiet then
-            if not story or not story_widgets_logged then -- the list is a hitch, so a data log gets it once
-                story_widgets_logged = story or story_widgets_logged
-                log_visible_widgets(entry.kind .. " splash hidden")
-                hide.log_again = clock() + 1
-                hide.log_again_tag = "1 s later"
-            end
-        end
-    end
-    pcall(function() widget:HideMe() end)
-    if not quiet then
-        log("Hid the splash for " .. entry.kind .. " " .. tostring(entry.value))
-    end
-end
-
--- A splash is about to be displayed. Takes the matching hide request, if any.
-local function take_pending(layout, keep)
-    local now = clock()
-    for i = #hide.pending, 1, -1 do
-        if now - hide.pending[i].at > PENDING_SECONDS then
-            table.remove(hide.pending, i)
-        end
-    end
-    for i, entry in ipairs(hide.pending) do
-        if entry.layout == nil or entry.layout == layout then
-            if keep then
-                return entry
-            end
-            return table.remove(hide.pending, i)
-        end
-    end
-    return nil
-end
-
--- Keeps a hidden splash hidden while it plays. Call from the game thread.
-local function update_hiding()
-    if hide.scan_until then
-        if clock() < hide.scan_until then
-            hide_unlock_widgets()
-        else
-            hide.scan_until = nil
-        end
-    end
-    if hide.log_again and clock() >= hide.log_again then
-        hide.log_again = nil
-        log_visible_widgets(hide.log_again_tag or "later")
-    end
-    if not hide.widget then
-        return
-    end
-    if not valid(hide.widget) then
-        hide.widget, hide.visibility = nil, nil
-    elseif clock() >= hide.until_time then
-        end_hiding(true)
-    else
-        set_hidden(hide.widget)
-        for _, extra in ipairs(hide.extra or {}) do
-            if valid(extra) then
-                set_hidden(extra)
-            end
-        end
-    end
 end
 
 -- Basecamp board ------------------------------------------------------------------------------------
@@ -1601,11 +1594,11 @@ local function look_at_splashes()
                 local ok, result = pcall(fn)
                 return ok and tostring(result) or ("(" .. tostring(result) .. ")")
             end
-            log(("Splash widget %s %s s after %s %s: visibility %s, visible %s, in viewport %s, opacity %s"):format(
-                read(function() return check.widget:GetClass():GetFName():ToString() end), check.after or 1,
-                check.kind, tostring(check.value), read(function() return check.widget:GetVisibility() end),
-                read(function() return check.widget:IsVisible() end), read(function() return check.widget:IsInViewport() end),
-                read(function() return check.widget:GetRenderOpacity() end)))
+            log(("Splash widget %s (%s) %s s after %s %s: visibility %s, in viewport %s, playing %s, %s waiting"):format(
+                read(function() return check.widget:GetClass():GetFName():ToString() end), check.source or "broadcast",
+                check.after or 1, check.kind, tostring(check.value), read(function() return check.widget:GetVisibility() end),
+                read(function() return check.widget:IsInViewport() end), read(function() return is_showing(check.widget) end),
+                tostring(queue_length(check.widget))))
             log_visible_widgets("splash " .. check.kind)
         end
     end
@@ -1614,7 +1607,7 @@ end
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
-    update_hiding()
+    watch_splash()
     restore_stale_delegates()
     look_at_splashes()
     if key_scan_at and clock() >= key_scan_at then
@@ -1773,7 +1766,6 @@ broadcast_splash = function(kind, value)
         log(("Broadcast the %s splash for %s"):format(kind, tostring(value)))
         local widget = bound_widget(kind)
         if widget and #splash_checks < 12 then
-            splash_checks[#splash_checks + 1] = { at = clock() + 0.3, after = 0.3, widget = widget, kind = kind, value = value }
             splash_checks[#splash_checks + 1] = { at = clock() + 2.5, after = 2.5, widget = widget, kind = kind, value = value }
         end
     else
@@ -1783,27 +1775,17 @@ broadcast_splash = function(kind, value)
     return ok
 end
 
--- Tests 14-17: the class delegate only reaches the small text widget, which stayed collapsed for every class the
--- mod unlocked. The player has a Blueprint event for a class unlock (Character_Player.OnBlueprintUnlockClass) and
--- the controller hands out the class unlock screen (OnBlueprintGetUnlockClassWidget); the event is what the game
--- calls for a class, so it is called too. EXPERIMENTAL: what the event shows is not known.
+-- The player's Blueprint event for a class unlock (Character_Player.OnBlueprintUnlockClass): the game calls it
+-- when a class is earned in a run (read from its code). Tests 14-17 never showed a class splash, but the
+-- widget was stuck from the mod's hiding then (see the splash control above).
 show_class_screen = function(row)
     local player = local_player()
     if not player then
         return false
     end
-    local screen = class_unlock_widget()
-    if screen then
-        release_widget(screen)
-    end
     local ok, err = pcall(function() player:OnBlueprintUnlockClass(FName(row)) end)
     log(ok and ("Called the class unlock event for " .. tostring(row)) or ("The class unlock event for " .. tostring(row) ..
         " failed: " .. tostring(err)))
-    screen = screen or class_unlock_widget()
-    if ok and screen and #splash_checks < 12 then
-        splash_checks[#splash_checks + 1] = { at = clock() + 0.3, after = 0.3, widget = screen, kind = "class screen", value = row }
-        splash_checks[#splash_checks + 1] = { at = clock() + 2.5, after = 2.5, widget = screen, kind = "class screen", value = row }
-    end
     return ok
 end
 
@@ -1941,6 +1923,15 @@ function Game.install(logic, now)
         logic:on_artefact(name)
         splash_gate("artefact", "artefact", name, local_player, "DelegateUnlockArtefact")
     end, function() restore_delegate_later("artefact") end)
+    -- Earlier calls on the way to the same broadcasts (read from the game's code): the player's reward RPC
+    -- and its gadget unlock (test 17: a gadget was announced before the game instance call). The gate is
+    -- the same; a delegate already cleared stays cleared until the last of the calls is done.
+    add_hook(MODULE .. "Character_Player:OnMulticastUnlockPermanentReward", function(_, reward)
+        splash_gate("reward", "reward", param(reward), local_player, "DelegateOnUnlockPermanentReward")
+    end, function() restore_delegate_later("reward") end)
+    add_hook(MODULE .. "Character_Player:UnlockNewArtefact", function(_, row)
+        splash_gate("artefact", "artefact", to_text(param(row)), local_player, "DelegateUnlockArtefact")
+    end, function() restore_delegate_later("artefact") end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockPlayerClass", function(_, class)
         local name = to_text(param(class))
         logic:on_class(name)
@@ -2036,64 +2027,70 @@ function Game.install(logic, now)
     }) do
         add_hook(path, level_started)
     end
-    -- Unlock splashes: hidden for things the game unlocks on its own that the mod takes back (the
-    -- splash comes when the item arrives from Archipelago instead).
-    -- blockable: the splash takes a row name, so it is pointed at a row that doesn't exist ("None")
-    -- before the game reads it, and shows nothing. Test 4: only hiding the widget left the splash
-    -- on screen with a blank picture.
+    -- Unlock splashes for things the game unlocks on its own that the mod takes back (the splash comes
+    -- when the item arrives from Archipelago instead). The delegate gates above stop most of them before
+    -- the broadcast; one that still reaches the text widget is ended through the widget (see the splash
+    -- control). blockable: the handler skips a row it doesn't know, so the row is set to None before the
+    -- game reads it and nothing is shown at all (crystals and keys only: the class handler shows a blank
+    -- splash for None, the story handler ignores its row, and the row is shared with every other listener
+    -- of the broadcast, test 17's broken gadget popup).
     local function splash_hook(fn, kind, value_of, blockable)
-        local entry -- from the call's start to its end
-        add_hook(MODULE .. "UnlockTextWidget:" .. fn, function(_, ...)
+        local call -- from the call's start to its end
+        add_hook(MODULE .. "UnlockTextWidget:" .. fn, function(context, ...)
+            local widget = param(context)
             local value = value_of(...)
-            entry = nil
-            if logic:on_splash(kind, value) == "hide" then
-                entry = { layout = LAYOUT[kind], kind = kind, value = value, at = clock() }
-                hide.pending[#hide.pending + 1] = entry
-                if blockable then
-                    local row = select(blockable, ...)
-                    local ok, err = pcall(function() row:set(FName("None")) end)
-                    log((ok and "Blocked the splash for " or "Could not block the splash for ") .. kind .. " "
-                        .. tostring(value) .. (ok and "" or (": " .. tostring(err))))
-                end
+            splash.handler_calls[kind] = (splash.handler_calls[kind] or 0) + 1
+            call = { kind = kind, value = value, unwanted = logic:on_splash(kind, value) == "hide" }
+            if valid(widget) then
+                call.queued = queue_length(widget)
+                call.showing = is_showing(widget)
+            end
+            if call.unwanted and blockable then
+                local row = select(blockable, ...)
+                local ok, err = pcall(function() row:set(FName("None")) end)
+                call.blocked = ok
+                log((ok and "Blocked the splash for " or "Could not block the splash for ") .. kind .. " "
+                    .. tostring(value) .. (ok and "" or (": " .. tostring(err))))
             end
         end, function(context)
             local widget = param(context)
-            if entry and valid(widget) then
-                start_hiding(widget, entry)
-            elseif not entry then
-                reset_splash_state() -- a splash that should be seen
+            local this = call
+            call = nil
+            if this and valid(widget) then
+                after_splash_call(widget, this)
             end
-            entry = nil
         end)
     end
-    splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end, 1)
-    -- Test 17: the row None made a broken gadget popup at Quest: Johnny (the game announces a gadget before the
-    -- delegate can be cleared), so gadget splashes are only hidden, not blocked.
+    splash_hook("OnUnlockedClass", "class", function(row) return to_text(param(row)) end)
     splash_hook("OnUnlockedArtefact", "artefact", function(row) return to_text(param(row)) end)
     splash_hook("OnUnlockedPermanentReward", "reward", function(reward) return param(reward) end)
     splash_hook("OnUnlockedCrystal", "crystal", function(level) return to_text(param(level)) end, 1)
     -- A data log picked up in a level: its pickup is a check, so the log's splash is not for the pickup.
-    splash_hook("OnUnlockedStory", "story", function(row) return to_text(param(row)) end, 1)
+    splash_hook("OnUnlockedStory", "story", function(row) return to_text(param(row)) end)
     -- A key picked up in a level (DT_Collectables row; the player comes first).
     splash_hook("OnPickCollectable", "collectable", function(_, row) return to_text(param(row)) end, 2)
+    -- Only fires for splashes Blueprints ask for (the handlers call it natively); logged.
     add_hook(MODULE .. "UnlockTextWidget:DisplayNotify", function(context, title, _, _, _, layout)
         local ok, text = pcall(function() return to_text(param(title)) end)
         log("Unlock splash: " .. (ok and text or "?") .. " (layout " .. tostring(param(layout)) .. ")")
-        -- Hidden before it is shown: test 7's Ranger splash flashed before the hiding took hold.
-        if take_pending(param(layout), true) then
-            set_hidden(param(context))
-        end
-    end, function(context, _, _, _, _, layout)
+    end, function(context)
         local widget = param(context)
-        local entry = take_pending(param(layout))
-        if entry then
-            start_hiding(widget, entry, true)
-        else
-            if hide.widget then
-                end_hiding(false) -- a splash that should be seen
-            end
-            restore_kept()
+        if valid(widget) then
+            splash.widget = widget
+            sync_queue(queue_length(widget))
         end
+    end)
+    -- The end of a splash (its animation's end, or the mod's call).
+    local queued_before
+    add_hook(MODULE .. "UnlockTextWidget:HideMe", function(context)
+        local widget = param(context)
+        queued_before = valid(widget) and queue_length(widget) or nil
+    end, function(context)
+        local widget = param(context)
+        if valid(widget) then
+            after_hide_me(widget, queued_before)
+        end
+        queued_before = nil
     end)
 
     -- End of a stage: the rank is looked up a moment later, once the game has recorded it.

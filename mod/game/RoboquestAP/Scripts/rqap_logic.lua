@@ -903,12 +903,8 @@ function Logic:apply_filler(name)
             return self:apply_filler("Wrench")
         end
         return false
-    elseif name == "Weapon Card" then
-        self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Weapons) end)
-        return true
-    elseif name == "Enemy Card" then
-        self:grant(function() return game.grant_missing_card(self.names.COMPENDIUM.Enemies) end)
-        return true
+    elseif name == "Weapon Card" or name == "Enemy Card" then
+        return self:apply_card(name)
     elseif name == "Data Log" then
         -- Any log the player doesn't have. Its pickup is still in the world and still the check, so the
         -- row is remembered (on_story): finding it later counts, a replay at the basecamp doesn't.
@@ -1283,10 +1279,9 @@ function Logic:process_achievement(game_id)
     end
 end
 
-function Logic:on_card(card, category)
-    if self.granting then
-        return
-    end
+-- A card in the compendium, found or received: the card checks count both (a received card can't be
+-- found any more, so counting only found ones could leave the last checks out of reach).
+function Logic:record_card(card, category)
     local kind
     if category == self.names.COMPENDIUM.Weapons then
         kind = "weapon"
@@ -1301,6 +1296,9 @@ function Logic:on_card(card, category)
     end
     cards[card] = true
     self.rqap.set(kind .. "_cards", cards)
+    if self:option("card_checks", 0) == 0 then
+        return -- test 17: Enemy Card checks were sent with the card checks off
+    end
     local count = 0
     for _ in pairs(cards) do
         count = count + 1
@@ -1310,6 +1308,63 @@ function Logic:on_card(card, category)
     for i = 1, math.min(count, cap) do
         self:check(prefix .. i)
     end
+end
+
+function Logic:on_card(card, category)
+    if self.granting then
+        return -- a card the mod gives is recorded by apply_card
+    end
+    self:record_card(card, category)
+    if category == self.names.COMPENDIUM.Enemies and self.names.BOSS_CARD[card] then
+        self:on_boss_card(card)
+    end
+end
+
+-- A boss's enemy card: the game drops it when the boss is beaten for the first time, so it is the boss
+-- check of the stage it drops in (the boss's death is the other way the check is sent).
+function Logic:on_boss_card(card)
+    local level = self.game.current_level()
+    local stage = level and self.names.LEVEL[level]
+    self:log(("Boss card %s looted in %s"):format(tostring(card), tostring(level)))
+    if stage and self.ids.BOSS_BY_STAGE[stage] then
+        self:check(self.ids.BOSS_BY_STAGE[stage])
+    end
+end
+
+-- A Weapon Card or Enemy Card from Archipelago: a random card the compendium is missing, never a boss's
+-- card (those are the boss checks' drops). Wrenches when every card is unlocked.
+function Logic:apply_card(name)
+    local game = self.game
+    local category = name == "Weapon Card" and self.names.COMPENDIUM.Weapons or self.names.COMPENDIUM.Enemies
+    local missing = game.missing_cards(category)
+    if missing == nil then
+        return false -- the game can't be asked now; tried again later
+    end
+    local candidates = {}
+    for _, row in ipairs(missing) do
+        if not self.names.BOSS_CARD[row] then
+            candidates[#candidates + 1] = row
+        end
+    end
+    if #candidates == 0 then
+        self:log("Every " .. name .. " is unlocked; giving Wrenches instead")
+        return self:apply_filler("Wrench")
+    end
+    table.sort(candidates)
+    local row = candidates[self.random(#candidates)]
+    if self:grant(function() return game.grant_card(row, category) end) then
+        self.card_failures = 0
+        self:record_card(row, category)
+        self:notify("Archipelago: " .. name)
+        return true
+    end
+    self.card_failures = (self.card_failures or 0) + 1
+    if self.card_failures >= Logic.ITEM_GIVE_UP_TRIES then
+        self.card_failures = 0
+        self:log("Could not unlock a " .. name .. "; giving Wrenches instead")
+        return self:apply_filler("Wrench")
+    end
+    return false
 end
 
 -- Goal ---------------------------------------------------------------------------------------------

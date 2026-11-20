@@ -35,7 +35,11 @@ Required Difficulty sets the lowest difficulty a win counts on (Discovery by def
 - Every spot that normally gives one of the items above (crystals, gadgets, keys, class unlocks, NPC quests,
   finding the special weapons, Basecamp purchases)
 - Optionally: first entry to each stage, first kill of each boss, achievements (class, stat, other, counter),
-  data logs, compendium cards, and Endless Mode achievements
+  data logs, compendium cards, and Endless Mode achievements. A boss check is sent when the boss's enemy card
+  drops (the first time it is beaten) or when it dies.
+
+With Card Filler on (off by default), Weapon Cards and Enemy Cards are filler items too: each unlocks a card
+you are missing (never a boss's card). Card Multiplier makes cards come faster in the game.
 
 ## What does another world's item look like in Roboquest?
 

@@ -239,6 +239,16 @@ class CardMultiplier(Range):
     default = 300
 
 
+class CardFiller(Toggle):
+    """
+    Weapon Cards and Enemy Cards are filler items too, on top of the Filler Type above. Each one unlocks a
+    compendium card you don't have yet (never a boss's card: those drop in the boss fights). Cards come faster
+    in the game as set by Card Multiplier. Cards received this way count for the card checks like found ones.
+    """
+
+    display_name = "Card Filler"
+
+
 class EarlyBasecampUnlocks(DefaultOnToggle):
     """
     Smithing Joe, Bazaar Bob and Chef Paul are placed among the first things you can reach (Archipelago's
@@ -294,6 +304,7 @@ class RoboquestOptions(PerGameCommonOptions):
     a_rank_wrenches: ARankWrenches
     boss_wrench_bonus: BossWrenchBonus
     card_multiplier: CardMultiplier
+    card_filler: CardFiller
     early_basecamp_unlocks: EarlyBasecampUnlocks
     late_game_logic: LateGameLogic
     late_game_gadgets: LateGameGadgets
@@ -316,7 +327,7 @@ option_groups = [
             EndlessMode,
         ],
     ),
-    OptionGroup("Items", [FillerType, PickupMinRarity, PickupMaxRarity, StartingClass]),
+    OptionGroup("Items", [FillerType, CardFiller, PickupMinRarity, PickupMaxRarity, StartingClass]),
     OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
     OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),
 ]

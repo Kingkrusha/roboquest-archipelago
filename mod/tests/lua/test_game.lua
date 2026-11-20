@@ -67,6 +67,65 @@ local function load_game(delegates, logic_fields)
     return Game, hooks, logic, function(seconds) now = now + seconds end
 end
 
+-- The game's text splash widget, as read from its code: one splash at a time, the rest queued; HideMe (called
+-- when the popup animation ends) starts the next queued one or folds the widget away. Calls go through the
+-- hooks the way ProcessEvent does it in the game.
+local WIDGET = "/Script/RoboQuest.UnlockTextWidget:"
+function fake_text_widget(hooks)
+    local w = object({ shown = {}, queue = {}, visibility = 1, playing = {}, visibility_set = 0, ended = {} })
+    w.Popup = object({ name = "Popup" })
+    w.PopupBig = object({ name = "PopupBig" })
+    w.QueuedText = { GetArrayNum = function() return #w.queue end }
+    local function through(fn, inner, ...)
+        local hook = hooks[WIDGET .. fn]
+        if hook and hook.pre then hook.pre({ get = function() return w end }, ...) end
+        inner(...)
+        if hook and hook.post then hook.post({ get = function() return w end }, ...) end
+    end
+    local function display(row)
+        if next(w.playing) then
+            w.queue[#w.queue + 1] = row
+        else
+            w.shown[#w.shown + 1] = row
+            w.visibility = 4
+            w.playing[w.Popup] = true
+        end
+    end
+    function w:GetVisibility() return self.visibility end
+    function w:SetVisibility() self.visibility_set = self.visibility_set + 1 end
+    function w:SetRenderOpacity() self.visibility_set = self.visibility_set + 1 end
+    function w:IsAnimationPlaying(animation) return self.playing[animation] == true end
+    function w:HideMe()
+        through("HideMe", function()
+            if #w.queue > 0 then
+                local row = table.remove(w.queue, 1)
+                w.shown[#w.shown + 1] = row
+                w.playing[w.Popup] = true
+            else
+                w.visibility = 1
+            end
+        end)
+    end
+    function w:StopAnimation(animation)
+        if self.playing[animation] then
+            self.playing[animation] = nil
+            self.ended[#self.ended + 1] = self.shown[#self.shown]
+            self:HideMe()
+        end
+    end
+    function w:finish() -- the popup animation reaches its end
+        self:StopAnimation(self.Popup)
+    end
+    function w:OnUnlockedClass(row)
+        through("OnUnlockedClass", function(r) display(type(r) == "table" and r:get() or r) end, row)
+    end
+    return w
+end
+
+local function row_param(name)
+    return { get = function() return name end, set = function() end }
+end
+
 local CLASS_HOOK = "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstance.BP_AGameInstance_C:UnlockPlayerClass"
 
 test("an unwanted class splash clears the delegate and gives the listeners back later", function()
@@ -176,13 +235,18 @@ test("the mod's own splash goes to the widget the delegate calls", function()
 end)
 
 test("a class splash from the mod is broadcast through the delegate when it can be", function()
-    local listener = object({})
-    local delegate = fake_delegate({ { listener, "OnUnlockedClass" } })
+    local delegate = fake_delegate({})
+    local Game, hooks = load_game({ class = delegate }, { on_splash = function() return nil end })
+    local widget = fake_text_widget(hooks)
+    delegate.listeners = { { widget, "OnUnlockedClass" } }
     local broadcast = {}
-    function delegate:Broadcast(name) broadcast[#broadcast + 1] = name end
-    local Game = load_game({ class = delegate })
+    function delegate:Broadcast(name)
+        broadcast[#broadcast + 1] = name
+        widget:OnUnlockedClass(name)
+    end
     check(Game.adapter.show_unlock("class", "Recon"), "splash shown")
     check_eq(broadcast[1], "Recon", "broadcast")
+    check_eq(#widget.shown, 1, "shown once, not called again directly")
 end)
 
 test("a class the mod unlocks also calls the player's class unlock event", function()
@@ -193,4 +257,95 @@ test("a class the mod unlocks also calls the player's class unlock event", funct
     function player:OnBlueprintUnlockClass(name) called[#called + 1] = name end
     Game.adapter.show_unlock("class", "Recon")
     check_eq(called[1], "Recon", "the event was called")
+end)
+
+test("an unwanted splash that reaches the widget is ended through its animation, never hidden", function()
+    local Game, hooks = load_game({ class = fake_delegate({}) })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Ranger"))
+    check_eq(widget.shown[1], "Ranger", "the game started it")
+    check_eq(widget.ended[1], "Ranger", "ended right away")
+    check_eq(widget.visibility, 1, "folded away by HideMe")
+    check_eq(widget.visibility_set, 0, "visibility and opacity left alone")
+end)
+
+test("a wanted splash plays to its end", function()
+    local Game, hooks = load_game({ class = fake_delegate({}) }, { on_splash = function() return nil end })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Recon"))
+    check_eq(#widget.ended, 0, "not ended")
+    check_eq(widget.visibility, 4, "on screen")
+end)
+
+test("an unwanted splash queued behind a wanted one is ended once it starts, the next one plays", function()
+    local unwanted = { Ranger = true }
+    local Game, hooks = load_game({ class = fake_delegate({}) }, {
+        on_splash = function(_, _, value) return unwanted[value] and "hide" or nil end,
+    })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Recon"))
+    widget:OnUnlockedClass(row_param("Ranger"))
+    widget:OnUnlockedClass(row_param("Engineer"))
+    check_eq(#widget.queue, 2, "two waiting")
+    widget:finish() -- Recon ends, Ranger starts
+    check_eq(widget.shown[2], "Ranger")
+    Game.update_overlay()
+    check_eq(widget.ended[2], "Ranger", "Ranger ended on the next tick")
+    check_eq(widget.shown[3], "Engineer", "Engineer started")
+    Game.update_overlay()
+    check_eq(#widget.ended, 2, "Engineer plays on")
+end)
+
+test("a skipped unwanted call does not end the splash already on screen", function()
+    local unwanted = { Ranger = true }
+    local Game, hooks = load_game({ class = fake_delegate({}) }, {
+        on_splash = function(_, _, value) return unwanted[value] and "hide" or nil end,
+    })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Recon"))
+    -- A handler that skips (a row the game doesn't know) shows nothing and queues nothing.
+    local hook = hooks[WIDGET .. "OnUnlockedClass"]
+    hook.pre({ get = function() return widget end }, row_param("Ranger"))
+    hook.post({ get = function() return widget end }, row_param("Ranger"))
+    check_eq(#widget.ended, 0, "Recon still on screen")
+end)
+
+test("a widget with splashes waiting and nothing playing is freed", function()
+    local Game, hooks, logic, advance = load_game({ class = fake_delegate({}) }, { on_splash = function() return nil end })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Recon"))
+    widget:OnUnlockedClass(row_param("Engineer"))
+    widget.playing = {} -- the animation was lost (e.g. frozen by an older build)
+    Game.update_overlay()
+    advance(3)
+    Game.update_overlay()
+    check_eq(widget.shown[2], "Engineer", "the waiting splash started")
+end)
+
+test("a splash that plays far too long is ended", function()
+    local Game, hooks, logic, advance = load_game({ class = fake_delegate({}) }, { on_splash = function() return nil end })
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedClass(row_param("Recon"))
+    Game.update_overlay()
+    advance(20)
+    Game.update_overlay()
+    check_eq(widget.ended[1], "Recon", "ended")
+end)
+
+test("the reward and gadget calls on the player gate the same delegates", function()
+    local reward = fake_delegate({ { object({}), "OnUnlockedPermanentReward" } })
+    local artefact = fake_delegate({ { object({}), "OnUnlockedArtefact" } })
+    local hooks_ = fake_world({})
+    local player = FindFirstOf("World").GameState:GetLocalPlayerRef()
+    player.DelegateOnUnlockPermanentReward = reward
+    player.DelegateUnlockArtefact = artefact
+    package.loaded.rqap_game = nil
+    local Game = require("rqap_game")
+    local logic = { granting = false, on_splash = function() return "hide" end }
+    Game.install(logic, function() return 0 end)
+    Game.register_pending_hooks()
+    hooks_["/Script/RoboQuest.Character_Player:OnMulticastUnlockPermanentReward"].pre({}, { get = function() return 7 end })
+    hooks_["/Script/RoboQuest.Character_Player:UnlockNewArtefact"].pre({}, row_param("Grapple"))
+    check_eq(reward.cleared, 1, "reward delegate cleared")
+    check_eq(artefact.cleared, 1, "gadget delegate cleared")
 end)

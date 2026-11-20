@@ -70,14 +70,20 @@ give bonus wrenches (`boss_wrench_bonus`). `starting_class: random` picks a rand
 the default Guardian away when it isn't the starting class.
 Compendium cards come faster (`card_multiplier`, 300% by default, so a third of the kills): enemies drop
 their card more often (`CompendiumCardLootChance` in `DT_Enemy`, capped at 100%) and each weapon kill
-counts for more (`CompendiumProgressionMultiplier` in `DT_Weapons`). A card received from Archipelago
-shows the game's card notification.
+counts for more (`CompendiumProgressionMultiplier` in `DT_Weapons`). With `card_filler` (off by default)
+Weapon Cards and Enemy Cards are also filler items: each unlocks a random card the compendium is missing
+(`GetMissingWeaponCards` / `GetMissingEnemyCards`, then `OnLootCompendiumCard`), never a boss's card, and
+shows the game's card notification; Wrenches when every card is unlocked. Found and received cards both
+count for the card checks, which are only sent when `card_checks` is on. A boss's enemy card (the game
+drops it the first time the boss is beaten) sends the boss check of the stage it drops in; the boss's
+death (`ABossTile:OnBossDeath`) still sends it too. The log says "Boss card X looted in Y".
 
 The game's own "unlocked" splash appears when an item arrives from Archipelago: in a level or the
 basecamp, keys, gadgets and crystals are given through the player the way the game's pickups are, and
 the mod asks for the splash itself when the game didn't show one. A received gadget is equipped. When
-the game unlocks something itself that the mod then takes back, its splash is kept invisible while it
-plays; the check shows in the corner.
+the game unlocks something itself that the mod then takes back, its splash is stopped before the game
+broadcasts it (the delegate the splash widgets listen to is cleared for that call); one that reaches the
+text widget anyway is ended through the widget itself. The check shows in the corner.
 
 The basecamp board says what each upgrade holds: after connecting, the mod asks the server what every
 basecamp purchase holds and sets that upgrade's description to "[Player]'s [item]". A Roboquest
@@ -272,7 +278,19 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   the Buddy Bot, Shovel and Sword pickups can be told apart.
 - Stage ranks: the log now prints the recap map and the game's last rank for every lookup ("Rank lookup
   for ..."), since test 7 paid a stage's rank for its neighbour.
-- The class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
+- Test 18 review (no play session; read from the game's code): every splash goes through the text widget's
+  native `DisplayNotify`, which shows one splash at a time, queues the rest in `QueuedText` and ends a splash
+  in `HideMe`, bound to the end of its `Popup` / `PopupBig` animation. Hiding the widget froze the animation,
+  so hidden splashes came back late and a widget collapsed mid-splash stayed busy, queueing every later one
+  (the missing class splashes of tests 13-17). The mod no longer changes the visibility or opacity of any
+  widget: unwanted splashes are stopped before the broadcast (also at `Character_Player:OnMulticastUnlockPermanentReward`
+  and `UnlockNewArtefact`), a splash that still starts is ended with `StopAnimation` (which calls `HideMe`), and
+  a queued one as soon as it starts. Only crystal and key splashes still get the row None (their handlers skip
+  it). A widget with splashes waiting and nothing playing, or one playing for over 15 s, is freed. The mod's
+  own class splash calls `OnBlueprintUnlockClass`, then broadcasts only if no splash handler ran. Log lines:
+  "Splash for X shown / queued / nothing new shown", "Ended the splash for X (...)", "Splash widget had N
+  waiting". An unwanted splash that reaches the widget still plays its sound (it starts with the splash).
+- Older notes on hiding (tests 6-17; the hiding is gone): the class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
   in its class name is hidden while the splash plays and stays hidden until a splash that should be
   seen; the log names each one ("Also hid ...").
 - Steam Cloud waiting for the save guard.
