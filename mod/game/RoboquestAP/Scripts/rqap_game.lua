@@ -516,6 +516,40 @@ function A.give_random_item(rarity)
     return ok and row
 end
 
+-- Calls fn on every element of an array the game returned or holds: a returned TArray reaches Lua as
+-- a plain table (test 19, no ForEach), a property as a TArray with ForEach. Elements are unwrapped.
+local function each_element(array, fn)
+    local function visit(element)
+        if (type(element) == "userdata" or type(element) == "table") and element.get then
+            element = element:get()
+        end
+        fn(element)
+    end
+    if type(array) == "table" and array.ForEach == nil then
+        for _, element in ipairs(array) do
+            visit(element)
+        end
+    else
+        array:ForEach(function(_, element) visit(element) end)
+    end
+end
+
+-- The row names in a name array, nil when it can't be read.
+local function read_names(array, what)
+    local rows = {}
+    local ok_read, err = pcall(each_element, array, function(element)
+        local row = to_text(element)
+        if row and row ~= "" and row ~= "None" then
+            rows[#rows + 1] = row
+        end
+    end)
+    if not ok_read then
+        log("Could not read the " .. what .. ": " .. tostring(err))
+        return nil
+    end
+    return rows
+end
+
 -- The compendium cards the player doesn't have yet (row names), nil when the game can't be asked.
 function A.missing_cards(category)
     local gs = game_state()
@@ -524,39 +558,15 @@ function A.missing_cards(category)
     if not ok or missing == nil then
         return nil
     end
-    local rows = {}
-    local function add(element)
-        if (type(element) == "userdata" or type(element) == "table") and element.get then
-            element = element:get()
-        end
-        local row = to_text(element)
-        if row and row ~= "" and row ~= "None" then
-            rows[#rows + 1] = row
-        end
-    end
-    local ok_read, err = pcall(function()
-        -- Test 19: a returned TArray reaches Lua as a plain table (no ForEach).
-        if type(missing) == "table" and missing.ForEach == nil then
-            for _, element in ipairs(missing) do
-                add(element)
-            end
-        else
-            missing:ForEach(function(_, element) add(element) end)
-        end
-    end)
-    if not ok_read then
-        log("Could not read the missing cards: " .. tostring(err))
-        return nil
-    end
-    return rows
+    return read_names(missing, "missing cards")
 end
 
 -- Unlocks one compendium card the way a card pickup does, with the card's notification.
 function A.grant_card(row, category)
     local ok = call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(row), category)
     if ok then
+        -- OnLootCompendiumCard broadcasts the card notification itself, as for a pickup.
         log("Unlocked the card " .. row)
-        A.show_card_splash(row, category)
     end
     return ok
 end
@@ -843,6 +853,68 @@ end
 local function widget_class_name(widget)
     local ok, name = pcall(function() return widget:GetClass():GetFName():ToString() end)
     return ok and name or "?"
+end
+
+-- Swaps a weapon the player picked up (its class name contains match) for a random other weapon of the
+-- same level. Returns the new weapon's row, nil while the player doesn't hold the weapon (yet), false
+-- when the swap failed. UNCONFIRMED: OnEquipWeaponFromSpecificPool equips any DT_Weapons row, and
+-- OnThrowWeapon without a pickup takes a weapon away.
+function A.swap_weapon(match, excluded, random)
+    local player = local_player()
+    if not valid(player) then
+        return nil
+    end
+    local function matches(weapon)
+        return valid(weapon) and widget_class_name(weapon):find(match, 1, true) ~= nil
+    end
+    local weapon
+    local ok_current, current = pcall(function() return player.currentWeapon end)
+    if ok_current and matches(current) then
+        weapon = current
+    else
+        pcall(each_element, player.weaponsList, function(element)
+            if not weapon and matches(element) then
+                weapon = element
+            end
+        end)
+    end
+    if not weapon then
+        return nil
+    end
+    local level = 1
+    pcall(function() level = math.max(1, math.floor(tonumber(weapon.Level) or 1)) end)
+    local ok_rows, names = call("GetWeaponRowNamesForCompendium", game_state(), "GetWeaponRowNamesForCompendium")
+    local rows = {}
+    for _, row in ipairs((ok_rows and names ~= nil and read_names(names, "weapon rows")) or {}) do
+        if not excluded[row] and not row:find(match, 1, true) then
+            rows[#rows + 1] = row
+        end
+    end
+    if #rows == 0 then
+        log("Swapping " .. match .. ": no weapon rows to choose from")
+        return false
+    end
+    table.sort(rows)
+    local row = rows[random(#rows)]
+    -- The new weapon first, so the player is never left without one; then the picked-up weapon goes
+    -- if equipping did not already replace it.
+    local equipped = call("OnEquipWeaponFromSpecificPool", player, "OnEquipWeaponFromSpecificPool", FName(row), level)
+    local still_held = false
+    pcall(each_element, player.weaponsList, function(element)
+        if element == weapon or (valid(element) and address(element) == address(weapon)) then
+            still_held = true
+        end
+    end)
+    local thrown = false
+    if valid(weapon) and still_held then
+        thrown = call("OnThrowWeapon", player, "OnThrowWeapon", weapon, true, false)
+    end
+    log(("Swapped %s for %s (level %d): equipped %s, still held %s, thrown %s"):format(match, row, level,
+        tostring(equipped), tostring(still_held), tostring(thrown)))
+    if not equipped and not thrown then
+        return false
+    end
+    return row
 end
 
 local function queue_length(widget)
@@ -1335,27 +1407,6 @@ function A.clear_key_door_checks(rows)
     return changed
 end
 
--- The card notification the game shows when a compendium entry goes up (CurrentWeaponWatcher, bound
--- to the game instance's DelegateOnUpgradeCompendiumEntry). UNCONFIRMED that this is the card splash.
-function A.show_card_splash(row, category)
-    local shown = false
-    local ok, watchers = pcall(FindAllOf, "CurrentWeaponWatcher")
-    if ok and watchers then
-        for _, watcher in ipairs(watchers) do
-            if valid(watcher) and call("Card splash", watcher, "OnUpgradeCompendiumEntry", FName(row), category) then
-                shown = true
-            end
-        end
-        if shown then
-            log("Card splash for " .. tostring(row) .. " (" .. #watchers .. " watchers)")
-        end
-    end
-    if not shown then
-        log("No card splash for " .. tostring(row))
-    end
-    return shown
-end
-
 function A.kill_player()
     return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
 end
@@ -1450,6 +1501,46 @@ local blocked_stories, story_block_until = {}, 0 -- data logs whose unlock was s
 local key_seen = {}
 local logic_ref = nil
 
+-- Takes a pickup out of play without destroying it: hidden, no collision, and moved far above the
+-- level. Destroying it crashed the game in test 19: the stage's tile keeps the actors it spawned at its
+-- loot spots in a list and calls each one when the player enters a safe zone, and a destroyed pickup
+-- left a dangling entry there. Called again on every scan, so it is safe to repeat.
+local PUT_AWAY_HEIGHT = 100000
+local put_away_done = {}
+function Game.put_away(actor)
+    if not valid(actor) then
+        return false
+    end
+    local hidden = pcall(function() actor:SetActorHiddenInGame(true) end)
+    pcall(function() actor:SetActorEnableCollision(false) end)
+    local id = tostring(address(actor))
+    if not put_away_done[id] then
+        local ok_loc, location = pcall(function() return actor:K2_GetActorLocation() end)
+        if ok_loc and location then
+            local moved = pcall(function()
+                actor:K2_SetActorLocation({ X = location.X, Y = location.Y, Z = location.Z + PUT_AWAY_HEIGHT },
+                    false, {}, true)
+            end)
+            if moved then
+                put_away_done[id] = true
+            end
+        end
+    end
+    return hidden
+end
+
+-- Looks at the level's pickups again soon (after the mod changed what should be there).
+function A.rescan_pickups()
+    if not key_scan_at or key_scans_left < 1 then
+        key_scans_left = 1
+    end
+    key_scan_at = clock() + 2
+end
+
+function Game.forget_put_away()
+    put_away_done = {}
+end
+
 -- One key pickup actor in the level: logged with its stage and position, and taken out if its check is
 -- already done (the game spawns it again each run because the mod takes the key reward back).
 local function handle_key_actor(key, why)
@@ -1460,9 +1551,7 @@ local function handle_key_actor(key, why)
     local class = widget_class_name(key)
     local removed = false
     if logic_ref and logic_ref:key_pickup_unwanted(class) then
-        pcall(function() key:SetActorHiddenInGame(true) end)
-        pcall(function() key:SetActorEnableCollision(false) end)
-        removed = (pcall(function() key:K2_DestroyActor() end))
+        removed = Game.put_away(key)
     end
     if not key_seen[id] then
         key_seen[id] = true
@@ -1484,9 +1573,7 @@ function Game.handle_story_pickup(actor, name, why)
     end
     local removed = false
     if valid(actor) and logic_ref and logic_ref:story_pickup_unwanted(name) then
-        pcall(function() actor:SetActorHiddenInGame(true) end)
-        pcall(function() actor:SetActorEnableCollision(false) end)
-        removed = (pcall(function() actor:K2_DestroyActor() end))
+        removed = Game.put_away(actor)
     end
     local key = name .. (removed and "!" or "")
     if not story_pickups_logged[key] then
@@ -1581,6 +1668,13 @@ local function log_key_pickups()
                     end
                     if (class == "InteractiveKey" or name:find("Key")) and handle_key_actor(actor, "scan") then
                         found = found + 1
+                    elseif class == "Interactive" and logic_ref and logic_ref:item_pickup_unwanted(name) then
+                        local id = tostring(address(actor))
+                        if Game.put_away(actor) and not key_seen[id] then
+                            key_seen[id] = true
+                            log(("Item pickup %s in %s put away: its check is done"):format(name,
+                                tostring(A.current_level())))
+                        end
                     end
                 end
             end
@@ -1593,6 +1687,11 @@ local function log_key_pickups()
     table.sort(listed)
     if key_scans_left == 2 then
         log("Interactive actors in " .. tostring(A.current_level()) .. ": " .. table.concat(listed, ", "))
+        -- Which form Buddy Bot takes before he becomes a pickup (test 19: he still spawned after his check).
+        local ok_bots, bots = pcall(FindAllOf, "BP_EnemyBuddyBot_C")
+        if ok_bots and type(bots) == "table" and #bots > 0 then
+            log(("Buddy Bot enemies in %s: %d"):format(tostring(A.current_level()), #bots))
+        end
     end
     if found == 0 and key_scans_left == 0 then
         log("No key pickup found in " .. tostring(A.current_level()))
@@ -1960,12 +2059,30 @@ function Game.install(logic, now)
         logic:on_crystal(name)
         splash_gate("crystal", "crystal", name, local_player, "DelegateOnUnlockCrystal")
     end, function() restore_delegate_later("crystal") end)
+    -- Logged once per class and stage: whether a class unlock spot asks the game if its class is unlocked
+    -- (test 19: the Ranger spot was gone with Ranger as the starting class).
+    add_hook(MODULE .. "AGameInstance:IsPlayerClassUnlocked", function(_, class)
+        if A.in_run() then
+            local name = to_text(param(class))
+            local level = tostring(A.current_level())
+            log_once("class_asked:" .. tostring(name) .. ":" .. level,
+                ("The game asked whether the class %s is unlocked (in %s)"):format(tostring(name), level))
+        end
+    end)
     add_hook(MODULE .. "AGameInstance:UnlockAchievement", function(_, id)
         logic:on_achievement(to_text(param(id)))
     end)
+    -- The card notification listens to the game instance's DelegateOnUpgradeCompendiumEntry, which
+    -- OnLootCompendiumCard broadcasts (read from the game's code). It is cleared for a found card that is
+    -- an Archipelago check, and left alone for a card the mod gives.
     add_hook(MODULE .. "AGameInstance:OnLootCompendiumCard", function(_, card, category)
-        logic:on_card(to_text(param(card)), param(category))
-    end)
+        local wanted = logic:on_card(to_text(param(card)), param(category))
+        if logic.granting then
+            restore_delegate("card")
+        elseif wanted == "hide" then
+            suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
+        end
+    end, function() restore_delegate_later("card") end)
     -- Logged a few times so a play session shows whether the faster weapon cards took effect.
     local completion_logs = 0
     add_hook(MODULE .. "AGameInstance:IncreaseCompendiumWeaponCompletion", function(_, weapon, multiplier)
@@ -2029,6 +2146,7 @@ function Game.install(logic, now)
         last_level, last_level_time = level, now()
         key_scan_at, key_scans_left = now() + 3, 4
         key_seen = {}
+        Game.forget_put_away()
         logic:on_level(level)
         -- Every run starts in the Canyon; that stands in when the level generator can't be asked.
         local first = A.is_first_level_of_run()

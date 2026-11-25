@@ -366,3 +366,46 @@ test("missing cards are read from the plain table a returned array becomes", fun
     check_eq(rows and rows[1], "Pistol")
     check_eq(rows and rows[2], "Shotgun")
 end)
+
+test("a pickup is put away without being destroyed", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local calls = {}
+    local actor = object({})
+    function actor:SetActorHiddenInGame(hidden) calls[#calls + 1] = "hidden:" .. tostring(hidden) end
+    function actor:SetActorEnableCollision(on) calls[#calls + 1] = "collision:" .. tostring(on) end
+    function actor:K2_GetActorLocation() return { X = 1, Y = 2, Z = 3 } end
+    function actor:K2_SetActorLocation(location) calls[#calls + 1] = "moved:" .. location.Z end
+    function actor:K2_DestroyActor() calls[#calls + 1] = "destroyed" end
+    check(Game.put_away(actor), "put away")
+    check(Game.put_away(actor), "again")
+    local text = table.concat(calls, ",")
+    check(not text:find("destroyed", 1, true), "never destroyed")
+    check_eq(select(2, text:gsub("moved", "")), 1, "moved once")
+    check(text:find("hidden:true", 1, true) and text:find("collision:false", 1, true), "hidden, no collision")
+end)
+
+test("a card found while it is a check gets no notification; one the mod gives does", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local listener = object({})
+    local cards = fake_delegate({ { listener, "OnUpgradeCompendiumEntry" } })
+    local world = FindFirstOf("World")
+    world.OwningGameInstance = object({ DelegateOnUpgradeCompendiumEntry = cards })
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local hooks_ = {}
+    _G.RegisterHook = function(path, pre, post) hooks_[path] = { pre = pre, post = post } end
+    local wanted = "hide"
+    local logic = { granting = false, on_splash = function() return "hide" end, on_card = function() return wanted end }
+    Game.install(logic, function() return 0 end)
+    Game.register_pending_hooks()
+    local hook = hooks_["/Script/RoboQuest.AGameInstance:OnLootCompendiumCard"]
+    hook.pre({}, { get = function() return "Pistol" end }, { get = function() return 0 end })
+    check_eq(cards.cleared, 1, "cleared for a found card")
+    logic.granting = true
+    hook.pre({}, { get = function() return "Shotgun" end }, { get = function() return 0 end })
+    check_eq(#cards.listeners, 1, "listener back for a card the mod gives")
+end)

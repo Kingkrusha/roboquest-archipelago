@@ -186,6 +186,17 @@ function fakes.game()
         record("card", row)
         return true
     end
+    -- held_weapon: the class-name text of the weapon in the player's hands (nil: none yet).
+    game.swaps = {}
+    function game.swap_weapon(match, excluded)
+        if game.held_weapon ~= match then
+            return nil
+        end
+        game.held_weapon = "AssaultRifle"
+        game.swaps[#game.swaps + 1] = match
+        return excluded.AssaultRifle and false or "AssaultRifle"
+    end
+    function game.rescan_pickups() game.rescans = (game.rescans or 0) + 1 end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
     function game.reset_stories(keep)

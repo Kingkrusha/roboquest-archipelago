@@ -86,6 +86,7 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.regranted = {}      -- grants made again because the save lost them
     self.pending_splashes = {} -- { splash =, key =, tries = }: splashes that had no widget on screen yet
+    self.weapon_swaps = {}   -- item -> { tries =, next_at = }: picked-up special weapons to swap
     self.camp_ticks = 0      -- ticks since the player has been at the basecamp
     self.settle_ticks = Logic.BASECAMP_SETTLE_TICKS
     self.filler_failures = {} -- item index -> failed tries to give it
@@ -202,6 +203,7 @@ function Logic:tick(now)
         self:show_pending_splashes()
         if self.game.in_run() then
             self:apply_upgrades()
+            self:apply_weapon_swaps()
             self.was_in_run = true
         else
             self.stage_upgrades = nil
@@ -464,6 +466,13 @@ end
 function Logic:key_pickup_unwanted(class)
     local item = self.names.KEY_PICKUP[class]
     return item ~= nil and self:key_found(item)
+end
+
+-- An item pickup in the level (Buddy Bot): true once its check is done, so it no longer spawns.
+function Logic:item_pickup_unwanted(class)
+    local item = self.names.ITEM_PICKUP[class]
+    local location = item and self.ids.LOCATIONS[self.ids.GADGET_FIND[item] or self.ids.QUEST[item] or ""]
+    return location ~= nil and self.rqap.is_checked(location)
 end
 
 -- Received items -----------------------------------------------------------------------------------
@@ -1052,6 +1061,9 @@ function Logic:process_permanent_reward(value)
     if item then
         self:check(self.ids.GADGET_FIND[item])
         if not self:owns(item == "Collector" and "Basecamp: Collector" or item) then
+            if self.names.SWAP_WEAPON[item] and self.game.in_run() then
+                self.weapon_swaps[item] = { tries = 0, next_at = 0 }
+            end
             if self.special_weapon[item] and self.game.in_run() then
                 -- Test 6: while Buddy Bot is around the game grants his reward again every few seconds,
                 -- so taking it back in the run loops. It is taken back at the basecamp instead.
@@ -1064,6 +1076,41 @@ function Logic:process_permanent_reward(value)
     local quest = self.names.QUEST_REWARD[value]
     if quest then
         self:check(self.ids.QUEST[quest])
+    end
+    local spot_class = self.names.CLASS_SPOT_REWARD[value]
+    if spot_class then
+        -- The spot's pickup was taken, or the game marked the spot done because the class is owned
+        -- (then the pickup no longer spawns, so the check would be out of reach otherwise).
+        self:check(self.ids.CLASS_SPOT[spot_class])
+    end
+end
+
+-- Special weapons picked up before Archipelago sent them: swapped for a random weapon (the check is
+-- sent by the reward). Tried every second until the weapon is in the player's hands.
+Logic.SWAP_TRIES = 15
+function Logic:apply_weapon_swaps()
+    for item, swap in pairs(self.weapon_swaps) do
+        if self:owns(item) then
+            self.weapon_swaps[item] = nil
+        elseif self.now >= swap.next_at then
+            local row = self.game.swap_weapon(self.names.SWAP_WEAPON[item], self.names.SWAP_EXCLUDED_WEAPONS,
+                self.random)
+            if row then
+                self.weapon_swaps[item] = nil
+                self:notify(("Archipelago: %s comes from Archipelago, you got a %s instead"):format(item, row))
+                if self.game.rescan_pickups then
+                    self.game.rescan_pickups()
+                end
+            else
+                swap.tries = swap.tries + 1
+                swap.next_at = self.now + 1
+                if swap.tries >= Logic.SWAP_TRIES then
+                    self.weapon_swaps[item] = nil
+                    self:log(("Could not swap %s for another weapon (%s)"):format(item,
+                        row == false and "the swap failed" or "not in the player's hands"))
+                end
+            end
+        end
     end
 end
 
@@ -1336,14 +1383,22 @@ function Logic:record_card(card, category)
     end
 end
 
+-- Returns "hide" when the game's card notification should not show: with the card checks on, a card
+-- found in the game is a check sent to Archipelago (test 19: found cards were announced, received ones
+-- were not; Dominic wants it the other way round).
 function Logic:on_card(card, category)
     if self.granting then
-        return -- a card the mod gives is recorded by apply_card
+        return "show" -- a card the mod gives is recorded by apply_card
     end
     self:record_card(card, category)
     if category == self.names.COMPENDIUM.Enemies and self.names.BOSS_CARD[card] then
         self:on_boss_card(card)
     end
+    local is_card = category == self.names.COMPENDIUM.Weapons or category == self.names.COMPENDIUM.Enemies
+    if is_card and self:option("card_checks", 0) ~= 0 then
+        return "hide"
+    end
+    return "show"
 end
 
 -- A boss's enemy card: the game drops it when the boss is beaten for the first time, so it is the boss

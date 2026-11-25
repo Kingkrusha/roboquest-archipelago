@@ -272,4 +272,29 @@ N.BOSS_CARD = {
     Caterpillar = true, DiscoBall = true, Beetle = true, Printer = true, Iris2 = true,
 }
 
+-- Class unlock spot rewards: picking up a class's unlock spot in a level records this reward. Test 19:
+-- with Ranger as the starting class, the game recorded Sentinel by itself once the run began and the
+-- Ranger spot (the lost javelin) was gone, so the reward also stands for the spot's check.
+N.CLASS_SPOT_REWARD = {
+    [R.Sentinel] = "Ranger",
+    [R.Magus] = "Elementalist",
+}
+
+-- Item pickups that go once their check is done (test 19: Buddy Bot kept spawning after his check).
+N.ITEM_PICKUP = {
+    BP_Interactive_Weapon_BuddyBot_C = "Buddy Bot",
+}
+
+-- Special weapons that are swapped for a random weapon when picked up before Archipelago sent them, so
+-- the weapon itself still has to come from Archipelago (Dominic, test 19). Item -> text in the weapon's
+-- class name (BP_BuddyBot_C).
+N.SWAP_WEAPON = {
+    ["Buddy Bot"] = "BuddyBot",
+}
+
+-- DT_Weapons rows never handed out by a swap: the special weapons.
+N.SWAP_EXCLUDED_WEAPONS = {
+    BuddyBot = true, Shovel = true, SuperBotCanon = true, GoldenHandgun = true,
+}
+
 return N

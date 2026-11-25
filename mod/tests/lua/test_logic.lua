@@ -114,6 +114,39 @@ test("special weapons: finding one is a check, the weapon comes from Archipelago
     check(game.rewards[R.Sword], "sword granted once received")
 end)
 
+test("Buddy Bot picked up before he was received is swapped for another weapon, and his pickup goes", function()
+    local logic, rqap, game = setup()
+    check(not logic:item_pickup_unwanted("BP_Interactive_Weapon_BuddyBot_C"), "pickup wanted before the check")
+    game.unlock_permanent_reward(R.KeyBot)
+    logic:tick(0)
+    check(sent_names(rqap)["Quest: Buddy Bot"], "check sent")
+    logic:tick(0.5)
+    check_eq(#game.swaps, 0, "not in his hands yet")
+    game.held_weapon = "BuddyBot"
+    logic:tick(1.5)
+    check_eq(#game.swaps, 1, "swapped once he is held")
+    check_eq(game.held_weapon, "AssaultRifle", "another weapon")
+    check_eq(game.rescans, 1, "the level's pickups are looked at again")
+    logic:tick(3)
+    check_eq(#game.swaps, 1, "only once")
+    check(logic:item_pickup_unwanted("BP_Interactive_Weapon_BuddyBot_C"), "pickup goes after the check")
+end)
+
+test("Buddy Bot is kept once he was received", function()
+    local logic, rqap, game = setup()
+    receive(logic, rqap, { "Buddy Bot" })
+    game.held_weapon = "BuddyBot"
+    logic:tick(5)
+    check_eq(#game.swaps, 0, "no swap")
+end)
+
+test("a class spot the game marks done is a check", function()
+    local logic, rqap, game = setup()
+    game.unlock_permanent_reward(R.Sentinel)
+    logic:tick(0)
+    check(sent_names(rqap)["Class Unlock Spot: Ranger"], "Ranger spot")
+end)
+
 test("a grant the save lost (a crash before it was written) is made again, once", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Captain Mc Slice" })
@@ -874,6 +907,15 @@ test("a data log pickup that paid nothing within the wait takes nothing back", f
     game.wrenches = 30
     logic:tick(16.25)
     check_eq(game.wrenches, 30, "too late to be the pickup's")
+end)
+
+test("a found card's notification is hidden only while it is a check", function()
+    local logic = setup({ card_checks = 1 })
+    check_eq(logic:on_card("Pistol", names.COMPENDIUM.Weapons), "hide", "found card with card checks on")
+    local plain = setup()
+    check_eq(plain:on_card("Pistol", names.COMPENDIUM.Weapons), "show", "card checks off")
+    logic.granting = true
+    check_eq(logic:on_card("Shotgun", names.COMPENDIUM.Weapons), "show", "a card the mod gives")
 end)
 
 test("card checks are not sent while they are off", function()
