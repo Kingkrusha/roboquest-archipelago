@@ -909,3 +909,17 @@ test("a boss's card is the boss check of the stage it drops in", function()
     logic:on_card("Mole", names.COMPENDIUM.Enemies)
     check(sent_names(rqap)["Defeat the Quarry Boss"], "boss check")
 end)
+
+test("a splash with no widget on screen is shown later in a run", function()
+    local logic, rqap, game = setup()
+    game.running = false
+    game.no_splash_widget = true
+    receive(logic, rqap, { "Jetpack" })
+    check(not table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "not shown at the basecamp")
+    game.no_splash_widget = false
+    logic:tick(1)
+    check(not table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "still waiting for a run")
+    game.running = true
+    logic:tick(10)
+    check(table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "shown in the run")
+end)

@@ -113,6 +113,9 @@ function fakes.game()
     function game.current_difficulty() return game.difficulty or "Medium" end
     function game.select_class(row) game.selected_class = row; record("select_class", row); return true end
     function game.show_unlock(kind, value)
+        if game.no_splash_widget then
+            return false
+        end
         game.splashes[#game.splashes + 1] = kind .. ":" .. tostring(value)
         return true
     end

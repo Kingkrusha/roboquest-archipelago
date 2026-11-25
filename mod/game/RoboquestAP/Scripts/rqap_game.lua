@@ -525,13 +525,24 @@ function A.missing_cards(category)
         return nil
     end
     local rows = {}
+    local function add(element)
+        if (type(element) == "userdata" or type(element) == "table") and element.get then
+            element = element:get()
+        end
+        local row = to_text(element)
+        if row and row ~= "" and row ~= "None" then
+            rows[#rows + 1] = row
+        end
+    end
     local ok_read, err = pcall(function()
-        missing:ForEach(function(_, element)
-            local row = to_text(element:get())
-            if row and row ~= "" and row ~= "None" then
-                rows[#rows + 1] = row
+        -- Test 19: a returned TArray reaches Lua as a plain table (no ForEach).
+        if type(missing) == "table" and missing.ForEach == nil then
+            for _, element in ipairs(missing) do
+                add(element)
             end
-        end)
+        else
+            missing:ForEach(function(_, element) add(element) end)
+        end
     end)
     if not ok_read then
         log("Could not read the missing cards: " .. tostring(err))
@@ -779,6 +790,13 @@ function A.show_unlock(kind, value)
     end
     if not widget or not SPLASH[kind] then
         log("No unlock splash for " .. kind .. " " .. tostring(value) .. ": " .. tostring(why or "unknown kind"))
+        return false
+    end
+    -- Test 19: at the basecamp the player's text widget is not on screen (a class from a basecamp purchase
+    -- showed nothing). The logic tries again later, in a run.
+    local ok_view, in_view = pcall(function() return widget:IsInViewport() end)
+    if ok_view and in_view == false then
+        log("No unlock splash for " .. kind .. " " .. tostring(value) .. " now: its widget is not on screen")
         return false
     end
     local ok, err = pcall(SPLASH[kind], widget, value)

@@ -349,3 +349,20 @@ test("the reward and gadget calls on the player gate the same delegates", functi
     check_eq(reward.cleared, 1, "reward delegate cleared")
     check_eq(artefact.cleared, 1, "gadget delegate cleared")
 end)
+
+test("missing cards are read from the plain table a returned array becomes", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local world = FindFirstOf("World")
+    local gs = world.GameState
+    function gs:GetMissingWeaponCards() return { { get = function() return "Pistol" end }, "Shotgun" } end
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local rows = Game.adapter.missing_cards(0)
+    check(rows ~= nil, "read")
+    check_eq(rows and rows[1], "Pistol")
+    check_eq(rows and rows[2], "Shotgun")
+end)

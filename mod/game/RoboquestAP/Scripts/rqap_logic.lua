@@ -85,6 +85,7 @@ function Logic.new(rqap, game, ids, names)
     self.revoke_crystals = {} -- DT_Levels rows whose crystal to take back
     self.revoke_stories = {} -- data log rows found as pickups, taken back (the log is only for a Data Log item)
     self.regranted = {}      -- grants made again because the save lost them
+    self.pending_splashes = {} -- { splash =, key =, tries = }: splashes that had no widget on screen yet
     self.camp_ticks = 0      -- ticks since the player has been at the basecamp
     self.settle_ticks = Logic.BASECAMP_SETTLE_TICKS
     self.filler_failures = {} -- item index -> failed tries to give it
@@ -198,6 +199,7 @@ function Logic:tick(now)
             end
         end
         self:apply_one_shot_items()
+        self:show_pending_splashes()
         if self.game.in_run() then
             self:apply_upgrades()
             self.was_in_run = true
@@ -546,7 +548,10 @@ function Logic:grant_once(key, fn, splash, present)
         self:log("Granted " .. key)
         if splash and not self.splashed[splash[1] .. ":" .. tostring(splash[2])] then
             local shown = self:grant(function() return self.game.show_unlock(splash[1], splash[2]) end)
-            self:log((shown and "Showed the unlock splash for " or "No unlock splash (no level loaded) for ") .. key)
+            self:log((shown and "Showed the unlock splash for " or "No unlock splash now (shown later in a run) for ") .. key)
+            if not shown then
+                self.pending_splashes[#self.pending_splashes + 1] = { splash = splash, key = key, tries = 0 }
+            end
         end
     end
 end
@@ -823,6 +828,27 @@ function Logic:watch_wrenches()
 end
 
 -- One-shot items (filler) are applied once each, in order, while a run is going.
+-- Splashes of received items that could not be shown when they arrived (no splash widget on screen, e.g.
+-- at the basecamp): tried again in a run every few seconds, a few times at most.
+Logic.SPLASH_RETRY_SECONDS = 5
+Logic.SPLASH_TRIES = 6
+function Logic:show_pending_splashes()
+    if #self.pending_splashes == 0 or not self.game.in_run() then
+        return
+    end
+    if self.now < (self.next_splash_try or 0) then
+        return
+    end
+    self.next_splash_try = self.now + Logic.SPLASH_RETRY_SECONDS
+    local entry = self.pending_splashes[1]
+    entry.tries = entry.tries + 1
+    local shown = self:grant(function() return self.game.show_unlock(entry.splash[1], entry.splash[2]) end)
+    if shown or entry.tries >= Logic.SPLASH_TRIES then
+        table.remove(self.pending_splashes, 1)
+        self:log((shown and "Showed the unlock splash for " or "Gave up on the unlock splash for ") .. entry.key)
+    end
+end
+
 function Logic:apply_one_shot_items()
     -- Only once a stage has started (not at the basecamp or its menus): what arrives before that waits
     -- for the start of the next run.
