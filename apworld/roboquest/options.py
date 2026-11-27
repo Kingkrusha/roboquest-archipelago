@@ -78,7 +78,7 @@ class FillerType(Choice):
 
 
 class PickupMinRarity(Choice):
-    """Lowest rarity a "Random Item" pickup can roll. Only used when Filler Type is Pickups."""
+    """Lowest rarity a "Random Item" pickup can roll. Not used when Filler Type is Compendium."""
 
     display_name = "Pickup Minimum Rarity"
     option_common = 0
@@ -89,7 +89,7 @@ class PickupMinRarity(Choice):
 
 
 class PickupMaxRarity(Choice):
-    """Highest rarity a "Random Item" pickup can roll. Only used when Filler Type is Pickups."""
+    """Highest rarity a "Random Item" pickup can roll. Not used when Filler Type is Compendium."""
 
     display_name = "Pickup Maximum Rarity"
     option_common = 0
@@ -152,7 +152,7 @@ class DataLogChecks(Toggle):
 
 
 class CardChecks(Toggle):
-    """Finding weapon and enemy compendium cards is a check (counted, in any order)."""
+    """Unlocking weapon and enemy compendium cards is a check (counted, in any order). Cards received from Card Filler count too."""
 
     display_name = "Card Checks"
 
