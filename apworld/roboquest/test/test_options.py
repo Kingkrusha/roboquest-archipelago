@@ -87,3 +87,10 @@ class TestCardFiller(RoboquestTestBase):
         self.assertTrue(set(data.CARD_FILLER) <= pool)
         self.assertIn("Data Log", pool)
         self.assertEqual(self.world.fill_slot_data()["card_filler"], 1)
+
+    def test_no_card_item_on_a_card_check(self) -> None:
+        card = self.world.create_item("Enemy Card")
+        location = self.multiworld.get_location("Enemy Card 3", self.player)
+        self.assertFalse(location.can_fill(self.multiworld.state, card, check_access=False))
+        other = self.multiworld.get_location("Weapon Card 1", self.player)
+        self.assertTrue(other.can_fill(self.multiworld.state, self.world.create_item("Wrench"), check_access=False))

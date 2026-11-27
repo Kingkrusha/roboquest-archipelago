@@ -103,8 +103,13 @@ def create_optional_locations(world: RoboquestWorld) -> None:
             _add(world, data.data_log_region(row), [data.data_log_location_name(row)])
 
     if options.card_checks:
-        _add(world, "Canyon", [f"Weapon Card {i + 1}" for i in range(data.WEAPON_CARD_COUNT)])
-        _add(world, "Canyon", [f"Enemy Card {i + 1}" for i in range(data.ENEMY_CARD_COUNT)])
+        card_locations = _add(world, "Canyon", [f"Weapon Card {i + 1}" for i in range(data.WEAPON_CARD_COUNT)])
+        card_locations += _add(world, "Canyon", [f"Enemy Card {i + 1}" for i in range(data.ENEMY_CARD_COUNT)])
+        # A received card counts for the card checks, so a card item on a card check would send the next
+        # check by itself, which can hold another card (test 20: one card found unlocked seven).
+        player = world.player
+        for location in card_locations:
+            location.item_rule = lambda item, player=player: not (item.player == player and item.name in data.CARD_FILLER)
 
 
 def create_events(world: RoboquestWorld) -> None:
