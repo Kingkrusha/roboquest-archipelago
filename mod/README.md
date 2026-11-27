@@ -307,7 +307,7 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   in its class name is hidden while the splash plays and stays hidden until a splash that should be
   seen; the log names each one ("Also hid ...").
 - Steam Cloud waiting for the save guard.
-- Which `EPermanentReward` marks the end of each quest; Smithing Ted and Burger Bill have no
+- Which `EPermanentReward` marks the end of each quest (Burger Bill: ShootingRange, read from BP_BurgerBill); Smithing Ted has no
   reward value, and how to unlock Burger Bill at the basecamp.
 - Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of
   counter achievements.

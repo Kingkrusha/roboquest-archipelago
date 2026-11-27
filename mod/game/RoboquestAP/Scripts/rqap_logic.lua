@@ -608,9 +608,7 @@ function Logic:on_splash(kind, value)
             return "hide" -- a key reward is never kept; received keys show their splash on arrival
         end
         local item = self.item_by_reward[value]
-        if item == "Collector" then
-            item = "Basecamp: Collector"
-        end
+        item = item and (self.names.REWARD_ITEM_NAME[item] or item)
         hide = item ~= nil and not self:owns(item)
     elseif kind == "crystal" then
         hide = not self:granted_crystal_rows()[value]
@@ -743,7 +741,9 @@ function Logic:sync_grants()
         end, nil, function() return self:reward_in_save(names.ITEM_REWARD["Collector"]) end)
     end
     if self:owns("Basecamp: Burger Bill") then
-        self:log_once("burger_bill", "Burger Bill received, but the mod does not know how to unlock him in the game yet")
+        self:grant_once("npc:Burger Bill", function()
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Burger Bill"], true)
+        end, nil, function() return self:reward_in_save(names.ITEM_REWARD["Burger Bill"]) end)
     end
     for _, weapon in ipairs(self.ids.SPECIAL_WEAPONS) do
         if self:owns(weapon) then
@@ -1066,7 +1066,7 @@ function Logic:process_permanent_reward(value)
     local item = self.item_by_reward[value]
     if item then
         self:check(self.ids.GADGET_FIND[item])
-        if not self:owns(item == "Collector" and "Basecamp: Collector" or item) then
+        if not self:owns(self.names.REWARD_ITEM_NAME[item] or item) then
             if self.names.SWAP_WEAPON[item] and self.game.in_run() then
                 self.weapon_swaps[item] = { tries = 0, next_at = 0 }
             end

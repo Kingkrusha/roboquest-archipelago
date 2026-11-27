@@ -96,6 +96,9 @@ N.ITEM_REWARD = {
     ["Grappling Hook"] = R.Grapple,
     ["Fire Boots"] = R.Fireboots,
     ["Collector"] = R.DeadCellCollector,
+    -- Burger Bill's quest Blueprint (BP_BurgerBill) holds EPermanentReward::ShootingRange (read from its
+    -- package, 2026-11-27); the basecamp shooting range is his.
+    ["Burger Bill"] = R.ShootingRange,
     ["Endless Mode"] = R.InfiniteRun,
     -- UNCONFIRMED: that Buddy Bot is the KeyBot reward (Shovel and Sword are named after their weapons).
     ["Buddy Bot"] = R.KeyBot,
@@ -104,11 +107,12 @@ N.ITEM_REWARD = {
 }
 
 -- The reward that marks a quest as done -> quest name in the apworld.
--- UNCONFIRMED: which step of each quest is its last one. Smithing Ted, Buddy Bot and Burger Bill have no
--- EPermanentReward value; they are detected elsewhere or not yet.
+-- UNCONFIRMED: which step of each quest is its last one. Smithing Ted has no
+-- EPermanentReward value; he is detected elsewhere or not yet.
 N.QUEST_REWARD = {
     [R.AlfredRebooted] = "Alfred",
     [R.DeadCellCollector] = "Dead Cell Collector",
+    [R.ShootingRange] = "Burger Bill",
     [R.JohnnyWaterfall] = "Johnny",
     [R.LeonardoBrush] = "Leonardo",
     [R.PapyPawn] = "Papy Pawn",
@@ -270,6 +274,12 @@ N.COMPENDIUM = { Weapons = 0, Enemies = 1, Levels = 2 }
 N.BOSS_CARD = {
     Mole = true, Tower = true, BoomBoss = true, Moskito = true, Duke = true,
     Caterpillar = true, DiscoBall = true, Beetle = true, Printer = true, Iris2 = true,
+}
+
+-- Rewards whose item has another name in the apworld.
+N.REWARD_ITEM_NAME = {
+    ["Collector"] = "Basecamp: Collector",
+    ["Burger Bill"] = "Basecamp: Burger Bill",
 }
 
 -- Class unlock spot rewards: picking up a class's unlock spot in a level records this reward. Test 19:

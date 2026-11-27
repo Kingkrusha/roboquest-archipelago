@@ -675,6 +675,17 @@ test("the Collector is granted without a splash of the mod's own", function()
     end
 end)
 
+test("Burger Bill: freeing him is his quest check, receiving him unlocks the shooting range", function()
+    local logic, rqap, game = setup()
+    game.unlock_permanent_reward(R.ShootingRange) -- freed from his cage in a stage
+    logic:tick(0)
+    check(sent_names(rqap)["Quest: Burger Bill"], "quest check")
+    logic:tick(1)
+    check(not game.rewards[R.ShootingRange], "taken back until he is received")
+    receive(logic, rqap, { "Basecamp: Burger Bill" }, 2)
+    check(game.rewards[R.ShootingRange], "granted once received")
+end)
+
 test("deathlink both ways without echo", function()
     local logic, rqap, game = setup()
     rqap.queue({ deaths = { { source = "Friend", cause = "fell" } } })
