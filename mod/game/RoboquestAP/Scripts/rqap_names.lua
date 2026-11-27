@@ -128,7 +128,7 @@ N.QUEST_REWARD = {
 
 -- DT_Artefacts row -> gadget item.
 N.ARTEFACT = {
-    BackPack = "Battery Burger",
+    BackPack = "Fanny Pack", -- unused in the game: an extra weapon slot
     BunnyCrouch = "Bunny Crouch",
     Collier = "Collier",
     FireBoots = "Fire Boots",
@@ -136,7 +136,7 @@ N.ARTEFACT = {
     Grapple = "Grappling Hook",
     HeroLanding = "Hero Landing",
     Jetpack = "Jetpack",
-    Powercellhealth = "Powercell Health",
+    Powercellhealth = "Battery Burger",
     RerollAffixFree = "Free Affix Reroll",
     RideSpeedFirerate = "Ride Speed Firerate",
     StoryDetector = "Story Detector",

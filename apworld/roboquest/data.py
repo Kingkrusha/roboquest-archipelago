@@ -142,13 +142,13 @@ DIFFICULTY_ROWS = ("Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", 
 GADGETS = (
     GRAPPLING_HOOK,
     JETPACK,
-    "Battery Burger",  # row BackPack
+    "Fanny Pack",  # row BackPack: unused in the game (after the "UNUSED" divider), an extra weapon slot
     "Bunny Crouch",
     "Collier",
     "Fire Boots",
     "Glass Canon",
     "Hero Landing",
-    "Powercell Health",
+    "Battery Burger",  # row Powercellhealth, from Johnny's quest
     "Free Affix Reroll",
     "Ride Speed Firerate",
     "Story Detector",

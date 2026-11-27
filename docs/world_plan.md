@@ -39,8 +39,8 @@ Stages with no vanilla unlock condition stay open and are never gated by an item
 ### Helpful (useful)
 
 - **Class unlocks**: Commando, Recon, Engineer, Sentinel, Magus, Superbot (Guardian is the starting class).
-- **Other gadgets** (10): Battery Burger, Bunny Crouch, Collier, Fire Boots, Glass Canon, Hero Landing,
-  Pickup Magnet, Free Affix Reroll, Ride Speed Firerate, Story Capsule Detector.
+- **Other gadgets** (10): Fanny Pack (unused in the game), Bunny Crouch, Collier, Fire Boots, Glass Canon, Hero Landing,
+  Battery Burger, Free Affix Reroll, Ride Speed Firerate, Story Detector.
 - **Basecamp upgrades**: 46 meta reward blueprints, roughly 55 upgrades in total (`BP_MetaReward_*` assets, grouped as Affix, Artefact,
   Chest, Healbot, Merchant, etc.); costs and order come from `DT_MetaRewards` **(DT)**.
 - **Basecamp NPC unlocks**: the Collector (`CollectorBasecamp` / Dead Cell Collector quest) and Burger Bill.
