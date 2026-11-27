@@ -2097,6 +2097,11 @@ function Game.install(logic, now)
     -- the real row), the logic falls back to taking it back at the basecamp.
     add_hook(MODULE .. "APlayerController:UnlockStory", function(_, row)
         local name = to_text(param(row))
+        if logic.granting then
+            -- Test 20: the Data Log item a pickup's check sends back arrives a moment after the pickup's
+            -- unlock was stopped, while the listeners were still cleared, so its splash never showed.
+            restore_delegate("story")
+        end
         if logic:on_story(name) == "block" then
             local ok, err = pcall(function() row:set(FName("None")) end)
             if ok then

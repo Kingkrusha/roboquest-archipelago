@@ -409,3 +409,21 @@ test("a card found while it is a check gets no notification; one the mod gives d
     hook.pre({}, { get = function() return "Shotgun" end }, { get = function() return 0 end })
     check_eq(#cards.listeners, 1, "listener back for a card the mod gives")
 end)
+
+test("a data log the mod gives right after a stopped pickup still reaches the splash", function()
+    local listener = object({})
+    local story = fake_delegate({ { listener, "OnUnlockedStory" } })
+    local Game, hooks, logic = load_game({ story = story }, {
+        on_story = function(self, row) if not self.granting then return "block" end end,
+        story_block_failed = function() end,
+    })
+    local hook = hooks["/Script/RoboQuest.APlayerController:UnlockStory"]
+    local row = { value = "IRIS_Fields_01" }
+    function row:get() return self.value end
+    function row:set(v) self.value = v end
+    hook.pre({}, row) -- the pickup: stopped, listeners cleared
+    check_eq(#story.listeners, 0, "cleared for the pickup")
+    logic.granting = true
+    hook.pre({}, { get = function() return "IRIS_Fields_01" end, set = function() end }) -- the item, same moment
+    check_eq(#story.listeners, 1, "listener back for the item")
+end)
