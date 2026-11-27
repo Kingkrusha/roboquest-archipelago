@@ -38,12 +38,16 @@ def starting_class_name(world: RoboquestWorld) -> str:
 
 
 def classes_goal(world: RoboquestWorld) -> bool:
-    return world.options.goal == world.options.goal.option_classes
+    return world.options.goal in (world.options.goal.option_classes, world.options.goal.option_both)
+
+
+def crystals_goal(world: RoboquestWorld) -> bool:
+    return world.options.goal in (world.options.goal.option_power_crystals, world.options.goal.option_both)
 
 
 def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if name == data.POWER_CRYSTAL:
-        if classes_goal(world):
+        if not crystals_goal(world):
             return ItemClassification.useful
         if world.options.required_power_crystals < data.POWER_CRYSTAL_COUNT:
             # Not every crystal is needed, so don't let progression balancing push them early.
@@ -75,14 +79,19 @@ def create_item_with_correct_classification(world: RoboquestWorld, name: str) ->
 
 
 def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
-    if world.options.filler_type == world.options.filler_type.option_compendium:
-        return data.COMPENDIUM_FILLER
-    pool = data.PICKUP_FILLER
-    if world.options.filler_type == world.options.filler_type.option_pickups_and_data_logs:
-        pool = ("Data Log",) + pool
-    if world.options.card_filler:
+    options = world.options
+    pool: tuple[str, ...] = ()
+    if options.wrench_filler:
+        pool += ("Wrench",)
+    if options.power_cell_filler:
+        pool += ("Power Cells",)
+    if options.random_item_filler:
+        pool += ("Random Item",)
+    if options.data_log_filler:
+        pool += ("Data Log",)
+    if options.card_filler:
         pool += data.CARD_FILLER
-    return pool
+    return pool or ("Wrench",)  # every filler type off: Wrenches
 
 
 def get_random_filler_item_name(world: RoboquestWorld) -> str:

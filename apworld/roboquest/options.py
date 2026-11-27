@@ -8,18 +8,21 @@ class Goal(Choice):
     What finishes the game.
     Power Crystals: beat the final boss holding the required number of Power Crystals.
     Classes: beat the final boss once with each of the required number of different classes.
+    Both: beat the final boss with the required number of different classes, the last win holding the
+    required number of Power Crystals (wins without the crystals still count for their class).
     The goal's items are progression; the other goal's items are useful.
     """
 
     display_name = "Goal"
     option_power_crystals = 0
     option_classes = 1
+    option_both = 2
     default = option_power_crystals
 
 
 class RequiredPowerCrystals(Range):
     """
-    For the Power Crystals goal: how many Power Crystals you need to beat the final boss.
+    For the Power Crystals and Both goals: how many Power Crystals you need to beat the final boss.
     All six are always shuffled into the multiworld.
     """
 
@@ -31,7 +34,7 @@ class RequiredPowerCrystals(Range):
 
 class RequiredClasses(Range):
     """
-    For the Classes goal: with how many different classes you need to beat the final boss.
+    For the Classes and Both goals: with how many different classes you need to beat the final boss.
     Your starting class counts.
     """
 
@@ -56,29 +59,77 @@ class RequiredDifficulty(Choice):
     option_guardian_2 = 5
     option_guardian_3 = 6
     option_guardian_4 = 7
-    option_guardian_5 = 8
-    default = option_discovery
+    default = option_standard
 
 
-class FillerType(Choice):
+class WrenchFiller(DefaultOnToggle):
+    """Wrenches are filler items (an amount between Wrench Filler Minimum and Maximum)."""
+
+    display_name = "Wrench Filler"
+
+
+class PowerCellFiller(DefaultOnToggle):
+    """Power Cells are filler items (an amount between Power Cell Filler Minimum and Maximum)."""
+
+    display_name = "Power Cell Filler"
+
+
+class RandomItemFiller(DefaultOnToggle):
     """
-    What the filler items are.
-    Pickups: 3 to 10 Power Cells, 3 to 10 Wrenches, or a random item you don't have yet (within the rarity
-    range below; lower rarities are more common).
-    Pickups And Data Logs: the same, plus Data Logs (only logs you have already found are unlocked, so the
-    ones that are still checks stay in the world).
-    Compendium: Data Logs, Weapon Cards and Enemy Cards.
+    Random Items are filler items: an item you don't have yet, straight into your inventory, within the
+    rarity range below (lower rarities are more common).
     """
 
-    display_name = "Filler Type"
-    option_compendium = 0
-    option_pickups = 1
-    option_pickups_and_data_logs = 2
-    default = option_pickups_and_data_logs
+    display_name = "Random Item Filler"
+
+
+class DataLogFiller(DefaultOnToggle):
+    """
+    Data Logs are filler items. Each unlocks a data log you don't have yet; its pickup stays in the world
+    while it is still a check.
+    """
+
+    display_name = "Data Log Filler"
+
+
+class WrenchFillerMinimum(Range):
+    """The fewest Wrenches a Wrench filler item gives."""
+
+    display_name = "Wrench Filler Minimum"
+    range_start = 1
+    range_end = 100
+    default = 3
+
+
+class WrenchFillerMaximum(Range):
+    """The most Wrenches a Wrench filler item gives (raised to the minimum if lower)."""
+
+    display_name = "Wrench Filler Maximum"
+    range_start = 1
+    range_end = 100
+    default = 6
+
+
+class PowerCellFillerMinimum(Range):
+    """The fewest Power Cells a Power Cell filler item gives."""
+
+    display_name = "Power Cell Filler Minimum"
+    range_start = 1
+    range_end = 30
+    default = 3
+
+
+class PowerCellFillerMaximum(Range):
+    """The most Power Cells a Power Cell filler item gives (raised to the minimum if lower)."""
+
+    display_name = "Power Cell Filler Maximum"
+    range_start = 1
+    range_end = 30
+    default = 6
 
 
 class PickupMinRarity(Choice):
-    """Lowest rarity a "Random Item" pickup can roll. Not used when Filler Type is Compendium."""
+    """Lowest rarity a Random Item can roll. Only used with Random Item Filler on."""
 
     display_name = "Pickup Minimum Rarity"
     option_common = 0
@@ -89,7 +140,7 @@ class PickupMinRarity(Choice):
 
 
 class PickupMaxRarity(Choice):
-    """Highest rarity a "Random Item" pickup can roll. Not used when Filler Type is Compendium."""
+    """Highest rarity a Random Item can roll. Only used with Random Item Filler on."""
 
     display_name = "Pickup Maximum Rarity"
     option_common = 0
@@ -241,7 +292,7 @@ class CardMultiplier(Range):
 
 class CardFiller(Toggle):
     """
-    Weapon Cards and Enemy Cards are filler items too, on top of the Filler Type above. Each one unlocks a
+    Weapon Cards and Enemy Cards are filler items. Each one unlocks a
     compendium card you don't have yet (never a boss's card: those drop in the boss fights). Cards come faster
     in the game as set by Card Multiplier. Cards received this way count for the card checks like found ones.
     """
@@ -285,7 +336,14 @@ class RoboquestOptions(PerGameCommonOptions):
     required_power_crystals: RequiredPowerCrystals
     required_classes: RequiredClasses
     required_difficulty: RequiredDifficulty
-    filler_type: FillerType
+    wrench_filler: WrenchFiller
+    power_cell_filler: PowerCellFiller
+    random_item_filler: RandomItemFiller
+    data_log_filler: DataLogFiller
+    wrench_filler_minimum: WrenchFillerMinimum
+    wrench_filler_maximum: WrenchFillerMaximum
+    power_cell_filler_minimum: PowerCellFillerMinimum
+    power_cell_filler_maximum: PowerCellFillerMaximum
     pickup_min_rarity: PickupMinRarity
     pickup_max_rarity: PickupMaxRarity
     boss_checks: BossChecks
@@ -327,7 +385,23 @@ option_groups = [
             EndlessMode,
         ],
     ),
-    OptionGroup("Items", [FillerType, CardFiller, PickupMinRarity, PickupMaxRarity, StartingClass]),
+    OptionGroup(
+        "Items",
+        [
+            WrenchFiller,
+            PowerCellFiller,
+            RandomItemFiller,
+            DataLogFiller,
+            CardFiller,
+            WrenchFillerMinimum,
+            WrenchFillerMaximum,
+            PowerCellFillerMinimum,
+            PowerCellFillerMaximum,
+            PickupMinRarity,
+            PickupMaxRarity,
+            StartingClass,
+        ],
+    ),
     OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
     OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),
 ]

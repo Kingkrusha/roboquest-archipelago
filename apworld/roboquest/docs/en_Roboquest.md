@@ -27,8 +27,16 @@ Defeat the final boss on the Moon. The Goal option picks what else is needed:
   Crystals option can lower it). Crystals are progression, classes useful.
 - Classes: win with the required number of different classes (Required Classes, 3 by default, the starting class
   counts). Classes are progression, crystals useful.
+- Both: win with the required number of different classes, the last win holding the required Power Crystals.
+  Both are progression.
 
-Required Difficulty sets the lowest difficulty a win counts on (Discovery by default).
+Required Difficulty sets the lowest difficulty a win counts on (Standard by default; Guardian IV is the highest).
+
+## What are the filler items?
+
+Each type has its own toggle: Wrenches, Power Cells (both 3 to 6 by default, set with the Minimum and Maximum
+options), Random Items (within the pickup rarity range) and Data Logs are on by default. If every type is off,
+the filler is Wrenches.
 
 ## What are the checks?
 

@@ -136,7 +136,7 @@ UNLOCKABLE_CLASSES = tuple(c for c in CLASSES if c != STARTING_CLASS)
 
 # DT_Difficulty rows, easiest first, in the order of the required_difficulty option (shown in the game as
 # Discovery, Easy, Standard, Hard, Guardian I to V; there is no Heros+1 row).
-DIFFICULTY_ROWS = ("Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5", "Heros+6")
+DIFFICULTY_ROWS = ("Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5")  # Heros+6 is not reachable in the game
 
 # DT_Artefacts. Grappling Hook and Jetpack are progression, the rest are useful.
 GADGETS = (

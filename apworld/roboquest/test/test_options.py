@@ -8,7 +8,7 @@ class TestEverythingOn(RoboquestTestBase):
         "grind_achievements": True,
         "card_checks": True,
         "endless_mode": True,
-        "filler_type": "pickups",
+        "data_log_filler": False,
     }
 
     def test_endless_mode_item_exists(self) -> None:
@@ -94,3 +94,26 @@ class TestCardFiller(RoboquestTestBase):
         self.assertFalse(location.can_fill(self.multiworld.state, card, check_access=False))
         other = self.multiworld.get_location("Weapon Card 1", self.player)
         self.assertTrue(other.can_fill(self.multiworld.state, self.world.create_item("Wrench"), check_access=False))
+
+
+class TestFillerToggles(RoboquestTestBase):
+    options = {"wrench_filler": False, "random_item_filler": False, "data_log_filler": False,
+               "power_cell_filler_minimum": 4, "power_cell_filler_maximum": 9}
+
+    def test_only_power_cells(self) -> None:
+        from ..items import filler_pool
+        self.assertEqual(filler_pool(self.world), ("Power Cells",))
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual(slot_data["power_cell_filler_minimum"], 4)
+        self.assertEqual(slot_data["power_cell_filler_maximum"], 9)
+        self.assertEqual(slot_data["wrench_filler_minimum"], 3)
+        self.assertEqual(slot_data["wrench_filler_maximum"], 6)
+
+
+class TestNoFiller(RoboquestTestBase):
+    options = {"wrench_filler": False, "power_cell_filler": False, "random_item_filler": False,
+               "data_log_filler": False}
+
+    def test_wrenches_when_every_filler_is_off(self) -> None:
+        from ..items import filler_pool
+        self.assertEqual(filler_pool(self.world), ("Wrench",))

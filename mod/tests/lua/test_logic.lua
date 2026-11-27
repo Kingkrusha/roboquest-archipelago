@@ -367,6 +367,33 @@ test("classes goal needs wins with different classes", function()
     check_eq(rqap.goals, 1, "goal")
 end)
 
+test("both goals: enough classes won and the last win holding the crystals", function()
+    local logic, rqap, game = setup({ goal = 2, required_classes = 2, required_power_crystals = 1, starting_class = 2 })
+    game.selected_class = "Recon"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "one class, no crystal")
+    receive(logic, rqap, { "Class: Commando" })
+    game.selected_class = "Commando"
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 0, "two classes but no crystal")
+    receive(logic, rqap, { "Class: Commando", "Power Crystal" })
+    logic:on_end_game(true)
+    check_eq(rqap.goals, 1, "goal")
+end)
+
+test("filler amounts come from the slot data range", function()
+    local logic, rqap, game = setup({ wrench_filler_minimum = 4, wrench_filler_maximum = 9,
+        power_cell_filler_minimum = 5, power_cell_filler_maximum = 2 })
+    local rolls = {}
+    logic.random = function(a, b) rolls[#rolls + 1] = { a, b }; return b or a end
+    logic:on_stage_start(false)
+    receive(logic, rqap, { "Wrench", "Power Cells" })
+    check_eq(rolls[1][1], 4, "wrench minimum")
+    check_eq(rolls[1][2], 9, "wrench maximum")
+    check_eq(rolls[2][1], 5, "power cell minimum")
+    check_eq(rolls[2][2], 5, "a maximum below the minimum is raised")
+end)
+
 test("locked classes say where they are", function()
     local _, _, game = setup({ starting_class = 2, class_locations = {
         Recon = { start = true },

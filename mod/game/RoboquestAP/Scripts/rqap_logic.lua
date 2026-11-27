@@ -14,7 +14,7 @@ Logic.__index = Logic
 
 -- One-shot pickups: a random amount in this range (Dominic, 2026-10-10).
 Logic.FILLER_MIN = 3
-Logic.FILLER_MAX = 10
+Logic.FILLER_MAX = 6 -- used when the slot data has no range (older seeds)
 -- "Random Item" rarity weights by EItemRarity (Common, Rare, Epic, Legendary): lower is more common.
 Logic.RARITY_WEIGHTS = { [0] = 8, 4, 2, 1 }
 -- Seconds after a stage ends to look up its rank, and how long to keep trying.
@@ -917,7 +917,10 @@ end
 function Logic:apply_filler(name)
     local game = self.game
     if name == "Wrench" or name == "Power Cells" then
-        local amount = self.random(Logic.FILLER_MIN, Logic.FILLER_MAX)
+        local key = name == "Wrench" and "wrench_filler" or "power_cell_filler"
+        local low = math.max(1, self:option(key .. "_minimum", Logic.FILLER_MIN))
+        local high = math.max(low, self:option(key .. "_maximum", Logic.FILLER_MAX))
+        local amount = self.random(low, high)
         local grant = name == "Wrench" and game.grant_wrench or game.grant_power_cells
         if self:grant(function() return grant(amount) end) then
             self:notify(("Archipelago: %d %s"):format(amount, name == "Wrench" and "Wrenches" or "Power Cells"))
@@ -1465,8 +1468,15 @@ end
 
 -- Goal ---------------------------------------------------------------------------------------------
 
+-- goal: 0 Power Crystals, 1 Classes, 2 both.
 function Logic:classes_goal()
-    return self:option("goal", 0) == 1
+    local goal = self:option("goal", 0)
+    return goal == 1 or goal == 2
+end
+
+function Logic:crystals_goal()
+    local goal = self:option("goal", 0)
+    return goal == 0 or goal == 2
 end
 
 -- Whether a win on the current difficulty counts, and the difficulty's row name.
@@ -1515,7 +1525,10 @@ function Logic:on_end_game(victory)
             self.names.DIFFICULTY[difficulty] or tostring(difficulty), self.names.DIFFICULTY[need] or tostring(need)))
         return
     end
+    local have_crystals, need_crystals = self:crystal_count(), self:required_crystals()
+    local crystals_ok = not self:crystals_goal() or have_crystals >= need_crystals
     if self:classes_goal() then
+        -- Every win counts for its class, with or without the crystals.
         local row = self.game.current_class()
         local class = row and self.names.CLASS[row]
         local won = self:won_classes()
@@ -1525,19 +1538,21 @@ function Logic:on_end_game(victory)
         end
         local _, have = self:won_classes()
         local need = self:option("required_classes", 1)
-        if have >= need then
+        if have >= need and crystals_ok then
             self:reach_goal()
+        elseif have >= need then
+            self:notify(("Archipelago: %d of %d classes done, but you hold %d of %d Power Crystals. Find the rest and win again."):format(
+                have, need, have_crystals, need_crystals))
         else
             self:notify(("Archipelago: won as %s. %d of %d classes done; win with another class."):format(
                 class or tostring(row), have, need))
         end
         return
     end
-    local have, need = self:crystal_count(), self:required_crystals()
-    if have >= need then
+    if crystals_ok then
         self:reach_goal()
     else
-        self:notify(("Archipelago: final boss beaten, but you hold %d of %d Power Crystals. Find the rest and win again."):format(have, need))
+        self:notify(("Archipelago: final boss beaten, but you hold %d of %d Power Crystals. Find the rest and win again."):format(have_crystals, need_crystals))
     end
 end
 
@@ -1691,12 +1706,15 @@ end
 function Logic:status_text()
     local config = self.rqap.config()
     local progress
+    local parts = {}
     if self:classes_goal() then
         local _, have = self:won_classes()
-        progress = ("%d/%d classes won"):format(have, self:option("required_classes", 1))
-    else
-        progress = ("%d/%d Power Crystals"):format(self:crystal_count(), self:required_crystals())
+        parts[#parts + 1] = ("%d/%d classes won"):format(have, self:option("required_classes", 1))
     end
+    if self:crystals_goal() then
+        parts[#parts + 1] = ("%d/%d Power Crystals"):format(self:crystal_count(), self:required_crystals())
+    end
+    progress = table.concat(parts, ", ")
     return ("Archipelago %s: %s as %s on %s, %d items, %s, goal %s"):format(
         self.rqap.version, self.rqap.status(), config.slot ~= "" and config.slot or "(no slot)", config.server,
         #self.items, progress, self.rqap.goal_done() and "done" or "not done")

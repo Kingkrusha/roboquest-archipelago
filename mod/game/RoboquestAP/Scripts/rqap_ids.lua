@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "filler_type", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "card_multiplier", "card_filler", "death_link", "achievement_ids", "class_locations" },
+    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "card_multiplier", "card_filler", "death_link", "achievement_ids", "class_locations" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,
@@ -486,7 +486,7 @@ return {
     POWER_CRYSTAL_COUNT = 6,
     STARTING_CLASS = "Guardian",
     CLASSES = { "Guardian", "Commando", "Recon", "Engineer", "Ranger", "Elementalist", "Superbot" },
-    DIFFICULTY_ROWS = { "Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5", "Heros+6" },
+    DIFFICULTY_ROWS = { "Discover", "Easy", "Medium", "Heros", "Heros+2", "Heros+3", "Heros+4", "Heros+5" },
     GADGETS = { "Grappling Hook", "Jetpack", "Battery Burger", "Bunny Crouch", "Collier", "Fire Boots", "Glass Canon", "Hero Landing", "Powercell Health", "Free Affix Reroll", "Ride Speed Firerate", "Story Detector" },
     STAGE_UNLOCK_ITEMS = { "Road Key", "Quarry Key", "Ruins Key", "Fields Key", "Electrical Key", "Secret Water Key", "Museum Key", "Stadium Key", "Cinema Key" },
     BASECAMP_NPCS = { "Collector", "Burger Bill" },

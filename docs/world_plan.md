@@ -46,22 +46,17 @@ Stages with no vanilla unlock condition stay open and are never gated by an item
 - **Basecamp NPC unlocks**: the Collector (`CollectorBasecamp` / Dead Cell Collector quest) and Burger Bill.
   (Bazaar Bob is unlocked by a Basecamp upgrade, so it comes with that item.)
 
-### Filler (default: compendium filler)
+### Filler
 
-- Data Logs (story capsules)
-- Weapon Cards
-- Enemy Cards
+Each filler type has its own toggle (defaults in brackets):
+- Wrenches (on), `wrench_filler_minimum` to `wrench_filler_maximum` (3 to 6)
+- Power Cells (on), `power_cell_filler_minimum` to `power_cell_filler_maximum` (3 to 6)
+- Random Items (on): a random item rolled within `pickup_min_rarity` to `pickup_max_rarity`
+- Data Logs (on)
+- Weapon Cards and Enemy Cards (`card_filler`, off): each unlocks a missing card that is not a boss's
+  (boss cards drop in the boss fights and send the boss checks)
 
-With `card_filler` (off by default) Weapon Cards and Enemy Cards join any filler type: each unlocks a
-missing card that is not a boss's (boss cards drop in the boss fights and send the boss checks).
-
-### Filler (alternative: one-time pickups)
-
-With `filler_type: pickups`, the compendium filler is replaced by one-time pickups granted on receipt:
-- a random item rolled within `pickup_min_rarity` to `pickup_max_rarity` (Common / Rare / Legendary,
-  from the game's own `CommonItem` / `RareItem` / `LegendaryItem` reward types)
-- Power Cells
-- Wrenches
+With every type off the filler is Wrenches.
 
 ## Locations (checks)
 
@@ -94,7 +89,7 @@ region off Basecamp, only created when the option is on.
 
 ## Options
 
-`required_power_crystals` (1 to 6, default 6), `filler_type`, `pickup_min_rarity`, `pickup_max_rarity`,
+`goal` (power_crystals, classes or both), `required_power_crystals` (1 to 6, default 6), `required_classes`, `required_difficulty` (default standard), the filler toggles and ranges, `pickup_min_rarity`, `pickup_max_rarity`,
 `boss_checks`, `stage_entry_checks`, `class_achievements`, `stat_achievements`, `misc_achievements`,
 `grind_achievements`, `data_log_checks`, `card_checks`, `endless_mode`, `starting_class`, `death_link`.
 

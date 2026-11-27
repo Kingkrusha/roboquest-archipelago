@@ -156,3 +156,29 @@ class TestOneClassGoal(RoboquestTestBase):
     def test_starting_class_is_enough(self) -> None:
         self.collect_all_but([*(f"Class: {c}" for c in data.CLASSES), data.POWER_CRYSTAL, data.VICTORY])
         self.assertBeatable(True)
+
+
+class TestBothGoal(RoboquestTestBase):
+    options = {"goal": "both", "required_classes": 2, "required_power_crystals": 3, "starting_class": "recon"}
+
+    def test_crystals_and_classes_are_progression(self) -> None:
+        self.assertTrue(self.get_items_by_name(data.POWER_CRYSTAL)[0].advancement)
+        self.assertTrue(self.get_items_by_name("Class: Commando")[0].advancement)
+        self.assertEqual(self.world.fill_slot_data()["goal"], 2)
+
+    def test_needs_crystals_and_another_class(self) -> None:
+        classes = [f"Class: {c}" for c in data.CLASSES]
+        self.collect_all_but([*classes, data.POWER_CRYSTAL, data.VICTORY])
+        crystals = self.get_items_by_name(data.POWER_CRYSTAL)
+        self.collect(crystals[:3])
+        self.assertBeatable(False)
+        self.collect_by_name(["Class: Commando"])
+        self.assertBeatable(True)
+
+
+class TestDifficultyDefault(RoboquestTestBase):
+    def test_standard_and_no_guardian_5(self) -> None:
+        from ..options import RequiredDifficulty
+        self.assertEqual(RequiredDifficulty.default, RequiredDifficulty.option_standard)
+        self.assertNotIn("guardian_5", RequiredDifficulty.options)
+        self.assertEqual(self.world.fill_slot_data()["required_difficulty"], 2)
