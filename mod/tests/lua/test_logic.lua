@@ -147,6 +147,22 @@ test("a class spot the game marks done is a check", function()
     check(sent_names(rqap)["Class Unlock Spot: Ranger"], "Ranger spot")
 end)
 
+test("the starting class's spot is checked at the start", function()
+    local _, rqap = setup({ starting_class = 1, required_power_crystals = 6 })
+    check(sent_names(rqap)["Class Unlock Spot: Commando"], "Commando spot")
+end)
+
+test("an empty answer for the missing cards is asked again, not taken for every card unlocked", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    local real = game.missing[1]
+    game.missing[1] = {}
+    receive(logic, rqap, { "Enemy Card" })
+    check_eq(game.wrenches or 0, 0, "no Wrenches yet")
+    game.missing[1] = real
+    logic:tick(10)
+    check(game.cards.Drone, "the card once the game answers")
+end)
+
 test("a grant the save lost (a crash before it was written) is made again, once", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Captain Mc Slice" })

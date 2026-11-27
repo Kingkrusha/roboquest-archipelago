@@ -677,6 +677,12 @@ function Logic:sync_grants()
     self:grant_once("class:" .. start_class, function()
         return game.unlock_class(self.class_row_by_name[start_class])
     end, nil, function() return self:in_save("classes", self.class_row_by_name[start_class]) end)
+    if not self.start_spot_sent then
+        -- The starting class is owned from the start, so the game never unlocks it at its spot and the
+        -- spot's check could not be found (test 20: Commando; test 19: Ranger's lost javelin was gone).
+        self.start_spot_sent = true
+        self:check(self.ids.CLASS_SPOT[start_class])
+    end
 
     for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
         local level = self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]
@@ -1390,6 +1396,7 @@ function Logic:on_card(card, category)
     if self.granting then
         return "show" -- a card the mod gives is recorded by apply_card
     end
+    self:log(("Card found: %s (category %s)"):format(tostring(card), tostring(category)))
     self:record_card(card, category)
     if category == self.names.COMPENDIUM.Enemies and self.names.BOSS_CARD[card] then
         self:on_boss_card(card)
@@ -1418,8 +1425,16 @@ function Logic:apply_card(name)
     local game = self.game
     local category = name == "Weapon Card" and self.names.COMPENDIUM.Weapons or self.names.COMPENDIUM.Enemies
     local missing = game.missing_cards(category)
-    if missing == nil then
-        return false -- the game can't be asked now; tried again later
+    if missing == nil or #missing == 0 then
+        -- Test 20: the game once answered with no missing cards at a data log pickup while cards were
+        -- still missing, and the card became Wrenches. Asked again later; Wrenches only after many tries.
+        self.card_failures = (self.card_failures or 0) + 1
+        if self.card_failures >= Logic.ITEM_GIVE_UP_TRIES then
+            self.card_failures = 0
+            self:log("No missing " .. name .. " found; giving Wrenches instead")
+            return self:apply_filler("Wrench")
+        end
+        return false
     end
     local candidates = {}
     for _, row in ipairs(missing) do
