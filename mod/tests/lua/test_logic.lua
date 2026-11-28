@@ -365,6 +365,15 @@ test("unlocks are found by scanning even without a hook", function()
     check(calls:find("remove_player_reward:" .. R.FieldsKey, 1, true), "and from the player in the level")
 end)
 
+test("buying the tiers of an upgrade sends its checks in tier order", function()
+    local logic, rqap = setup()
+    logic:on_meta_reward("WeaponStart3", true)
+    check(sent_names(rqap)["Basecamp Purchase: Starting Weapon 1"], "the last tier bought first sends tier 1")
+    logic:on_meta_reward("StartingTicket1", true)
+    logic:on_meta_reward("StartingTicket2", true)
+    check(sent_names(rqap)["Basecamp Purchase: Starting Ticket 2"], "then tier 2")
+end)
+
 test("basecamp purchases are checks; received upgrades apply on every stage", function()
     local logic, rqap, game = setup()
     logic.stage_upgrades = nil -- no stage has started yet
@@ -372,7 +381,8 @@ test("basecamp purchases are checks; received upgrades apply on every stage", fu
     logic:on_meta_reward("GadgetBundle3", true)
     logic:on_meta_reward("Healbot1", false) -- applied at run start, not bought
     local sent = sent_names(rqap)
-    check(sent["Basecamp Purchase: Healbot 2"], "healbot 2")
+    check(sent["Basecamp Purchase: Healbot 1"], "a tier bought first sends the lowest tier (progressive)")
+    check(not sent["Basecamp Purchase: Healbot 2"], "not its own tier yet")
     check(sent["Basecamp Purchase: Gadget Bundle 3"], "bundle")
     check_eq(#rqap.sent, 2, "only purchases")
 
@@ -1094,4 +1104,25 @@ test("a splash with no widget on screen is shown later in a run", function()
     game.running = true
     logic:tick(10)
     check(table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "shown in the run")
+end)
+
+test("Data Logs and cards are given at the basecamp when their splash can show there (test 22)", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    game.running = false
+    logic.settle_ticks = 0
+    local ready = false
+    game.splash_ready = function() return ready, "not on screen" end
+    local before = 0
+    for _ in pairs(game.stories) do before = before + 1 end
+    receive(logic, rqap, { "Data Log", "Power Cells", "Enemy Card" }, 1)
+    logic:tick(2)
+    local count = 0
+    for _ in pairs(game.stories) do count = count + 1 end
+    check_eq(count, before, "waits while the splash can't show")
+    ready = true
+    logic:tick(3)
+    count = 0
+    for _ in pairs(game.stories) do count = count + 1 end
+    check_eq(count, before + 1, "the log is given at the basecamp")
+    check(not game.cards.Drone, "the card waits behind the Power Cells, which need a run")
 end)

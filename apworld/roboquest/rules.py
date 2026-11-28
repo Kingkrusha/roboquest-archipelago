@@ -78,6 +78,8 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
     # An NPC takes its quest item (the quest Blueprint asks for it).
     for item, (quest, _) in data.QUEST_ITEMS.items():
         world.set_rule(world.get_location(f"Quest: {quest}"), Has(item))
+        if item in data.QUEST_ITEM_REQUIRES:
+            world.set_rule(world.get_location(f"Find {item}"), HasAll(*data.QUEST_ITEM_REQUIRES[item]))
 
     if world.options.late_game_logic:
         for name in data.LATE_LOCATIONS:

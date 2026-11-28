@@ -279,6 +279,10 @@ QUEST_ITEMS: dict[str, tuple[str, str]] = {
     "Randy's Nose": ("Randy", "Electrical Corrupted"),
     "Brush": ("Leonardo", "City"),
 }
+# Items a quest item's pickup is behind (Dominic, test 22: the Swim Trunks in Oasis are behind Buddy Bot).
+QUEST_ITEM_REQUIRES: dict[str, tuple[str, ...]] = {
+    "Swim Trunks": ("Buddy Bot",),
+}
 
 # DT_StoryCapsule: all 54 data logs, named <speaker>_<place>_<n>.
 DATA_LOG_ROWS = (

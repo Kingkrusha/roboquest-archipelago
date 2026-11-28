@@ -35,6 +35,8 @@ class TestDefaults(RoboquestTestBase):
             self.assertTrue(self.get_items_by_name(item)[0].advancement)
             self.assertEqual(self.multiworld.get_location(f"Find {item}", self.player).parent_region.name, region)
             self.assertAccessDependency([f"Quest: {quest}"], [[item]], only_check_listed=True)
+        self.assertAccessDependency(["Find Swim Trunks"], [["Buddy Bot"]], only_check_listed=True)
+        self.assertTrue(self.get_items_by_name("Buddy Bot")[0].advancement)
 
     def test_act_3_keys_are_tickets(self) -> None:
         for ticket in ("Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket"):

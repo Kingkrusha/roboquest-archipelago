@@ -319,6 +319,12 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   "no UFunction with the specified name", tests 13-22) every tick for the whole session. That hook is gone (the
   HUD and AGameState level start hooks cover it), and pending hooks are tried every tick for the first minute,
   then every 2 s. "Slow tick" lines now include the hook registration time. The save scan was about 1 ms.
+- Test 22 feedback: the swapped-in weapon only worked after switching weapons, so after a swap the mod
+  switches to the other weapon and back (`OnServerSwitch`, log "Swapped weapon refresh"). Basecamp purchases
+  are progressive checks: any tier bought sends the upgrade's lowest unsent tier (Starting Weapon 3 is the only
+  Starting Weapon on the board). Data Logs and cards are given at the basecamp when their splash can show there
+  (`A.splash_ready`: the unlock text widget is on screen); otherwise they wait for the run, logged once per visit
+  ("... waits for the run: at the basecamp ...").
 - Quest items (2026-11-28, read from the game files): DT_Collectables has 8 keys and 5 quest items. Swim Trunks
   (`JonnhyPanties`, Oasis), Randy's Nose (`RandyNose`, Electrical Corrupted) and the Brush (`LeonardoBrush`,
   apparently sold by an item merchant) are now items, and picking one up is a "Find" check. Each NPC's quest

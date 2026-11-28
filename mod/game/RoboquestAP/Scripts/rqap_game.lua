@@ -876,6 +876,7 @@ end
 -- onto the new one (read from the game's code), so the Dual Machine Gun that replaced Buddy Bot got his
 -- affix: it never reloaded by itself and its right click jammed it. The swap now does what a weapon
 -- pickup does: a pickup from the game's weapon pool, equipped with EquipWeapon in place of the held one.
+local weapon_refresh -- { player =, weapon =, other =, step =, at = }: see refresh_swapped_weapon
 function A.swap_weapon(match, excluded, random)
     local player = local_player()
     if not valid(player) then
@@ -937,7 +938,39 @@ function A.swap_weapon(match, excluded, random)
     if not equipped then
         return false
     end
+    -- Test 22: the new weapon only worked properly after the player switched to the other weapon and
+    -- back, so the mod does that switch.
+    local new_held = ok_now and valid(now_held) and now_held or new_weapon
+    local other
+    pcall(each_element, player.weaponsList, function(element)
+        if not other and valid(element) and address(element) ~= address(new_held) then
+            other = element
+        end
+    end)
+    weapon_refresh = { player = player, weapon = new_held, other = other, step = other and 1 or 2,
+        at = clock() + 0.3 }
     return row
+end
+
+-- The switch away and back after a swap, a step at a time (each switch has an animation).
+local function refresh_swapped_weapon()
+    local refresh = weapon_refresh
+    if not refresh or clock() < refresh.at then
+        return
+    end
+    if not valid(refresh.player) or not valid(refresh.weapon) then
+        weapon_refresh = nil
+        return
+    end
+    local target = refresh.step == 1 and refresh.other or refresh.weapon
+    local ok = valid(target) and call("OnServerSwitch", refresh.player, "OnServerSwitch", target)
+    log(("Swapped weapon refresh: switched to %s (%s)"):format(widget_class_name(target),
+        ok and "ok" or "failed"))
+    if refresh.step == 1 and ok then
+        refresh.step, refresh.at = 2, clock() + 1.0
+    else
+        weapon_refresh = nil
+    end
 end
 
 local function queue_length(widget)
@@ -1790,6 +1823,7 @@ end
 function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     watch_splash()
+    refresh_swapped_weapon()
     restore_stale_delegates()
     look_at_splashes()
     if key_scan_at and clock() >= key_scan_at then
@@ -2080,6 +2114,44 @@ local function play_pickup_sound(row)
 end
 
 -- Connects the game's events to the logic. now() returns seconds.
+-- Whether a Data Log ("story") or card splash can be seen now (Dominic, test 22: at the basecamp they
+-- waited for the next run). nil and why when it can't: then the item waits for the run as before.
+function A.splash_ready(kind)
+    local function in_view(widget)
+        local ok, shown = pcall(function() return widget:IsInViewport() end)
+        return ok and shown == true
+    end
+    if kind == "story" then
+        local widget, why = unlock_widget()
+        if not widget then
+            return nil, why
+        end
+        if not in_view(widget) then
+            return nil, "the unlock text widget is not on screen"
+        end
+        return true
+    end
+    local gi = game_instance()
+    local ok, delegate = pcall(function() return gi.DelegateOnUpgradeCompendiumEntry end)
+    if not ok or delegate == nil then
+        return nil, "no card delegate"
+    end
+    local bindings, why = read_bindings(delegate)
+    if not bindings then
+        return nil, why
+    end
+    for _, binding in ipairs(bindings) do
+        if valid(binding.object) and in_view(binding.object) then
+            return true
+        end
+    end
+    local text_widget = unlock_widget()
+    if text_widget and in_view(text_widget) then
+        return true -- the in-game screen is up (the card widgets are inside it)
+    end
+    return nil, ("no card notification on screen (%d listeners)"):format(#bindings)
+end
+
 function Game.install(logic, now)
     clock = now
     logic_ref = logic

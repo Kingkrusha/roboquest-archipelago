@@ -249,6 +249,9 @@ function Logic:tick(now)
         end
         self.verify_grants = self.ticks_since_scan == 0
         if not self.game.in_run() and (not self.game.at_basecamp or self.game.at_basecamp()) then
+            if self.camp_ticks == 0 then
+                self.camp_visits = (self.camp_visits or 0) + 1
+            end
             self.camp_ticks = self.camp_ticks + 1
         else
             self.camp_ticks = 0
@@ -963,16 +966,35 @@ function Logic:show_pending_splashes()
     end
 end
 
+-- Filler that can be given at the basecamp when its splash can be seen there (Dominic, test 22).
+Logic.CAMP_FILLER_SPLASH = { ["Data Log"] = "story", ["Weapon Card"] = "card", ["Enemy Card"] = "card" }
+
 function Logic:apply_one_shot_items()
-    -- Only once a stage has started (not at the basecamp or its menus): what arrives before that waits
-    -- for the start of the next run.
-    if not self.game.in_run() or not self.stage_upgrades then
+    -- Once a stage has started: what arrives before that waits for the start of the next run, except
+    -- Data Logs and cards at the basecamp while their splash can be shown there.
+    local in_stage = self.game.in_run() and self.stage_upgrades
+    local at_camp = not in_stage and self.camp_ticks >= self.settle_ticks
+    if not in_stage and not at_camp then
         return
     end
     local applied = self.rqap.get("items_applied") or 0
     local start = applied
     while applied < #self.items do
         local name = self.items[applied + 1]
+        if at_camp and self.filler[name] then
+            local kind = Logic.CAMP_FILLER_SPLASH[name]
+            local ready, why = false, "it is given in a run"
+            if kind and self.game.splash_ready then
+                ready, why = self.game.splash_ready(kind)
+            end
+            if not ready then
+                if kind then
+                    self:log_once("camp_splash_" .. kind .. "_" .. tostring(self.camp_visits or 0),
+                        ("%s waits for the run: at the basecamp %s"):format(name, tostring(why)))
+                end
+                break
+            end
+        end
         if self.filler[name] then
             if not self:apply_filler(name) then
                 self:log_once("filler_wait_" .. (applied + 1), "Could not give " .. name .. " yet; trying again")
@@ -1439,8 +1461,18 @@ function Logic:on_meta_reward(row, just_bought)
     end
     local entry = self.names.META_REWARD[row]
     if entry then
-        local purchases = self.ids.BASECAMP_PURCHASE[entry[1]]
-        self:check(purchases and purchases[entry[2]])
+        -- Progressive (Dominic, test 22): any tier bought sends the upgrade's lowest tier not sent yet, so
+        -- the last tier's check can't come first (Starting Weapon 3 is the only one on the board).
+        local purchases = self.ids.BASECAMP_PURCHASE[entry[1]] or {}
+        local location = purchases[entry[2]]
+        for _, name in ipairs(purchases) do
+            local id = self.ids.LOCATIONS[name]
+            if id and not self.rqap.is_checked(id) then
+                location = name
+                break
+            end
+        end
+        self:check(location)
         self:log_once("meta_" .. row, "Bought basecamp upgrade " .. row .. "; its effect comes from Archipelago instead")
         return
     end

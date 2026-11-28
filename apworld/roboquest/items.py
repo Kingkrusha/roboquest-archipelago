@@ -68,6 +68,9 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if name.startswith("Class: ") and world.options.class_achievements:
         # Finishing the game with each class is a check, so the classes gate checks.
         return ItemClassification.progression | ItemClassification.useful
+    if name in {needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs}:
+        # A quest item's pickup is behind it (Buddy Bot: the Swim Trunks).
+        return ItemClassification.progression | ItemClassification.useful
     if name == "Buddy Bot" and world.options.misc_achievements:
         # "Finish with Buddybot" needs it.
         return ItemClassification.progression | ItemClassification.useful
