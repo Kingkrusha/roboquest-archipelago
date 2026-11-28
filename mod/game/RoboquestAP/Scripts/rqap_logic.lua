@@ -109,6 +109,7 @@ function Logic.new(rqap, game, ids, names)
     self.random = math.random
     self.key_by_reward = invert(names.KEY_REWARD)
     self.item_by_reward = invert(names.ITEM_REWARD)
+    self.quest_item_by_row = invert(names.QUEST_ITEM_ROW)
     self.filler = {}
     for _, name in ipairs(ids.COMPENDIUM_FILLER) do
         self.filler[name] = true
@@ -534,16 +535,16 @@ function Logic:apply_key_pickups()
     end
 end
 
--- True once the Find check of a key item (or of a pickup class, with pickup = true) is done.
+-- True once the Find check of a key item or a quest item is done.
 function Logic:key_found(item)
-    local location = self.ids.LOCATIONS[self.ids.KEY_FIND[item] or ""]
+    local location = self.ids.LOCATIONS[self.ids.KEY_FIND[item] or self.ids.QUEST_ITEM_FIND[item] or ""]
     return location ~= nil and self.rqap.is_checked(location)
 end
 
--- A key pickup that is in the level: true if it should go (its check is done, so it only gives a
--- second splash and sound).
+-- A key or quest item pickup that is in the level (both are AInteractiveKey): true if it should go (its
+-- check is done, so it only gives a second splash and sound).
 function Logic:key_pickup_unwanted(class)
-    local item = self.names.KEY_PICKUP[class]
+    local item = self.names.KEY_PICKUP[class] or self.names.QUEST_ITEM_PICKUP[class]
     return item ~= nil and self:key_found(item)
 end
 
@@ -693,6 +694,10 @@ function Logic:on_splash(kind, value)
         hide = not self:granted_crystal_rows()[value]
     elseif kind == "collectable" then
         hide = self.names.KEY_COLLECTABLE[value] == true
+        local quest_item = self.quest_item_by_row[value]
+        if quest_item and not self:owns(quest_item) then
+            hide = true -- the pickup is a check; the item comes from Archipelago
+        end
     elseif kind == "story" then
         -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound).
         hide = value == "None" or (self.ids.DATA_LOG[value] ~= nil and self:option("data_log_checks", 0) ~= 0)
@@ -838,6 +843,21 @@ function Logic:sync_grants()
                 end
                 return { "reward", reward }
             end, function() return self:reward_in_save(reward) end)
+        end
+    end
+    for _, item in ipairs(self.ids.QUEST_ITEMS) do
+        if self:owns(item) then
+            local reward = names.ITEM_REWARD[item]
+            self:grant_once("quest item:" .. item, function()
+                return game.unlock_permanent_reward(reward, true)
+            end, { "reward", reward }, function() return self:reward_in_save(reward) end)
+            -- A collectable the save has doesn't spawn its pickup (as with keys, test 5), so the pickup's
+            -- check would be out of reach.
+            local find = self.ids.LOCATIONS[self.ids.QUEST_ITEM_FIND[item]]
+            if find and not self.rqap.is_checked(find) and self:reward_in_save(reward) then
+                self:log("The " .. item .. " pickup won't appear now that the item is here; sending its check")
+                self:check(self.ids.QUEST_ITEM_FIND[item])
+            end
         end
     end
     if self:owns(self.ids.ENDLESS_MODE) then
@@ -1148,7 +1168,7 @@ function Logic:process_permanent_reward(value)
     end
     local item = self.item_by_reward[value]
     if item then
-        self:check(self.ids.GADGET_FIND[item])
+        self:check(self.ids.GADGET_FIND[item] or self.ids.QUEST_ITEM_FIND[item])
         if not self:owns(self.names.REWARD_ITEM_NAME[item] or item) then
             if self.names.SWAP_WEAPON[item] and self.game.in_run() then
                 self.weapon_swaps[item] = { tries = 0, next_at = 0 }

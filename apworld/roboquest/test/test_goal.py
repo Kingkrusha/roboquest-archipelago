@@ -29,6 +29,18 @@ class TestDefaults(RoboquestTestBase):
         self.assertEqual(self.multiworld.get_location("Quest: Shovel", self.player).parent_region.name, "Quarry")
         self.assertEqual(self.multiworld.get_location("Quest: Captain Mc Slice", self.player).parent_region.name, "Nasa")
 
+    def test_quest_items(self) -> None:
+        for item, (quest, region) in data.QUEST_ITEMS.items():
+            self.assertEqual(len(self.get_items_by_name(item)), 1)
+            self.assertTrue(self.get_items_by_name(item)[0].advancement)
+            self.assertEqual(self.multiworld.get_location(f"Find {item}", self.player).parent_region.name, region)
+            self.assertAccessDependency([f"Quest: {quest}"], [[item]], only_check_listed=True)
+
+    def test_act_3_keys_are_tickets(self) -> None:
+        for ticket in ("Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket"):
+            self.assertEqual(len(self.get_items_by_name(ticket)), 1)
+        self.assertEqual(data.ITEM_NAME_TO_ID["Art Gallery Ticket"], data.BASE_ID + 200 + 6)
+
     def test_upgrades_the_game_lacks(self) -> None:
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         self.assertNotIn("Basecamp Purchase: Price Reduction", names)

@@ -8,8 +8,10 @@ a config file.
 ## What does randomization do to this game?
 
 Permanent unlocks are shuffled into the multiworld: the six Power Crystals, gadgets (including the Grappling Hook and
-Jetpack), the keys and doors that open locked stages, class unlocks, Basecamp upgrades, the Collector and
-Burger Bill, and the special weapons Buddy Bot, the Shovel and Captain Mc Slice. Stages that are open in the base game stay open.
+Jetpack), the keys and doors that open locked stages (in Act 3 the Art Gallery, Stadium and Cinema Tickets),
+class unlocks, Basecamp upgrades, the Collector and Burger Bill, the special weapons Buddy Bot, the Shovel and
+Captain Mc Slice, and the quest items Swim Trunks (Johnny), Randy's Nose (Randy) and the Brush (Leonardo). An NPC's
+quest needs its quest item. Stages that are open in the base game stay open.
 
 ## Early and late game logic
 
@@ -41,7 +43,8 @@ the filler is Wrenches.
 ## What are the checks?
 
 - Every spot that normally gives one of the items above (crystals, gadgets, keys, class unlocks, NPC quests,
-  finding the special weapons, Basecamp purchases)
+  finding the special weapons and quest items, Basecamp purchases). A quest item that arrives before its pickup
+  was found sends the pickup's check, since the game no longer spawns a pickup for an item you have.
 - Optionally: first entry to each stage, first kill of each boss, achievements (class, stat, other, counter),
   data logs, compendium cards, and Endless Mode achievements. A boss check is sent when the boss's enemy card
   drops (the first time it is beaten) or when it dies.

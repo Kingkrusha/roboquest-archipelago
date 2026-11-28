@@ -75,6 +75,10 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
 
     world.set_rule(world.get_location(data.FINAL_BOSS_EVENT), can_beat_game)
 
+    # An NPC takes its quest item (the quest Blueprint asks for it).
+    for item, (quest, _) in data.QUEST_ITEMS.items():
+        world.set_rule(world.get_location(f"Quest: {quest}"), Has(item))
+
     if world.options.late_game_logic:
         for name in data.LATE_LOCATIONS:
             world.set_rule(world.get_location(name), late_game_rule(world))

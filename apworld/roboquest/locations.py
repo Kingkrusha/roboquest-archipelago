@@ -17,6 +17,7 @@ LOCATION_NAME_GROUPS = {
     "Bosses": {data.boss_location_name(b) for b, _ in data.BOSSES},
     "Power Crystals": {data.crystal_location_name(s) for s in data.POWER_CRYSTAL_STAGES},
     "Gadgets": {f"Find Gadget: {g}" for g in data.LEVEL_GADGETS},
+    "Quest Items": {f"Find {item}" for item in data.QUEST_ITEMS},
     "Basecamp": set(data.AVAILABLE_PURCHASE_LOCATIONS),
     "Data Logs": {data.data_log_location_name(row) for row in data.DATA_LOG_ROWS},
     "Achievements": {
@@ -77,6 +78,8 @@ def create_vanilla_item_spots(world: RoboquestWorld) -> None:
     for key, region in data.KEY_SPOT_REGIONS.items():
         _add(world, region, [f"Find {key}"])
     _add(world, "Canyon", [f"Class Unlock Spot: {c}" for c in data.UNLOCKABLE_CLASSES])
+    for item, (_, region) in data.QUEST_ITEMS.items():
+        _add(world, region, [f"Find {item}"])
     for quest in data.NPC_QUESTS:
         _add(world, data.QUEST_REGIONS.get(quest, data.BASECAMP), [f"Quest: {quest}"])
     _add(world, data.BASECAMP, data.AVAILABLE_PURCHASE_LOCATIONS)

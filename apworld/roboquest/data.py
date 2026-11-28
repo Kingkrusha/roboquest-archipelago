@@ -51,7 +51,7 @@ class Stage(NamedTuple):
     ends_act: bool = False
 
 
-# The 9 keys are DT_Collectables rows; each key's name matches the stage it opens.
+# The keys are DT_Collectables rows; each key's name matches the stage it opens (Act 3's are tickets).
 # UNCONFIRMED (needs DT_Levels row values, which weren't exported): the NextLevel / SidePaths /
 # CorruptedLevelPaths links between stages, and whether corrupted stages have an unlock condition.
 # Corrupted stages are treated as open, per the rule that only stages with a vanilla lock are gated.
@@ -75,9 +75,10 @@ STAGES: tuple[Stage, ...] = (
     Stage("Electrical Corrupted", 2, None, ends_act=True),
     # Act 3. Museum, Stadium and Cinema are districts behind walls in the City (Wall_City_* tiles).
     Stage("City", 3, None, ("Museum", "Stadium", "Cinema", "Bugged City", "Nasa", "Moon")),
-    Stage("Museum", 3, "Museum Key"),
-    Stage("Stadium", 3, "Stadium Key"),
-    Stage("Cinema", 3, "Cinema Key"),
+    # Their keys are tickets in the game (DST_Secrets): Art Gallery (blue), Stadium (green), Cinema (red).
+    Stage("Museum", 3, "Art Gallery Ticket"),
+    Stage("Stadium", 3, "Stadium Ticket"),
+    Stage("Cinema", 3, "Cinema Ticket"),
     Stage("Bugged City", 3, None),
     Stage("Nasa", 3, None),
     # Act 4.
@@ -256,7 +257,28 @@ NPC_QUESTS = (
 # Where a quest is found, from DT_Levels (Shovel in the Mines, the Sword in Nasa) and the LOOT_BUDDYBOT
 # achievement (Canyon). UNCONFIRMED for the rest: they stay in the Basecamp region until the level data
 # says where they are.
-QUEST_REGIONS = {"Buddy Bot": "Canyon", "Shovel": "Quarry", "Captain Mc Slice": "Nasa"}
+QUEST_REGIONS = {
+    "Buddy Bot": "Canyon",
+    "Shovel": "Quarry",
+    "Captain Mc Slice": "Nasa",
+    # DT_Levels NPC quests (read 2026-11-28).
+    "Johnny": "Oasis",
+    "Randy": "City",
+    "Leonardo": "City",
+    # Alfred stands in Water, but his quest needs the Battery Bowtie from Nasa.
+    "Alfred": "Nasa",
+}
+
+# Quest items (DT_Collectables QuestItems rows; names from the game). Each NPC's quest Blueprint asks
+# HavePermanentReward for its item and handing it in doesn't take it away, so the item is what the quest
+# needs. Picking one up is a check. Item -> (the quest it is for, region its pickup is in). The Brush
+# looks sold by an item merchant (only BP_Merchant_Item names its pickup): UNCONFIRMED where, so it is
+# placed in the City, where Leonardo is.
+QUEST_ITEMS: dict[str, tuple[str, str]] = {
+    "Swim Trunks": ("Johnny", "Oasis"),
+    "Randy's Nose": ("Randy", "Electrical Corrupted"),
+    "Brush": ("Leonardo", "City"),
+}
 
 # DT_StoryCapsule: all 54 data logs, named <speaker>_<place>_<n>.
 DATA_LOG_ROWS = (
@@ -411,6 +433,7 @@ _items.block(400, [f"Basecamp: {u}" for u, _ in BASECAMP_UPGRADES])
 _items.block(500, [f"Basecamp: {n}" for n in BASECAMP_NPCS])
 _items.block(600, [ENDLESS_MODE])
 _items.block(700, list(SPECIAL_WEAPONS))
+_items.block(800, list(QUEST_ITEMS))
 _items.block(900, list(COMPENDIUM_FILLER) + list(PICKUP_FILLER))
 ITEM_NAME_TO_ID = _items.table
 
@@ -459,6 +482,7 @@ _locations.block(1400, [a.name for a in ENDLESS_ACHIEVEMENTS])
 _locations.block(2000, [data_log_location_name(row) for row in DATA_LOG_ROWS])
 _locations.block(2100, [f"Weapon Card {i + 1}" for i in range(WEAPON_CARD_COUNT)])
 _locations.block(2200, [f"Enemy Card {i + 1}" for i in range(ENEMY_CARD_COUNT)])
+_locations.block(2300, [f"Find {item}" for item in QUEST_ITEMS])
 LOCATION_NAME_TO_ID = _locations.table
 
 # UNCONFIRMED: which level each key is found in (needs DT_Levels row values). Each key is placed in
@@ -470,7 +494,7 @@ KEY_SPOT_REGIONS = {
     "Fields Key": ACT_2_START,
     "Electrical Key": "Water",
     "Secret Water Key": "Water",
-    "Museum Key": "City",
-    "Stadium Key": "City",
-    "Cinema Key": "City",
+    "Art Gallery Ticket": "Electrical",  # Energy_Electrical in DT_Levels and the test logs
+    "Stadium Ticket": "City",
+    "Cinema Ticket": "City",
 }

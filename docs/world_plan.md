@@ -31,7 +31,7 @@ completion is the `Victory` event placed there.
 | Stage unlocks | 1 per locked stage | only stages that already have an unlock condition in the vanilla game (below) |
 
 Locked-stage unlocks, taken from the game's keys, doors and secret doors:
-Mine Key, Road Key, Fields Key, Electrical Key, Secret Water Key, Museum Key, Stadium Key, Cinema Key,
+Mine Key, Road Key, Fields Key, Electrical Key, Secret Water Key, Art Gallery Ticket, Stadium Ticket, Cinema Ticket,
 Electrical Code, Quarry Code, Oasis Time door, Waterfall door, Corrupted City door, Bot Cave, Nasa door.
 Which stage each one opens is confirmed from `DT_Levels` **(DT)**.
 Stages with no vanilla unlock condition stay open and are never gated by an item.

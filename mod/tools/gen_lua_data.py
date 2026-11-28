@@ -96,6 +96,8 @@ def build() -> str:
         "POWER_CRYSTAL_STAGES": list(data.POWER_CRYSTAL_STAGES),
         "GADGET_FIND": {g: f"Find Gadget: {g}" for g in data.LEVEL_GADGETS},
         "KEY_FIND": {key: f"Find {key}" for key in data.STAGE_UNLOCK_ITEMS},
+        "QUEST_ITEM_FIND": {item: f"Find {item}" for item in data.QUEST_ITEMS},
+        "QUEST_ITEMS": list(data.QUEST_ITEMS),
         "CLASS_SPOT": {c: f"Class Unlock Spot: {c}" for c in data.UNLOCKABLE_CLASSES},
         "QUEST": {q: f"Quest: {q}" for q in data.NPC_QUESTS},
         # Only the upgrades the world really has: scouting a location the seed lacks fails the whole

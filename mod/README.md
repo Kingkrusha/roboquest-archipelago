@@ -314,6 +314,15 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   changed, whether a run is going is asked once per tick, and the `IsPlayerClassUnlocked` and
   `IncreaseCompendiumWeaponCompletion` hooks are gone. The log has "Slow tick: X ms (parts)" for ticks over
   12 ms and "Mod time in the last 60 s: ..." with the hooks' share.
+- Quest items (2026-11-28, read from the game files): DT_Collectables has 8 keys and 5 quest items. Swim Trunks
+  (`JonnhyPanties`, Oasis), Randy's Nose (`RandyNose`, Electrical Corrupted) and the Brush (`LeonardoBrush`,
+  apparently sold by an item merchant) are now items, and picking one up is a "Find" check. Each NPC's quest
+  Blueprint asks `HavePermanentReward` for its item and doesn't take it away; the quests end with
+  JohnnyWaterfall, Randy and Leonardo (the Leonardo quest check was wrongly the Brush before). The pickups are
+  `AInteractiveKey`s and are put away like keys once checked. A received quest item whose pickup wasn't found
+  sends the pickup's check, as a collectable in the save doesn't spawn (UNCONFIRMED for quest items). The Act 3
+  keys are tickets in the game (Art Gallery, Stadium, Cinema), renamed; item IDs unchanged. The Battery Bowtie
+  (AlfredCore) and Heroic Core (SuperbotCore) are quest items too, not randomized.
 - Older notes on hiding (tests 6-17; the hiding is gone): the class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
   in its class name is hidden while the splash plays and stays hidden until a splash that should be
   seen; the log names each one ("Also hid ...").

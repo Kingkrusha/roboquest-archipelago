@@ -37,9 +37,9 @@ N.KEY_REWARD = {
     ["Fields Key"] = R.FieldsKey,
     ["Electrical Key"] = R.ElectricalKey,
     ["Secret Water Key"] = R.WaterCorruptedKey,
-    ["Museum Key"] = R.MuseumKey,
-    ["Stadium Key"] = R.StadiumKey,
-    ["Cinema Key"] = R.CinemaKey,
+    ["Art Gallery Ticket"] = R.MuseumKey,
+    ["Stadium Ticket"] = R.StadiumKey,
+    ["Cinema Ticket"] = R.CinemaKey,
 }
 
 -- Key item -> the door reward the mod grants for it. Test 5: once the key reward itself is in the
@@ -53,9 +53,9 @@ N.KEY_DOOR = {
     ["Fields Key"] = R.FieldsSasDoor,
     ["Electrical Key"] = R.ElectricalDoor,
     ["Secret Water Key"] = R.WaterCorruptedDoor,
-    ["Museum Key"] = R.MuseumDoor,
-    ["Stadium Key"] = R.StadiumDoor,
-    ["Cinema Key"] = R.CinemaDoor,
+    ["Art Gallery Ticket"] = R.MuseumDoor,
+    ["Stadium Ticket"] = R.StadiumDoor,
+    ["Cinema Ticket"] = R.CinemaDoor,
 }
 
 -- DT_Collectables rows of keys picked up in a level. Picking one up is a check; the key itself comes
@@ -74,9 +74,9 @@ N.KEY_ROW = {
     ["Fields Key"] = "FieldsKey",
     ["Electrical Key"] = "ElectricalKey",
     ["Secret Water Key"] = "SecretWaterKey",
-    ["Museum Key"] = "MuseumKey",
-    ["Stadium Key"] = "StadiumKey",
-    ["Cinema Key"] = "CinemaKey",
+    ["Art Gallery Ticket"] = "MuseumKey",
+    ["Stadium Ticket"] = "StadiumKey",
+    ["Cinema Ticket"] = "CinemaKey",
 }
 
 -- Key pickup actor class (/Game/Blueprint/Interactive/Reward/Collectable) -> the key item it gives.
@@ -86,9 +86,9 @@ N.KEY_PICKUP = {
     BP_Interactive_FieldsKey_C = "Fields Key",
     BP_Interactive_ElectricalKey_C = "Electrical Key",
     BP_Interactive_SecretWaterKey_C = "Secret Water Key",
-    BP_Interactive_MuseumKey_C = "Museum Key",
-    BP_Interactive_StadiumKey_C = "Stadium Key",
-    BP_Interactive_CinemaKey_C = "Cinema Key",
+    BP_Interactive_MuseumKey_C = "Art Gallery Ticket",
+    BP_Interactive_StadiumKey_C = "Stadium Ticket",
+    BP_Interactive_CinemaKey_C = "Cinema Ticket",
 }
 
 -- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
@@ -104,6 +104,24 @@ N.ITEM_REWARD = {
     ["Buddy Bot"] = R.KeyBot,
     ["Shovel"] = R.Shovel,
     ["Captain Mc Slice"] = R.Sword,
+    -- Quest items (DT_Collectables QuestItems rows): the NPC's quest asks for this reward.
+    ["Swim Trunks"] = R.JonnhyPanties,
+    ["Randy's Nose"] = R.RandyNose,
+    ["Brush"] = R.LeonardoBrush,
+}
+
+-- Quest item -> its DT_Collectables row (the row of the pickup's collectable splash).
+N.QUEST_ITEM_ROW = {
+    ["Swim Trunks"] = "JonnhyPanties",
+    ["Randy's Nose"] = "RandyNose",
+    ["Brush"] = "LeonardoBrush",
+}
+
+-- Quest item pickup actor class (AInteractiveKey, /Game/Blueprint/Interactive/Reward/Collectable).
+N.QUEST_ITEM_PICKUP = {
+    BP_Interactive_JonnyPanties_C = "Swim Trunks",
+    BP_Interactive_RandyNose_C = "Randy's Nose",
+    BP_Interactive_LeonardoBrush_C = "Brush",
 }
 
 -- The reward that marks a quest as done -> quest name in the apworld.
@@ -114,7 +132,7 @@ N.QUEST_REWARD = {
     [R.DeadCellCollector] = "Dead Cell Collector",
     [R.ShootingRange] = "Burger Bill",
     [R.JohnnyWaterfall] = "Johnny",
-    [R.LeonardoBrush] = "Leonardo",
+    [R.Leonardo] = "Leonardo", -- not LeonardoBrush, which is his quest item (read from his quest Blueprint)
     [R.PapyPawn] = "Papy Pawn",
     [R.Randy] = "Randy",
     [R.Slim] = "Slim",

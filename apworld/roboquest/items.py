@@ -11,7 +11,9 @@ if TYPE_CHECKING:
 
 ITEM_NAME_TO_ID = data.ITEM_NAME_TO_ID
 
-PROGRESSION_ITEMS = {data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS}
+PROGRESSION_ITEMS = {
+    data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS, *data.QUEST_ITEMS,
+}
 FILLER_ITEMS = set(data.COMPENDIUM_FILLER) | set(data.PICKUP_FILLER)
 
 ITEM_NAME_GROUPS = {
@@ -22,6 +24,7 @@ ITEM_NAME_GROUPS = {
     "Basecamp Upgrades": {f"Basecamp: {u}" for u, _ in data.AVAILABLE_UPGRADES},
     "Basecamp NPCs": {f"Basecamp: {n}" for n in data.BASECAMP_NPCS},
     "Special Weapons": set(data.SPECIAL_WEAPONS),
+    "Quest Items": set(data.QUEST_ITEMS),
 }
 
 
@@ -115,6 +118,7 @@ def create_all_items(world: RoboquestWorld) -> None:
         names += [f"Basecamp: {upgrade}"] * levels
     names += [f"Basecamp: {n}" for n in data.BASECAMP_NPCS]
     names += data.SPECIAL_WEAPONS
+    names += list(data.QUEST_ITEMS)
     if world.options.endless_mode:
         names.append(data.ENDLESS_MODE)
 
