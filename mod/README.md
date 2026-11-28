@@ -303,6 +303,17 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   check is done. With Ranger as the starting class the game recorded the Sentinel reward on its own and the
   lost javelin was gone, so the Sentinel and Magus rewards now also send their class spot check. The log says
   whether the game asks `IsPlayerClassUnlocked` in a stage ("The game asked whether the class ...").
+- Test 21 (46e8182): the Dual Machine Gun that replaced Buddy Bot never reloaded by itself and jammed after
+  its right click. `OnEquipWeaponFromSpecificPool` also copies the held weapon's first affix onto the new one
+  (read from the game's code), so the gun got Buddy Bot's. The swap now takes a pickup from the weapon pool
+  (`AGameState:GetSpecificWeaponPickupFromPool`) and equips its `SpawnedWeapon` with
+  `Character_Player:EquipWeapon(weapon, pickup, true, true)`, as a weapon pickup does (with `false` for the last
+  argument), only while Buddy Bot is the weapon in hand. The game also felt choppy: the save scan ran every
+  2 s, read the save twice and rewrote the whole state file each time. Now the scan runs every 5 s (the unlock
+  hooks still ask for one at once), one save read serves the tick, a stored value is only written when it
+  changed, whether a run is going is asked once per tick, and the `IsPlayerClassUnlocked` and
+  `IncreaseCompendiumWeaponCompletion` hooks are gone. The log has "Slow tick: X ms (parts)" for ticks over
+  12 ms and "Mod time in the last 60 s: ..." with the hooks' share.
 - Older notes on hiding (tests 6-17; the hiding is gone): the class unlock splash: test 6 still showed an empty screen. Now every visible widget with "Unlock"
   in its class name is hidden while the splash plays and stays hidden until a splash that should be
   seen; the log names each one ("Also hid ...").

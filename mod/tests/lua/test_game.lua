@@ -427,3 +427,48 @@ test("a data log the mod gives right after a stopped pickup still reaches the sp
     hook.pre({}, { get = function() return "IRIS_Fields_01" end, set = function() end }) -- the item, same moment
     check_eq(#story.listeners, 1, "listener back for the item")
 end)
+
+test("Buddy Bot is swapped through a pool pickup and EquipWeapon, not the affix-copying pool equip (test 21)", function()
+    local Game = load_game({})
+    local function weapon(class)
+        return object({ Level = 3, GetClass = function()
+            return { GetFName = function() return { ToString = function() return class end } end }
+        end })
+    end
+    local buddy = weapon("BP_BuddyBot_C")
+    local new_gun = weapon("BP_DualMachineGun_C")
+    local pickup = object({ SpawnedWeapon = new_gun })
+    local calls = {}
+    local player = object({ currentWeapon = buddy, weaponsList = { buddy } })
+    function player:EquipWeapon(w, p, switch_on, erase)
+        calls[#calls + 1] = { "EquipWeapon", w, p, switch_on, erase }
+        self.currentWeapon, self.weaponsList = w, { w }
+    end
+    function player:OnEquipWeaponFromSpecificPool() calls[#calls + 1] = { "pool equip" } end
+    function player:OnThrowWeapon() calls[#calls + 1] = { "throw" } end
+    function new_gun:SetWeaponLevel(level) self.Level = level end
+    local gs = object({ GetLocalPlayerRef = function() return player end })
+    function gs:GetWeaponRowNamesForCompendium() return { "BuddyBot", "DualMachineGun" } end
+    function gs:GetSpecificWeaponPickupFromPool(row, level)
+        calls[#calls + 1] = { "pickup", row, level }
+        return pickup
+    end
+    _G.FindFirstOf = function(class)
+        if class == "World" then
+            return object({ GameState = gs })
+        end
+        return nil
+    end
+    local row = Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end)
+    check_eq(row, "DualMachineGun", "swapped")
+    check_eq(calls[1][1], "pickup", "a pickup from the pool")
+    check_eq(calls[1][3], 3, "at the held weapon's level")
+    check_eq(calls[2][1], "EquipWeapon", "equipped like a pickup")
+    check(calls[2][2] == new_gun and calls[2][3] == pickup and calls[2][4] == true and calls[2][5] == true,
+        "the pickup's weapon, switched to, in the held weapon's place")
+    check_eq(#calls, 2, "no pool equip and nothing thrown")
+    check_eq(new_gun.Level, 3, "level set")
+
+    player.currentWeapon = weapon("BP_Shotgun_C") -- Buddy Bot held, but not in hand: wait
+    check_eq(Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end), nil, "not while another weapon is out")
+end)

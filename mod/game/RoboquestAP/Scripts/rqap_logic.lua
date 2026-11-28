@@ -21,8 +21,10 @@ Logic.RARITY_WEIGHTS = { [0] = 8, 4, 2, 1 }
 Logic.RANK_DELAY = 1.5
 Logic.RANK_GIVE_UP = 15
 Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
--- Ticks between save scans when no hook fired (main.lua ticks every 250 ms).
-Logic.SCAN_EVERY_TICKS = 8
+-- Ticks between save scans when no hook fired (main.lua ticks every 250 ms). The unlock hooks ask for a
+-- scan at once, so this only catches unlocks no hook saw. Test 21 felt choppy: it was 2 s, with two
+-- full save reads and a rewrite of the state file each time.
+Logic.SCAN_EVERY_TICKS = 20
 Logic.BASECAMP_SETTLE_TICKS = 48 -- 12 s at the basecamp before data logs are reset (test 11 crashed in its first frame)
 local DATA_LOG_WRENCHES = 3     -- what a data log pays
 local DATA_LOG_WRENCH_WAIT = 5  -- seconds after a stopped pickup unlock in which its wrenches are taken back
@@ -48,9 +50,54 @@ local function sorted_keys(map)
     return keys
 end
 
+-- A stable text for a stored value (sorted keys), to tell whether it changed.
+local function serialize(value, out)
+    local kind = type(value)
+    if kind == "table" then
+        local keys = {}
+        for k in pairs(value) do
+            keys[#keys + 1] = k
+        end
+        table.sort(keys, function(a, b)
+            if type(a) == type(b) then
+                return a < b
+            end
+            return type(a) < type(b)
+        end)
+        out[#out + 1] = "{"
+        for _, k in ipairs(keys) do
+            out[#out + 1] = type(k) .. ":" .. tostring(k) .. "="
+            serialize(value[k], out)
+            out[#out + 1] = ","
+        end
+        out[#out + 1] = "}"
+    else
+        out[#out + 1] = kind .. ":" .. tostring(value)
+    end
+    return out
+end
+Logic.serialize = function(value) return table.concat(serialize(value, {})) end
+
+-- The profile store, but a value that is the same as the one last written is not written again: every
+-- write rewrites the whole state file on disk, in the game thread (test 21: the save scan wrote it every
+-- 2 s although nothing had changed).
+local function write_once_store(rqap)
+    local written = {}
+    local store = setmetatable({}, { __index = rqap })
+    function store.set(key, value)
+        local text = Logic.serialize(value)
+        if written[key] == text then
+            return
+        end
+        written[key] = text
+        rqap.set(key, value)
+    end
+    return store
+end
+
 function Logic.new(rqap, game, ids, names)
     local self = setmetatable({}, Logic)
-    self.rqap = rqap
+    self.rqap = write_once_store(rqap)
     self.game = game
     self.ids = ids
     self.names = names
@@ -150,8 +197,22 @@ function Logic:option_on(key)
 end
 
 -- Called often from the game thread: picks up what the server sent and applies it.
+-- Where the time of a tick goes (main.lua logs slow ticks): part name -> ms, in order.
+Logic.clock = os.clock
+function Logic:lap(name)
+    local now = Logic.clock()
+    local parts = self.tick_parts
+    if parts then
+        parts[#parts + 1] = { name, (now - self.lap_at) * 1000 }
+    end
+    self.lap_at = now
+end
+
 function Logic:tick(now)
     self.now = now or self.now or 0
+    self.tick_parts = {}
+    self.lap_at = Logic.clock()
+    self.tick_snapshot = nil
     local update = self.rqap.poll()
     if update then
         if update.connected then
@@ -179,9 +240,11 @@ function Logic:tick(now)
     if self.game.ready() then
         -- Also scan now and then: not every way the game unlocks things goes through a hook.
         self.ticks_since_scan = (self.ticks_since_scan or 0) + 1
+        self:lap("server")
         if self.dirty or self.ticks_since_scan >= Logic.SCAN_EVERY_TICKS then
             self.ticks_since_scan = 0
             self:scan()
+            self:lap("save scan")
         end
         self.verify_grants = self.ticks_since_scan == 0
         if not self.game.in_run() and (not self.game.at_basecamp or self.game.at_basecamp()) then
@@ -191,7 +254,9 @@ function Logic:tick(now)
         end
         self:apply_revocations()
         self:apply_save_revocations()
+        self:lap("take-backs")
         self:sync_grants()
+        self:lap("grants")
         if not self.save_set_up and self.items_known and self:has_slot_data() then
             local snapshot = self.game.snapshot()
             if snapshot then
@@ -201,6 +266,7 @@ function Logic:tick(now)
         end
         self:apply_one_shot_items()
         self:show_pending_splashes()
+        self:lap("items and splashes")
         if self.game.in_run() then
             self:apply_upgrades()
             self:apply_weapon_swaps()
@@ -242,10 +308,23 @@ function Logic:tick(now)
         self:apply_class_descriptions()
         self:apply_card_multiplier()
         self:apply_key_pickups()
+        self:lap("run and table edits")
         if self.game.patch_class_texts and not self.game.in_run() and self.ticks_since_scan == 0 then
             self.game.patch_class_texts()
+            self:lap("class texts")
         end
     end
+end
+
+-- "part 1.2 ms, ..." for the parts of the last tick that took 0.5 ms or more.
+function Logic:tick_parts_text()
+    local listed = {}
+    for _, part in ipairs(self.tick_parts or {}) do
+        if part[2] >= 0.5 then
+            listed[#listed + 1] = ("%s %.1f ms"):format(part[1], part[2])
+        end
+    end
+    return #listed > 0 and table.concat(listed, ", ") or "no part over 0.5 ms"
 end
 
 -- Marks every change to a game data table as not done, so it is written again.
@@ -666,7 +745,7 @@ end
 function Logic:sync_grants()
     local game = self.game
     local names = self.names
-    self.verify_snapshot = self.verify_grants and game.snapshot() or nil
+    self.verify_snapshot = self.verify_grants and (self.tick_snapshot or game.snapshot()) or nil
 
     if not self:has_slot_data() then
         return -- the starting class isn't known yet
@@ -1023,6 +1102,7 @@ function Logic:scan()
     if not snapshot then
         return false
     end
+    self.tick_snapshot = snapshot -- the grant check in this tick reads the same save
     self.dirty = false
     local seen = self.rqap.get("seen")
     if seen then

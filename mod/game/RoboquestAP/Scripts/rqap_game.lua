@@ -151,7 +151,21 @@ end
 
 -- In a run (not the basecamp or the menu): the player exists and the game state is the run's
 -- (AGameState.bGameStateGenerator) or reports a level (the basecamp reports "None").
+-- Asked many times in each tick, so kept for the rest of the tick (Game.begin_tick, Game.end_tick).
+local tick_cache = nil
+
 function A.in_run()
+    if tick_cache and tick_cache.in_run ~= nil then
+        return tick_cache.in_run
+    end
+    local result = A.in_run_now()
+    if tick_cache then
+        tick_cache.in_run = result
+    end
+    return result
+end
+
+function A.in_run_now()
     local gs = game_state()
     if not gs or not local_player() then
         return false
@@ -855,10 +869,14 @@ local function widget_class_name(widget)
     return ok and name or "?"
 end
 
--- Swaps a weapon the player picked up (its class name contains match) for a random other weapon of the
--- same level. Returns the new weapon's row, nil while the player doesn't hold the weapon (yet), false
--- when the swap failed. UNCONFIRMED: OnEquipWeaponFromSpecificPool equips any DT_Weapons row, and
--- OnThrowWeapon without a pickup takes a weapon away.
+-- Swaps the weapon in the player's hands whose class name contains match for a random other weapon of
+-- the same level. Returns the new weapon's row, nil while the weapon isn't the one in the player's hands
+-- (asked again later), false when the swap failed.
+--
+-- Test 21: OnEquipWeaponFromSpecificPool (used up to test 21) also copies the held weapon's first affix
+-- onto the new one (read from the game's code), so the Dual Machine Gun that replaced Buddy Bot got his
+-- affix: it never reloaded by itself and its right click jammed it. The swap now does what a weapon
+-- pickup does: a pickup from the game's weapon pool, equipped with EquipWeapon in place of the held one.
 function A.swap_weapon(match, excluded, random)
     local player = local_player()
     if not valid(player) then
@@ -867,23 +885,14 @@ function A.swap_weapon(match, excluded, random)
     local function matches(weapon)
         return valid(weapon) and widget_class_name(weapon):find(match, 1, true) ~= nil
     end
-    local weapon
-    local ok_current, current = pcall(function() return player.currentWeapon end)
-    if ok_current and matches(current) then
-        weapon = current
-    else
-        pcall(each_element, player.weaponsList, function(element)
-            if not weapon and matches(element) then
-                weapon = element
-            end
-        end)
-    end
-    if not weapon then
-        return nil
+    local ok_current, weapon = pcall(function() return player.currentWeapon end)
+    if not ok_current or not matches(weapon) then
+        return nil -- not picked up yet, or put away for the other weapon: replacing the current one would be wrong
     end
     local level = 1
     pcall(function() level = math.max(1, math.floor(tonumber(weapon.Level) or 1)) end)
-    local ok_rows, names = call("GetWeaponRowNamesForCompendium", game_state(), "GetWeaponRowNamesForCompendium")
+    local gs = game_state()
+    local ok_rows, names = call("GetWeaponRowNamesForCompendium", gs, "GetWeaponRowNamesForCompendium")
     local rows = {}
     for _, row in ipairs((ok_rows and names ~= nil and read_names(names, "weapon rows")) or {}) do
         if not excluded[row] and not row:find(match, 1, true) then
@@ -896,22 +905,37 @@ function A.swap_weapon(match, excluded, random)
     end
     table.sort(rows)
     local row = rows[random(#rows)]
-    -- The new weapon first, so the player is never left without one; then the picked-up weapon goes
-    -- if equipping did not already replace it.
-    local equipped = call("OnEquipWeaponFromSpecificPool", player, "OnEquipWeaponFromSpecificPool", FName(row), level)
+    local how, equipped = "pickup", false
+    local ok_pickup, pickup = call("GetSpecificWeaponPickupFromPool", gs, "GetSpecificWeaponPickupFromPool",
+        FName(row), level)
+    local new_weapon
+    if ok_pickup and valid(pickup) then
+        pcall(function() new_weapon = pickup.SpawnedWeapon end)
+    end
+    if valid(new_weapon) then
+        pcall(function() new_weapon:SetWeaponLevel(level) end)
+        -- bSwitchOn, bEraseCurrentWeapon: in the held weapon's place, as OnEquipWeaponFromSpecificPool does.
+        equipped = call("EquipWeapon", player, "EquipWeapon", new_weapon, pickup, true, true) == true
+    else
+        how = "pool equip (no pickup: " .. (ok_pickup and tostring(pickup) or "call failed") .. ")"
+        equipped = call("OnEquipWeaponFromSpecificPool", player, "OnEquipWeaponFromSpecificPool", FName(row), level)
+            == true
+    end
     local still_held = false
     pcall(each_element, player.weaponsList, function(element)
         if element == weapon or (valid(element) and address(element) == address(weapon)) then
             still_held = true
         end
     end)
+    local ok_now, now_held = pcall(function() return player.currentWeapon end)
+    local holding = ok_now and valid(now_held) and widget_class_name(now_held) or "nothing"
     local thrown = false
-    if valid(weapon) and still_held then
-        thrown = call("OnThrowWeapon", player, "OnThrowWeapon", weapon, true, false)
+    if equipped and valid(weapon) and still_held then
+        thrown = call("OnThrowWeapon", player, "OnThrowWeapon", weapon, true, false) == true
     end
-    log(("Swapped %s for %s (level %d): equipped %s, still held %s, thrown %s"):format(match, row, level,
-        tostring(equipped), tostring(still_held), tostring(thrown)))
-    if not equipped and not thrown then
+    log(("Swapped %s for %s (level %d) by %s: equipped %s, now holding %s, old one still held %s, thrown %s"):format(
+        match, row, level, how, tostring(equipped), holding, tostring(still_held), tostring(thrown)))
+    if not equipped then
         return false
     end
     return row
@@ -1412,8 +1436,15 @@ function A.kill_player()
 end
 
 function A.current_level()
+    if tick_cache and tick_cache.level_known then
+        return tick_cache.level
+    end
     local ok, name = call("GetCurrentLevelName", game_state(), "GetCurrentLevelName")
-    return ok and to_text(name) or nil
+    local level = ok and to_text(name) or nil
+    if tick_cache then
+        tick_cache.level_known, tick_cache.level = true, level
+    end
+    return level
 end
 
 -- True or false from the level generator; nil when the generator can't be found.
@@ -1439,6 +1470,32 @@ end
 
 local pending_hooks = {}
 local registered = {}
+local hook_time = {} -- hooked function -> { calls =, ms = } since the last Game.hook_report
+
+-- "N calls, X ms; most: name (calls, ms), ..." for the hooks since the last report, then starts over.
+function Game.hook_report()
+    local list, calls, ms = {}, 0, 0
+    for name, stat in pairs(hook_time) do
+        list[#list + 1] = { name, stat.calls, stat.ms }
+        calls, ms = calls + stat.calls, ms + stat.ms
+    end
+    hook_time = {}
+    table.sort(list, function(a, b) return a[3] > b[3] end)
+    local top = {}
+    for i = 1, math.min(3, #list) do
+        top[i] = ("%s (%d, %.1f ms)"):format(list[i][1], list[i][2], list[i][3])
+    end
+    return ("%d hook calls, %.1f ms%s"):format(calls, ms, #top > 0 and ("; most: " .. table.concat(top, ", ")) or "")
+end
+
+-- The rest of a tick may reuse what it asked the game (whether a run is going, the level).
+function Game.begin_tick()
+    tick_cache = {}
+end
+
+function Game.end_tick()
+    tick_cache = nil
+end
 
 local function param(p)
     local kind = type(p)
@@ -1461,12 +1518,21 @@ function Game.register_pending_hooks()
     end
     local still_pending = {}
     for _, hook in ipairs(pending_hooks) do
+        local short = hook.path:match("[^.]+$") or hook.path
         local function wrap(handler)
             return function(...)
+                local started = os.clock()
                 local ok_handler, handler_err = pcall(handler, ...)
                 if not ok_handler then
                     log("Hook " .. hook.path .. " failed: " .. tostring(handler_err))
                 end
+                local stat = hook_time[short]
+                if not stat then
+                    stat = { calls = 0, ms = 0 }
+                    hook_time[short] = stat
+                end
+                stat.calls = stat.calls + 1
+                stat.ms = stat.ms + (os.clock() - started) * 1000
             end
         end
         local ok, err
@@ -2059,16 +2125,8 @@ function Game.install(logic, now)
         logic:on_crystal(name)
         splash_gate("crystal", "crystal", name, local_player, "DelegateOnUnlockCrystal")
     end, function() restore_delegate_later("crystal") end)
-    -- Logged once per class and stage: whether a class unlock spot asks the game if its class is unlocked
-    -- (test 19: the Ranger spot was gone with Ranger as the starting class).
-    add_hook(MODULE .. "AGameInstance:IsPlayerClassUnlocked", function(_, class)
-        if A.in_run() then
-            local name = to_text(param(class))
-            local level = tostring(A.current_level())
-            log_once("class_asked:" .. tostring(name) .. ":" .. level,
-                ("The game asked whether the class %s is unlocked (in %s)"):format(tostring(name), level))
-        end
-    end)
+    -- No hook on IsPlayerClassUnlocked (a test 19-20 diagnostic): the game asks it all the time, and a
+    -- hook is a Lua call in the game thread every time.
     add_hook(MODULE .. "AGameInstance:UnlockAchievement", function(_, id)
         logic:on_achievement(to_text(param(id)))
     end)
@@ -2083,14 +2141,6 @@ function Game.install(logic, now)
             suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
         end
     end, function() restore_delegate_later("card") end)
-    -- Logged a few times so a play session shows whether the faster weapon cards took effect.
-    local completion_logs = 0
-    add_hook(MODULE .. "AGameInstance:IncreaseCompendiumWeaponCompletion", function(_, weapon, multiplier)
-        if completion_logs < 5 then
-            completion_logs = completion_logs + 1
-            log(("Weapon card progress: %s +%s"):format(to_text(param(weapon)), tostring(param(multiplier))))
-        end
-    end)
     -- A data log pickup's unlock is stopped at the source (test 11: hiding the splashes after the fact
     -- did not work): the row is replaced by one that doesn't exist, so nothing is unlocked and nothing
     -- is broadcast to the splash widgets. If the game unlocks the log anyway (AddEntryToCompendium with

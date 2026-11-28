@@ -29,7 +29,25 @@ RQAP.log("RoboquestAP " .. RQAP.version .. " loaded")
 local TICK_MS = 250
 local hook_attempts = 0
 
+-- Time the mod takes in the game thread (test 21 felt choppy). A slow tick is logged with where its time
+-- went, at most every 10 s, and every minute a summary with the hooks' time. os.clock is wall time on
+-- Windows.
+local SLOW_TICK_MS = 12
+local REPORT_SECONDS = 60
+local perf = { ticks = 0, ms = 0, max = 0, slow = 0, since = now(), slow_logged_at = -100 }
+
+local function report_perf(at)
+    if at - perf.since < REPORT_SECONDS then
+        return
+    end
+    RQAP.log(("Mod time in the last %d s: %d ticks, average %.2f ms, slowest %.1f ms, %d over %d ms; %s"):format(
+        math.floor(at - perf.since + 0.5), perf.ticks, perf.ticks > 0 and perf.ms / perf.ticks or 0, perf.max,
+        perf.slow, SLOW_TICK_MS, Game.hook_report()))
+    perf.ticks, perf.ms, perf.max, perf.slow, perf.since = 0, 0, 0, 0, at
+end
+
 local function tick()
+    local started = now()
     if hook_attempts >= 0 then
         hook_attempts = hook_attempts + 1
         if Game.register_pending_hooks() then
@@ -38,11 +56,27 @@ local function tick()
             Game.report_pending_hooks()
         end
     end
-    local ok, err = pcall(logic.tick, logic, now())
+    Game.begin_tick()
+    local ok, err = pcall(logic.tick, logic, started)
     if not ok then
         RQAP.log("tick failed: " .. tostring(err))
     end
-    Game.update_overlay()
+    local logic_done = now()
+    pcall(Game.update_overlay)
+    Game.end_tick()
+    local finished = now()
+    local ms = (finished - started) * 1000
+    perf.ticks, perf.ms = perf.ticks + 1, perf.ms + ms
+    perf.max = math.max(perf.max, ms)
+    if ms >= SLOW_TICK_MS then
+        perf.slow = perf.slow + 1
+        if finished - perf.slow_logged_at >= 10 then
+            perf.slow_logged_at = finished
+            RQAP.log(("Slow tick: %.1f ms (%s; screen and pickup scans %.1f ms)"):format(ms,
+                logic:tick_parts_text(), (finished - logic_done) * 1000))
+        end
+    end
+    report_perf(finished)
 end
 
 if LoopInGameThreadWithDelay then

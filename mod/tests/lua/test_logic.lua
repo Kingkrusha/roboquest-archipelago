@@ -291,6 +291,31 @@ test("unlocks the save already had are not checks, even when the game replays th
     check_eq(#rqap.sent, 0, "granted key replay")
 end)
 
+test("the state file is only written when a stored value changed (test 21: every save scan wrote it)", function()
+    local logic, rqap, game = setup()
+    local writes, snapshots = {}, 0
+    local real_set, real_snapshot = rqap.set, game.snapshot
+    rqap.set = function(key, value)
+        writes[key] = (writes[key] or 0) + 1
+        real_set(key, value)
+    end
+    game.snapshot = function()
+        snapshots = snapshots + 1
+        return real_snapshot()
+    end
+    for t = 1, Logic.SCAN_EVERY_TICKS * 3 do
+        logic:tick(t)
+    end
+    check_eq(writes.seen, nil, "an unchanged save is not written again")
+    check_eq(snapshots, 3, "one save read per scan, shared with the grant check")
+    game.rewards[R.FieldsKey] = true
+    for t = 1, Logic.SCAN_EVERY_TICKS do
+        logic:tick(100 + t)
+    end
+    check((writes.seen or 0) >= 1, "a changed save is written")
+    check(type(logic:tick_parts_text()) == "string", "tick parts")
+end)
+
 test("unlocks are found by scanning even without a hook", function()
     local logic, rqap, game = setup()
     game.rewards[R.FieldsKey] = true -- changed without any hook firing
