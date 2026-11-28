@@ -163,6 +163,20 @@ test("an empty answer for the missing cards is asked again, not taken for every 
     check(game.cards.Drone, "the card once the game answers")
 end)
 
+test("an empty missing-card answer at a run's start (test 21: 11 s) doesn't turn the card into Wrenches", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    local real = game.missing[1]
+    game.missing[1] = {}
+    receive(logic, rqap, { "Enemy Card" })
+    for t = 1, Logic.ITEM_GIVE_UP_TRIES + 10 do
+        logic:tick(10 + t)
+    end
+    check_eq(game.wrenches or 0, 0, "no Wrenches after the old wait")
+    game.missing[1] = real
+    logic:tick(100)
+    check(game.cards.Drone, "the card once the game answers")
+end)
+
 test("a grant the save lost (a crash before it was written) is made again, once", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Captain Mc Slice" })

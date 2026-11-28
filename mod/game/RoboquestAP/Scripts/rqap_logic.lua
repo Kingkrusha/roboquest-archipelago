@@ -1430,9 +1430,10 @@ function Logic:apply_card(name)
     local missing = game.missing_cards(category)
     if missing == nil or #missing == 0 then
         -- Test 20: the game once answered with no missing cards at a data log pickup while cards were
-        -- still missing, and the card became Wrenches. Asked again later; Wrenches only after many tries.
+        -- still missing, and the card became Wrenches. Test 21: at a run's start it answered empty for
+        -- 11 s. Asked again later; Wrenches only after the longer filler wait (30 s).
         self.card_failures = (self.card_failures or 0) + 1
-        if self.card_failures >= Logic.ITEM_GIVE_UP_TRIES then
+        if self.card_failures >= Logic.FILLER_GIVE_UP_TRIES then
             self.card_failures = 0
             self:log("No missing " .. name .. " found; giving Wrenches instead")
             return self:apply_filler("Wrench")
