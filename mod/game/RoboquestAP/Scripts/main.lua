@@ -46,14 +46,24 @@ local function report_perf(at)
     perf.ticks, perf.ms, perf.max, perf.slow, perf.since = 0, 0, 0, 0, at
 end
 
+-- Hooks on Blueprint functions register once their class has loaded (some only in a level), so the
+-- pending ones are tried again: every tick for the first minute, then every 2 s. Test 22: a hook that
+-- never registered was tried every tick, and each failed try took about 25 ms, so every tick was slow.
+local HOOK_RETRY_TICKS = 8
+local hook_ms = 0
+
 local function tick()
     local started = now()
+    hook_ms = 0
     if hook_attempts >= 0 then
         hook_attempts = hook_attempts + 1
-        if Game.register_pending_hooks() then
-            hook_attempts = -1
-        elseif hook_attempts == 240 then -- about a minute
-            Game.report_pending_hooks()
+        if hook_attempts <= 240 or hook_attempts % HOOK_RETRY_TICKS == 0 then
+            if Game.register_pending_hooks() then
+                hook_attempts = -1
+            elseif hook_attempts == 240 then -- about a minute
+                Game.report_pending_hooks()
+            end
+            hook_ms = (now() - started) * 1000
         end
     end
     Game.begin_tick()
@@ -72,8 +82,8 @@ local function tick()
         perf.slow = perf.slow + 1
         if finished - perf.slow_logged_at >= 10 then
             perf.slow_logged_at = finished
-            RQAP.log(("Slow tick: %.1f ms (%s; screen and pickup scans %.1f ms)"):format(ms,
-                logic:tick_parts_text(), (finished - logic_done) * 1000))
+            RQAP.log(("Slow tick: %.1f ms (hook registration %.1f ms; %s; screen and pickup scans %.1f ms)"):format(
+                ms, hook_ms, logic:tick_parts_text(), (finished - logic_done) * 1000))
         end
     end
     report_perf(finished)

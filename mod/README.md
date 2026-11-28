@@ -314,6 +314,11 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   changed, whether a run is going is asked once per tick, and the `IsPlayerClassUnlocked` and
   `IncreaseCompendiumWeaponCompletion` hooks are gone. The log has "Slow tick: X ms (parts)" for ticks over
   12 ms and "Mod time in the last 60 s: ..." with the hooks' share.
+- Test 22 (d81148f): the timing log found the choppiness. Every tick took 25-34 ms, outside every timed part:
+  `register_pending_hooks` retried `BP_GameState_Generator_C:OnBlueprintLevelGenerationEnd` (it never registers,
+  "no UFunction with the specified name", tests 13-22) every tick for the whole session. That hook is gone (the
+  HUD and AGameState level start hooks cover it), and pending hooks are tried every tick for the first minute,
+  then every 2 s. "Slow tick" lines now include the hook registration time. The save scan was about 1 ms.
 - Quest items (2026-11-28, read from the game files): DT_Collectables has 8 keys and 5 quest items. Swim Trunks
   (`JonnhyPanties`, Oasis), Randy's Nose (`RandyNose`, Electrical Corrupted) and the Brush (`LeonardoBrush`,
   apparently sold by an item merchant) are now items, and picking one up is a "Find" check. Each NPC's quest

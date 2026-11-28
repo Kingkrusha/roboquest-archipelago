@@ -8,7 +8,6 @@ local Game = {}
 
 local MODULE = "/Script/RoboQuest."
 local BP_GAME_INSTANCE = "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstance.BP_AGameInstance_C"
-local BP_GAME_STATE = "/Game/Blueprint/GameSystem/GameState/BP_GameState_Generator.BP_GameState_Generator_C"
 local BP_INGAME_CONTROLLER = "/Game/Blueprint/Player/BP_IngamePlayerController.BP_IngamePlayerController_C"
 
 -- Into RoboquestAP.log (and the UE4SS console) when the native part is loaded.
@@ -2212,7 +2211,8 @@ function Game.install(logic, now)
     end
     for _, path in ipairs({
         "/Game/Blueprint/HUD/Player/HUD_Ingame.HUD_Ingame_C:DelegateOnLevelGenerationFinished_Event_0",
-        BP_GAME_STATE .. ":OnBlueprintLevelGenerationEnd",
+        -- Not BP_GameState_Generator_C:OnBlueprintLevelGenerationEnd: it never registered (tests 13-22,
+        -- "no UFunction with the specified name"), and retrying it every tick cost about 25 ms (test 22).
         MODULE .. "AGameState:OnStartLevel",
         MODULE .. "Character_Player:OnMulticastLevelGenerationFinished",
     }) do
