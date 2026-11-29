@@ -154,7 +154,8 @@ GADGETS = (
     "Ride Speed Firerate",
     "Story Detector",
 )
-# DT_Levels lists these two as found inside levels; the rest come from the Gadget Bundle upgrades.
+# DT_Levels lists these two as found inside levels; the rest are only items (the Gadget Bundle
+# upgrades that once gave them are off the basecamp board).
 LEVEL_GADGETS = (GRAPPLING_HOOK, "Fire Boots")
 
 # DT_MetaRewards rows (plus the board-only AddMaxHealth, BazaarBob and ChefPaul), as
@@ -207,8 +208,30 @@ BASECAMP_UPGRADES: tuple[tuple[str, int], ...] = (
 # Upgrades kept only so the IDs stay the same: the game's DT_MetaRewards has no such row (test 6), so
 # they are neither items nor checks.
 MISSING_UPGRADES = ("Price Reduction",)
-AVAILABLE_UPGRADES = tuple(u for u in BASECAMP_UPGRADES if u[0] not in MISSING_UPGRADES)
-# The 5 Gadget Bundle upgrades are purchase checks, but not items: the gadgets are items themselves.
+# The tiers the basecamp board (DT_MetaRewardBoard, 47 entries) really sells, where that is fewer than
+# DT_MetaRewards has rows. 0 means the upgrade isn't on the board at all, so it is neither an item nor a
+# check (Dominic, 2026-11-29: only the regular upgrades for now). Starting Weapon's one tier is the
+# WeaponStart3 row. The IDs of the dropped tiers stay reserved.
+BOARD_LEVELS: dict[str, int] = {
+    "Double Upgrade Weapon": 1,
+    "Healbot": 2,
+    "Item Merchant Add Loot": 1,
+    "Item Merchant Reduce Price": 0,
+    "Casino Merchant": 0,
+    "Perk Reroll": 2,
+    "Second Wind": 1,
+    "Speed": 0,
+    "Ticket Converter": 0,
+    "Ticket Level Up": 0,
+    "Weapon Merchant Add Affix": 1,
+    "Weapon Merchant Add Loot": 1,
+    "Starting Weapon": 1,
+    **{u: 0 for u in MISSING_UPGRADES},
+}
+AVAILABLE_UPGRADES = tuple(
+    (u, BOARD_LEVELS.get(u, levels)) for u, levels in BASECAMP_UPGRADES if BOARD_LEVELS.get(u, levels) > 0
+)
+# The 5 Gadget Bundle upgrades aren't on the board either; their purchase IDs stay reserved.
 GADGET_BUNDLE_COUNT = 5
 
 BASECAMP_NPCS = ("Collector", "Burger Bill")
@@ -460,12 +483,23 @@ def basecamp_purchase_names(upgrade: str, levels: int) -> list[str]:
     return [f"Basecamp Purchase: {upgrade} {level}" for level in range(1, levels + 1)]
 
 
+def _purchase_id_slots(upgrade: str, levels: int) -> list[str]:
+    # One name per DT_MetaRewards level, in ID order. The tiers on the board take their real names
+    # (an upgrade with one tier on the board drops the number), the rest keep their old ones.
+    names = basecamp_purchase_names(upgrade, levels)
+    board = BOARD_LEVELS.get(upgrade, levels)
+    if board:
+        names[:board] = basecamp_purchase_names(upgrade, board)
+    return names
+
+
+# Every purchase name that has an ID, including the retired ones.
 BASECAMP_PURCHASE_LOCATIONS = [
-    name for upgrade, levels in BASECAMP_UPGRADES for name in basecamp_purchase_names(upgrade, levels)
+    name for upgrade, levels in BASECAMP_UPGRADES for name in _purchase_id_slots(upgrade, levels)
 ] + [f"Basecamp Purchase: Gadget Bundle {i}" for i in range(1, GADGET_BUNDLE_COUNT + 1)]
+# The purchases a seed has: the tiers on the board.
 AVAILABLE_PURCHASE_LOCATIONS = [
-    name for name in BASECAMP_PURCHASE_LOCATIONS
-    if not any(name in basecamp_purchase_names(u, n) for u, n in BASECAMP_UPGRADES if u in MISSING_UPGRADES)
+    name for upgrade, levels in AVAILABLE_UPGRADES for name in basecamp_purchase_names(upgrade, levels)
 ]
 
 

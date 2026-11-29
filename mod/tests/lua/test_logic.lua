@@ -368,10 +368,20 @@ end)
 test("buying the tiers of an upgrade sends its checks in tier order", function()
     local logic, rqap = setup()
     logic:on_meta_reward("WeaponStart3", true)
-    check(sent_names(rqap)["Basecamp Purchase: Starting Weapon 1"], "the last tier bought first sends tier 1")
+    check(sent_names(rqap)["Basecamp Purchase: Starting Weapon"], "WeaponStart3 is the one board tier")
     logic:on_meta_reward("StartingTicket1", true)
     logic:on_meta_reward("StartingTicket2", true)
     check(sent_names(rqap)["Basecamp Purchase: Starting Ticket 2"], "then tier 2")
+end)
+
+test("a received upgrade applies its board row: Starting Weapon is WeaponStart3", function()
+    local logic, rqap, game = setup()
+    logic.stage_upgrades = nil -- no stage has started yet
+    receive(logic, rqap, { "Basecamp: Starting Weapon", "Basecamp: Double Upgrade Weapon" })
+    logic:on_stage_start(true)
+    table.sort(game.meta)
+    check_eq(table.concat(game.meta, ","), "DoubleUpgradeWeapon1,WeaponStart3", "board rows")
+    check(not logic:allow_meta_reward("WeaponStart1"), "an off-board row isn't an upgrade the mod hands out")
 end)
 
 test("basecamp purchases are checks; received upgrades apply on every stage", function()
@@ -383,17 +393,22 @@ test("basecamp purchases are checks; received upgrades apply on every stage", fu
     local sent = sent_names(rqap)
     check(sent["Basecamp Purchase: Healbot 1"], "a tier bought first sends the lowest tier (progressive)")
     check(not sent["Basecamp Purchase: Healbot 2"], "not its own tier yet")
-    check(sent["Basecamp Purchase: Gadget Bundle 3"], "bundle")
-    check_eq(#rqap.sent, 2, "only purchases")
+    check(not sent["Basecamp Purchase: Gadget Bundle 3"], "bundles are off the board: no check")
+    check_eq(#rqap.sent, 1, "only purchases")
 
     receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul" })
     logic:on_stage_start(true)
     table.sort(game.meta)
     check_eq(table.concat(game.meta, ","), "ChefPaul,Healbot1,Healbot2", "upgrades")
-    check_eq(#rqap.sent, 2, "the mod's own upgrades are not purchases")
+    check_eq(#rqap.sent, 1, "the mod's own upgrades are not purchases")
     -- One that arrives during the stage is applied at once; the rest are not applied twice.
-    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul", "Basecamp: Healbot" })
+    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul", "Basecamp: Perk Choice" })
     check_eq(#game.meta, 4, "the new one only")
+    check_eq(game.meta[4], "PerkChoice1", "new")
+    -- Healbot has two tiers on the board: a third copy applies nothing (Healbot3 isn't sold there).
+    receive(logic, rqap, { "Basecamp: Healbot", "Basecamp: Healbot", "Basecamp: Chef Paul", "Basecamp: Perk Choice",
+        "Basecamp: Healbot" })
+    check_eq(#game.meta, 4, "no Healbot3")
     -- The next stage's character gets them all again.
     game.meta = {}
     logic:on_stage_start(false)
@@ -950,23 +965,26 @@ test("basecamp upgrade descriptions name what each purchase holds", function()
     logic:tick(0)
     check_eq(#rqap.scouts, 1, "scouted on connect")
     local healbot = ids.LOCATIONS[ids.BASECAMP_PURCHASE["Healbot"][1]]
-    local bundle = ids.LOCATIONS[ids.GADGET_BUNDLE_PURCHASE[2]]
+    local perfumer = ids.LOCATIONS[ids.BASECAMP_PURCHASE["Perfumer"][1]]
     local chef = ids.LOCATIONS[ids.BASECAMP_PURCHASE["Chef Paul"][1]]
     local listed = {}
     for _, id in ipairs(rqap.scouts[1]) do
         listed[id] = true
     end
-    check(listed[healbot] and listed[bundle] and listed[chef], "every basecamp purchase is scouted")
+    check(listed[healbot] and listed[perfumer] and listed[chef], "every basecamp purchase is scouted")
     -- Only locations the world has (the game lacks Price Reduction): scouting any other fails the request.
-    local purchases = #ids.GADGET_BUNDLE_PURCHASE
+    local purchases = 0
     for _, list in pairs(ids.BASECAMP_PURCHASE) do
         purchases = purchases + #list
     end
     check_eq(#rqap.scouts[1], purchases, "count")
     check(not listed[ids.LOCATIONS["Basecamp Purchase: Price Reduction"]], "no Price Reduction")
+    check_eq(purchases, 47, "the board's 47 upgrades")
+    check(not listed[ids.LOCATIONS["Basecamp Purchase: Gadget Bundle 2"]], "no gadget bundles (off the board)")
+    check(not listed[ids.LOCATIONS["Basecamp Purchase: Healbot 3"]], "no tiers the board lacks")
     rqap.queue({ scouted = {
         { location = healbot, item = 1, player = 2, flags = 1, own = false, item_name = "Hookshot", player_name = "Alice" },
-        { location = bundle, item = ids.ITEMS["Basecamp: Max Health"], player = 1, flags = 2, own = true,
+        { location = perfumer, item = ids.ITEMS["Basecamp: Max Health"], player = 1, flags = 2, own = true,
           item_name = "Unknown Item", player_name = "Dominic" },
         { location = chef, item = ids.ITEMS["Jetpack"], player = 1, flags = 1, own = true, item_name = "Jetpack", player_name = "Dominic" },
     } })
@@ -977,8 +995,8 @@ test("basecamp upgrade descriptions name what each purchase holds", function()
         logic:tick(0)
     end
     check_eq(game.descriptions.Healbot1 and game.descriptions.Healbot1.text, "Alice's Hookshot", "another game's item")
-    check_eq(game.descriptions.GadgetBundle2.text, "Dominic's Basecamp: Max Health", "own upgrade")
-    check_eq(game.descriptions.GadgetBundle2.from_row, "MaxHealth1", "own upgrade keeps its description")
+    check_eq(game.descriptions.Perfumer.text, "Dominic's Basecamp: Max Health", "own upgrade")
+    check_eq(game.descriptions.Perfumer.from_row, "MaxHealth1", "own upgrade keeps its description")
     check_eq(game.descriptions.ChefPaul.text, "Dominic's Jetpack", "own item")
     check_eq(game.descriptions.ChefPaul.from_row, nil, "no upgrade description")
 

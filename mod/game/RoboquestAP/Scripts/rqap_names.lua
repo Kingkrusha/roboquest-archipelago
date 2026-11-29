@@ -208,7 +208,9 @@ N.LEVEL = {
     Moon = "Moon",
 }
 
--- DT_MetaRewards row -> {upgrade, level}. Gadget bundles are purchases only (their gadgets are items).
+-- DT_MetaRewards row -> {upgrade, tier}: only the 47 rows on the basecamp board (DT_MetaRewardBoard), the
+-- tier counted along the board, so WeaponStart3 is Starting Weapon's only tier (Dominic, 2026-11-29: only
+-- the regular upgrades for now). The other 21 rows are left to the game; nothing sells them.
 N.META_REWARD = {
     AddMaxHealth = { "Add Max Health", 1 },
     AffixEliteLuck1 = { "Affix Elite Luck", 1 },
@@ -218,16 +220,11 @@ N.META_REWARD = {
     BetterSpecialWeapon = { "Better Special Weapon", 1 },
     ChefPaul = { "Chef Paul", 1 },
     DoubleUpgradeWeapon1 = { "Double Upgrade Weapon", 1 },
-    DoubleUpgradeWeapon2 = { "Double Upgrade Weapon", 2 },
-    DoubleUpgradeWeapon3 = { "Double Upgrade Weapon", 3 },
     EliteMoreTicket = { "Elite More Ticket", 1 },
     Healbot1 = { "Healbot", 1 },
     Healbot2 = { "Healbot", 2 },
-    Healbot3 = { "Healbot", 3 },
     ItemMerchant_AddLoot1 = { "Item Merchant Add Loot", 1 },
-    ItemMerchant_AddLoot2 = { "Item Merchant Add Loot", 2 },
     ItemMerchant_AddLuck = { "Item Merchant Add Luck", 1 },
-    ItemMerchant_ReducePrice = { "Item Merchant Reduce Price", 1 },
     Max_BetterAffixFlat1 = { "Max Better Affix", 1 },
     Max_BetterAffixFlat2 = { "Max Better Affix", 2 },
     Max_FantasticWeapon1 = { "Max Fantastic Weapon", 1 },
@@ -243,7 +240,6 @@ N.META_REWARD = {
     MaxHealth2 = { "Max Health", 2 },
     Merchant_AddAmount1 = { "Merchant Add Amount", 1 },
     Merchant_AddAmount2 = { "Merchant Add Amount", 2 },
-    Merchant_AddCasino = { "Casino Merchant", 1 },
     Merchant_AddHeisenbot = { "Heisenbot", 1 },
     Merchant_GambleGarry = { "Gamble Garry", 1 },
     Perfumer = { "Perfumer", 1 },
@@ -251,29 +247,28 @@ N.META_REWARD = {
     PerkChoice2 = { "Perk Choice", 2 },
     PerkReroll1 = { "Perk Reroll", 1 },
     PerkReroll2 = { "Perk Reroll", 2 },
-    PerkReroll3 = { "Perk Reroll", 3 },
     SecondWind1 = { "Second Wind", 1 },
-    SecondWind2 = { "Second Wind", 2 },
     SkillCoodown = { "Skill Cooldown", 1 },
     SmithingJoe = { "Smithing Joe", 1 },
-    Speed1 = { "Speed", 1 },
     StartingTicket1 = { "Starting Ticket", 1 },
     StartingTicket2 = { "Starting Ticket", 2 },
     StartingUpgrade = { "Starting Upgrade", 1 },
-    TicketConverter = { "Ticket Converter", 1 },
-    TicketLevelUp1 = { "Ticket Level Up", 1 },
-    TicketLevelUp2 = { "Ticket Level Up", 2 },
     TripleJump = { "Triple Jump", 1 },
     UpgradeSpecialChest = { "Upgrade Special Chest", 1 },
     WeaponMerchant_AddAffix1 = { "Weapon Merchant Add Affix", 1 },
-    WeaponMerchant_AddAffix2 = { "Weapon Merchant Add Affix", 2 },
     WeaponMerchant_AddLoot1 = { "Weapon Merchant Add Loot", 1 },
-    WeaponMerchant_AddLoot2 = { "Weapon Merchant Add Loot", 2 },
-    WeaponStart1 = { "Starting Weapon", 1 },
-    WeaponStart2 = { "Starting Weapon", 2 },
-    WeaponStart3 = { "Starting Weapon", 3 },
+    WeaponStart3 = { "Starting Weapon", 1 },
     WeaponUpgradeMerchant_AddReroll = { "Weapon Upgrade Merchant Reroll", 1 },
 }
+-- DT_MetaRewards rows not on the board. A save may still hold them (an older game version sold some), so a
+-- randomizer run never applies them.
+N.OFF_BOARD_META_REWARD = {
+    DoubleUpgradeWeapon2 = true, DoubleUpgradeWeapon3 = true, Healbot3 = true, ItemMerchant_AddLoot2 = true,
+    ItemMerchant_ReducePrice = true, Merchant_AddCasino = true, PerkReroll3 = true, SecondWind2 = true,
+    Speed1 = true, TicketConverter = true, TicketLevelUp1 = true, TicketLevelUp2 = true,
+    WeaponMerchant_AddAffix2 = true, WeaponMerchant_AddLoot2 = true, WeaponStart1 = true, WeaponStart2 = true,
+}
+-- Off the board too (their gadgets are items).
 N.GADGET_BUNDLE = { GadgetBundle1 = 1, GadgetBundle2 = 2, GadgetBundle3 = 3, GadgetBundle4 = 4, GadgetBundle5 = 5 }
 
 -- upgrade name -> {row for level 1, row for level 2, ...}

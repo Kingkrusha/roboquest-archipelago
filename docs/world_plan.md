@@ -42,7 +42,8 @@ Stages with no vanilla unlock condition stay open and are never gated by an item
 - **Other gadgets** (10): Fanny Pack (unused in the game), Bunny Crouch, Collier, Fire Boots, Glass Canon, Hero Landing,
   Battery Burger, Free Affix Reroll, Ride Speed Firerate, Story Detector.
 - **Basecamp upgrades**: 46 meta reward blueprints, roughly 55 upgrades in total (`BP_MetaReward_*` assets, grouped as Affix, Artefact,
-  Chest, Healbot, Merchant, etc.); costs and order come from `DT_MetaRewards` **(DT)**.
+  Chest, Healbot, Merchant, etc.); costs and order come from `DT_MetaRewards` **(DT)**. The world uses only the 47 upgrades
+  on the basecamp board (`DT_MetaRewardBoard`); the other `DT_MetaRewards` rows, the Gadget Bundles among them, are off it.
 - **Basecamp NPC unlocks**: the Collector (`CollectorBasecamp` / Dead Cell Collector quest) and Burger Bill.
   (Bazaar Bob is unlocked by a Basecamp upgrade, so it comes with that item.)
 

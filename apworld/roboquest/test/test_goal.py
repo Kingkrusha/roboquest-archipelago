@@ -48,6 +48,25 @@ class TestDefaults(RoboquestTestBase):
         self.assertNotIn("Basecamp Purchase: Price Reduction", names)
         self.assertEqual(len(self.get_items_by_name("Basecamp: Price Reduction")), 0)
 
+    def test_only_the_board_upgrades(self) -> None:
+        # The basecamp board sells 47 upgrades; the other DT_MetaRewards rows are neither items nor checks.
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        purchases = {name for name in names if name.startswith("Basecamp Purchase: ")}
+        self.assertEqual(len(purchases), 47)
+        upgrades = [i for i in self.multiworld.itempool if i.player == self.player and i.name.startswith("Basecamp: ")]
+        upgrades = [i for i in upgrades if i.name.removeprefix("Basecamp: ") not in data.BASECAMP_NPCS]
+        self.assertEqual(len(upgrades), 47)
+        for gone in ("Basecamp Purchase: Gadget Bundle 1", "Basecamp Purchase: Healbot 3",
+                     "Basecamp Purchase: Ticket Level Up 1", "Basecamp Purchase: Speed",
+                     "Basecamp Purchase: Starting Weapon 1"):
+            self.assertNotIn(gone, names)
+        for item in ("Basecamp: Speed", "Basecamp: Ticket Level Up", "Basecamp: Casino Merchant",
+                     "Basecamp: Ticket Converter", "Basecamp: Item Merchant Reduce Price"):
+            self.assertEqual(len(self.get_items_by_name(item)), 0, item)
+        self.assertEqual(len(self.get_items_by_name("Basecamp: Starting Weapon")), 1)
+        # The one-tier upgrades took the IDs their first tier had.
+        self.assertIn("Basecamp Purchase: Starting Weapon", names)
+
 
 class TestLateGameLogic(RoboquestTestBase):
     def test_late_puzzles_need_the_early_unlocks_and_gadgets(self) -> None:
@@ -130,7 +149,7 @@ class TestCrystalSpots(RoboquestTestBase):
         )
 
     def test_progressive_basecamp_upgrades(self) -> None:
-        self.assertEqual(len(self.get_items_by_name("Basecamp: Healbot")), 3)
+        self.assertEqual(len(self.get_items_by_name("Basecamp: Healbot")), 2)
 
 
 class TestClassesGoal(RoboquestTestBase):

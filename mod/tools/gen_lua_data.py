@@ -106,9 +106,6 @@ def build() -> str:
         "BASECAMP_PURCHASE": {
             name: data.basecamp_purchase_names(name, levels) for name, levels in data.AVAILABLE_UPGRADES
         },
-        "GADGET_BUNDLE_PURCHASE": [
-            f"Basecamp Purchase: Gadget Bundle {i}" for i in range(1, data.GADGET_BUNDLE_COUNT + 1)
-        ],
         "DATA_LOG": {row: data.data_log_location_name(row) for row in data.DATA_LOG_ROWS},
         "WEAPON_CARD_COUNT": data.WEAPON_CARD_COUNT,
         "ENEMY_CARD_COUNT": data.ENEMY_CARD_COUNT,

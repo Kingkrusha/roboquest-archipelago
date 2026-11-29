@@ -355,12 +355,6 @@ function Logic:basecamp_locations()
             result[id] = row
         end
     end
-    for row, bundle in pairs(self.names.GADGET_BUNDLE) do
-        local id = self.ids.LOCATIONS[self.ids.GADGET_BUNDLE_PURCHASE[bundle]]
-        if id then
-            result[id] = row
-        end
-    end
     return result
 end
 
@@ -1441,8 +1435,8 @@ function Logic:allow_meta_reward(row)
     if self.granting or not self:has_slot_data() or not self.items_known then
         return true
     end
-    if self.names.GADGET_BUNDLE[row] then
-        return false -- the gadgets are items of their own
+    if self.names.GADGET_BUNDLE[row] or self.names.OFF_BOARD_META_REWARD[row] then
+        return false -- off the board: the gadgets are items of their own, the rest aren't in the world
     end
     if not self.names.META_REWARD[row] then
         return true
@@ -1462,7 +1456,7 @@ function Logic:on_meta_reward(row, just_bought)
     local entry = self.names.META_REWARD[row]
     if entry then
         -- Progressive (Dominic, test 22): any tier bought sends the upgrade's lowest tier not sent yet, so
-        -- the last tier's check can't come first (Starting Weapon 3 is the only one on the board).
+        -- a later tier's check can't come first.
         local purchases = self.ids.BASECAMP_PURCHASE[entry[1]] or {}
         local location = purchases[entry[2]]
         for _, name in ipairs(purchases) do
@@ -1474,11 +1468,6 @@ function Logic:on_meta_reward(row, just_bought)
         end
         self:check(location)
         self:log_once("meta_" .. row, "Bought basecamp upgrade " .. row .. "; its effect comes from Archipelago instead")
-        return
-    end
-    local bundle = self.names.GADGET_BUNDLE[row]
-    if bundle then
-        self:check(self.ids.GADGET_BUNDLE_PURCHASE[bundle])
         return
     end
     self:log("Bought unknown basecamp upgrade " .. tostring(row))

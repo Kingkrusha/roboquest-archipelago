@@ -321,10 +321,16 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   then every 2 s. "Slow tick" lines now include the hook registration time. The save scan was about 1 ms.
 - Test 22 feedback: the swapped-in weapon only worked after switching weapons, so after a swap the mod
   switches to the other weapon and back (`OnServerSwitch`, log "Swapped weapon refresh"). Basecamp purchases
-  are progressive checks: any tier bought sends the upgrade's lowest unsent tier (Starting Weapon 3 is the only
-  Starting Weapon on the board). Data Logs and cards are given at the basecamp when their splash can show there
+  are progressive checks: any tier bought sends the upgrade's lowest unsent tier. Data Logs and cards are given at the basecamp when their splash can show there
   (`A.splash_ready`: the unlock text widget is on screen); otherwise they wait for the run, logged once per visit
   ("... waits for the run: at the basecamp ...").
+- Board upgrades only (Dominic, 2026-11-29): the basecamp board (`DT_MetaRewardBoard`) sells 47 upgrades;
+  21 `DT_MetaRewards` rows are off it (the Gadget Bundles, Speed, Ticket Level Up, Ticket Converter, the Casino
+  merchant, the item merchant price cut, and extra tiers such as Healbot 3 or Starting Weapon 1-2). Only the 47 are
+  items and purchase checks now, each upgrade's tiers counted along the board (`WeaponStart3` is Starting
+  Weapon's one tier, so its check is "Basecamp Purchase: Starting Weapon"). An off-board row a save still holds
+  is never applied in a randomizer run. IDs are unchanged; the dropped tiers' IDs stay reserved. Whether the
+  off-board upgrades still work in the game is untested (a candidate for later).
 - Quest items (2026-11-28, read from the game files): DT_Collectables has 8 keys and 5 quest items. Swim Trunks
   (`JonnhyPanties`, Oasis), Randy's Nose (`RandyNose`, Electrical Corrupted) and the Brush (`LeonardoBrush`,
   apparently sold by an item merchant) are now items, and picking one up is a "Find" check. Each NPC's quest
