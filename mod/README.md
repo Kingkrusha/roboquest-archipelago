@@ -324,7 +324,14 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   are progressive checks: any tier bought sends the upgrade's lowest unsent tier. Data Logs and cards are given at the basecamp when their splash can show there
   (`A.splash_ready`: the unlock text widget is on screen); otherwise they wait for the run, logged once per visit
   ("... waits for the run: at the basecamp ...").
-- Traps (Dominic, 2026-11-30, untested in the game): Stun, Blind and Hack Traps call `OnApplyStatus(status,
+- Test 24 (f91fcbd, 2026-11-30): no repeated checks (70 sent, 70 distinct, the server agrees); every trap fired
+  once and HaveStatus was true for Stun, Blind and Hack. Fixed after it: filler that can't be given yet (an
+  Enemy Card at a run's start: `GetMissingEnemyCards` was empty for a minute, likely only enemies already met)
+  no longer holds up the items behind it; it is retried every 5 s in a stage and becomes Wrenches (cards) or is
+  dropped after 120 tries. Traps have their own queue (`pending_traps`), so their spacing holds nothing else up.
+  A put-away pickup's map marker (`GetMapLocator():UnregisterFromController(true)`) is removed too: checked data
+  logs still showed on the map with the Story Detector.
+- Traps (Dominic, 2026-11-30; test 24: all fired, statuses confirmed by HaveStatus): Stun, Blind and Hack Traps call `OnApplyStatus(status,
   trap_duration, player)` on the player (EStatus Stun 7, Blind 16, Confused 14, which the game's text calls
   "hack"; BP_APlayer overrides the interface function). The log has "Trap status N ... HaveStatus right after"
   and "1 s later", and every status the HUD is told about ("Status N start/end", from

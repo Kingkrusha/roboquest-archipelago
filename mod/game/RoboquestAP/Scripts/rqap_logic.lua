@@ -34,6 +34,10 @@ Logic.ITEM_GIVE_UP_TRIES = 40
 Logic.FILLER_GIVE_UP_TRIES = 120
 -- Traps (Dominic, 2026-11-30): only in a stage, not in its first seconds, and spaced out so several
 -- don't lock the player down at once. They also fire in boss fights.
+-- Filler that couldn't be given at once is retried in a stage every few seconds; after this many tries it
+-- is dropped (a card becomes Wrenches: the game lists no missing Enemy Card until enemies are met).
+Logic.PENDING_RETRY_SECONDS = 5
+Logic.PENDING_GIVE_UP_TRIES = 120
 Logic.TRAP_SETTLE_SECONDS = 8
 Logic.TRAP_SPACING_SECONDS = 10
 Logic.TRAP_DURATION = 5
@@ -147,6 +151,8 @@ function Logic.new(rqap, game, ids, names)
     self.camp_ticks = 0      -- ticks since the player has been at the basecamp
     self.settle_ticks = Logic.BASECAMP_SETTLE_TICKS
     self.filler_failures = {} -- item index -> failed tries to give it
+    self.pending_traps = rqap.get("pending_traps") or {} -- traps received, waiting for their moment
+    self.pending_filler = rqap.get("pending_filler") or {} -- { name =, tries = }: filler to give again
     self.grant_errors = {}    -- error message -> times it was logged
     self.verify_grants = false
     self.deathlink_pending_until = nil
@@ -278,6 +284,8 @@ function Logic:tick(now)
             end
         end
         self:apply_one_shot_items()
+        self:apply_pending_traps()
+        self:apply_pending_filler()
         self:show_pending_splashes()
         self:lap("items and splashes")
         if self.game.in_run() then
@@ -999,37 +1007,20 @@ function Logic:apply_one_shot_items()
                 break
             end
         end
-        local trap = self.trap[name]
-        if trap then
-            -- At the basecamp a trap waits for the run (a Corrupted Item Trap too, Dominic 2026-11-30).
-            local now = self.now or 0
-            if not in_stage or now < (self.stage_started_at or 0) + Logic.TRAP_SETTLE_SECONDS
-                or now < (self.next_trap_at or 0) then
-                break
-            end
-            if not self:apply_trap(name, trap) then
-                local tries = (self.filler_failures[applied + 1] or 0) + 1
-                self.filler_failures[applied + 1] = tries
-                if tries < Logic.ITEM_GIVE_UP_TRIES then
-                    break
-                end
-                self:log("Giving up on " .. name .. " (item " .. (applied + 1) .. ") after " .. tries .. " tries")
-            end
-            self.next_trap_at = now + Logic.TRAP_SPACING_SECONDS
+        if self.trap[name] then
+            -- Traps go to their own queue, so one waiting for its moment holds nothing else up.
+            self.pending_traps[#self.pending_traps + 1] = name
+            self.rqap.set("pending_traps", self.pending_traps)
         end
         if self.filler[name] then
-            if not self:apply_filler(name) then
-                self:log_once("filler_wait_" .. (applied + 1), "Could not give " .. name .. " yet; trying again")
-                -- Test 10: one item that always failed held up everything behind it, so it is
-                -- dropped after a while.
-                local tries = (self.filler_failures[applied + 1] or 0) + 1
-                self.filler_failures[applied + 1] = tries
-                if tries < Logic.FILLER_GIVE_UP_TRIES then
-                    break
-                end
-                self:log("Giving up on " .. name .. " (item " .. (applied + 1) .. ") after " .. tries .. " tries")
-            else
+            if self:apply_filler(name) then
                 self:log("Gave " .. name)
+            else
+                -- Test 24: an Enemy Card the game couldn't give yet (no missing card listed at a run's
+                -- start) held up everything behind it. It is now retried on its own.
+                self:log("Could not give " .. name .. " yet; trying again every " .. Logic.PENDING_RETRY_SECONDS .. " s")
+                self.pending_filler[#self.pending_filler + 1] = { name = name, tries = 1 }
+                self.rqap.set("pending_filler", self.pending_filler)
             end
         end
         applied = applied + 1
@@ -1055,6 +1046,60 @@ function Logic:roll_rarity()
         end
     end
     return low
+end
+
+function Logic:apply_pending_filler()
+    if #self.pending_filler == 0 or not (self.game.in_run() and self.stage_upgrades) then
+        return
+    end
+    local now = self.now or 0
+    if now < (self.next_pending_filler_at or 0) then
+        return
+    end
+    self.next_pending_filler_at = now + Logic.PENDING_RETRY_SECONDS
+    local kept = {}
+    for _, entry in ipairs(self.pending_filler) do
+        if self:apply_filler(entry.name) then
+            self:log("Gave " .. entry.name .. " (try " .. (entry.tries + 1) .. ")")
+        else
+            entry.tries = entry.tries + 1
+            if entry.tries < Logic.PENDING_GIVE_UP_TRIES then
+                kept[#kept + 1] = entry
+            elseif entry.name == "Weapon Card" or entry.name == "Enemy Card" then
+                self:log("No missing " .. entry.name .. " found after " .. entry.tries .. " tries; giving Wrenches instead")
+                self:apply_filler("Wrench")
+            else
+                self:log("Giving up on " .. entry.name .. " after " .. entry.tries .. " tries")
+            end
+        end
+    end
+    self.pending_filler = kept
+    self.rqap.set("pending_filler", kept)
+end
+
+-- Fires the queued traps: only in a stage (at the basecamp they wait for the run, a Corrupted Item Trap
+-- too, Dominic 2026-11-30), not in its first seconds, and one at a time, spaced out.
+function Logic:apply_pending_traps()
+    local name = self.pending_traps[1]
+    if not name then
+        return
+    end
+    local now = self.now or 0
+    if not (self.game.in_run() and self.stage_upgrades) or now < (self.stage_started_at or 0) + Logic.TRAP_SETTLE_SECONDS
+        or now < (self.next_trap_at or 0) then
+        return
+    end
+    if not self:apply_trap(name, self.trap[name]) then
+        self.trap_failures = (self.trap_failures or 0) + 1
+        if self.trap_failures < Logic.ITEM_GIVE_UP_TRIES then
+            return
+        end
+        self:log("Giving up on " .. name .. " after " .. self.trap_failures .. " tries")
+    end
+    self.trap_failures = 0
+    table.remove(self.pending_traps, 1)
+    self.rqap.set("pending_traps", self.pending_traps)
+    self.next_trap_at = now + Logic.TRAP_SPACING_SECONDS
 end
 
 function Logic:apply_trap(name, trap)
@@ -1608,13 +1653,8 @@ function Logic:apply_card(name)
     if missing == nil or #missing == 0 then
         -- Test 20: the game once answered with no missing cards at a data log pickup while cards were
         -- still missing, and the card became Wrenches. Test 21: at a run's start it answered empty for
-        -- 11 s. Asked again later; Wrenches only after the longer filler wait (30 s).
-        self.card_failures = (self.card_failures or 0) + 1
-        if self.card_failures >= Logic.FILLER_GIVE_UP_TRIES then
-            self.card_failures = 0
-            self:log("No missing " .. name .. " found; giving Wrenches instead")
-            return self:apply_filler("Wrench")
-        end
+        -- 11 s, test 24 a minute: the list seems to hold only enemies already met. Asked again later
+        -- (apply_pending_filler); Wrenches only after that gives up.
         return false
     end
     local candidates = {}

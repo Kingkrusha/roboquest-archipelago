@@ -1645,6 +1645,33 @@ local logic_ref = nil
 -- left a dangling entry there. Called again on every scan, so it is safe to repeat.
 local PUT_AWAY_HEIGHT = 100000
 local put_away_done = {}
+local map_markers_removed = {}
+local map_marker_logged = {}
+local function log_marker_once(key, text)
+    if not map_marker_logged[key] then
+        map_marker_logged[key] = true
+        log(text)
+    end
+end
+-- The pickup's map marker (AInteractive:GetMapLocator, a BP_AMapLocator): moved straight up, the pickup
+-- kept its spot on the map, so a checked data log still showed with the Story Detector (test 24).
+-- UnregisterFromController(true) takes it off the map and compass.
+local function remove_map_marker(actor, id)
+    if map_markers_removed[id] then
+        return
+    end
+    map_markers_removed[id] = true
+    local ok, locator = pcall(function() return actor:GetMapLocator() end)
+    if not (ok and valid(locator)) then
+        log_marker_once("map_marker_none", "No map marker on " .. widget_class_name(actor) .. ": " .. tostring(locator))
+        return
+    end
+    local done, err = pcall(function() locator:UnregisterFromController(true) end)
+    pcall(function() locator:SetActorHiddenInGame(true) end)
+    log_marker_once("map_marker_" .. (done and "ok" or "failed"),
+        "Map marker of " .. widget_class_name(actor) .. (done and " removed" or (" not removed: " .. tostring(err))))
+end
+
 function Game.put_away(actor)
     if not valid(actor) then
         return false
@@ -1652,6 +1679,7 @@ function Game.put_away(actor)
     local hidden = pcall(function() actor:SetActorHiddenInGame(true) end)
     pcall(function() actor:SetActorEnableCollision(false) end)
     local id = tostring(address(actor))
+    remove_map_marker(actor, id)
     if not put_away_done[id] then
         local ok_loc, location = pcall(function() return actor:K2_GetActorLocation() end)
         if ok_loc and location then
@@ -1677,6 +1705,7 @@ end
 
 function Game.forget_put_away()
     put_away_done = {}
+    map_markers_removed = {}
 end
 
 -- One key pickup actor in the level: logged with its stage and position, and taken out if its check is

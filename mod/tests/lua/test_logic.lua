@@ -204,14 +204,25 @@ test("an empty missing-card answer at a run's start (test 21: 11 s) doesn't turn
     local logic, rqap, game = setup({ card_filler = 1 })
     local real = game.missing[1]
     game.missing[1] = {}
-    receive(logic, rqap, { "Enemy Card" })
-    for t = 1, Logic.ITEM_GIVE_UP_TRIES + 10 do
-        logic:tick(10 + t)
+    receive(logic, rqap, { "Enemy Card", "Data Log" })
+    for t = 1, 60 do
+        logic:tick(10 + t * Logic.PENDING_RETRY_SECONDS)
     end
-    check_eq(game.wrenches or 0, 0, "no Wrenches after the old wait")
+    check_eq(game.wrenches or 0, 0, "no Wrenches after five minutes")
     game.missing[1] = real
-    logic:tick(100)
+    logic:tick(1000)
     check(game.cards.Drone, "the card once the game answers")
+end)
+
+test("a card the game can never give becomes Wrenches after the long wait", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    game.missing[1] = {}
+    receive(logic, rqap, { "Enemy Card" })
+    for t = 1, Logic.PENDING_GIVE_UP_TRIES + 1 do
+        logic:tick(10 + t * Logic.PENDING_RETRY_SECONDS)
+    end
+    check(game.wrenches > 0, "Wrenches in the end")
+    check_eq(#logic.pending_filler, 0, "not pending any more")
 end)
 
 test("a grant the save lost (a crash before it was written) is made again, once", function()
@@ -574,9 +585,9 @@ test("a Random Item tries lower rarities, then becomes Wrenches", function()
     game.no_items = { [0] = true, [1] = true, [2] = true, [3] = true }
     receive(logic, rqap, { "Random Item", "Random Item" })
     for t = 1, Logic.ITEM_GIVE_UP_TRIES do
-        logic:tick(t)
+        logic:tick(t * Logic.PENDING_RETRY_SECONDS)
     end
-    check_eq(game.wrenches, Logic.FILLER_MAX, "wrenches instead")
+    check(game.wrenches >= Logic.FILLER_MAX, "wrenches instead")
 end)
 
 test("a filler item that keeps failing is dropped so the ones behind it still arrive", function()
@@ -586,11 +597,12 @@ test("a filler item that keeps failing is dropped so the ones behind it still ar
     game.grant_power_cells = function() error("TArray index out of range") end
     receive(logic, rqap, { "Power Cells", "Wrench" })
     logic:tick(1)
-    check_eq(game.wrenches, 0, "held up at first")
-    for t = 2, Logic.FILLER_GIVE_UP_TRIES + 1 do
-        logic:tick(t)
+    check(game.wrenches > 0, "the wrench behind it isn't held up (test 24)")
+    check_eq(#logic.pending_filler, 1, "the failing one is retried")
+    for t = 1, Logic.PENDING_GIVE_UP_TRIES do
+        logic:tick(1 + t * Logic.PENDING_RETRY_SECONDS)
     end
-    check(game.wrenches > 0, "the wrench behind it arrives")
+    check_eq(#logic.pending_filler, 0, "dropped in the end")
 end)
 
 test("basecamp upgrades only take effect once received", function()
@@ -864,7 +876,7 @@ test("crystals the game adds on its own are taken back unless received", functio
     check_eq(logic:crystal_count(), 1, "one crystal")
 end)
 
-test("a filler item that can't be given yet holds the queue and is logged once", function()
+test("a filler item that can't be given yet holds nothing up and is logged once", function()
     local logic, rqap, game = setup()
     local can_give = false
     game.grant_wrench = function(n)
@@ -874,16 +886,15 @@ test("a filler item that can't be given yet holds the queue and is logged once",
     end
     receive(logic, rqap, { "Wrench", "Power Cells" })
     logic:tick(0)
-    check_eq(game.power_cells, 0, "waits behind the wrench")
+    check(game.power_cells >= Logic.FILLER_MIN, "the power cells don't wait behind the wrench (test 24)")
     local waits = 0
     for _, line in ipairs(rqap.logs) do
         if line:find("Could not give Wrench", 1, true) then waits = waits + 1 end
     end
     check_eq(waits, 1, "logged once")
     can_give = true
-    logic:tick(0)
-    check(game.wrenches >= Logic.FILLER_MIN, "wrench given")
-    check(game.power_cells >= Logic.FILLER_MIN, "then the power cells")
+    logic:tick(Logic.PENDING_RETRY_SECONDS)
+    check(game.wrenches >= Logic.FILLER_MIN, "wrench given on the retry")
 end)
 
 test("a new save skips the tutorial unless the seed says otherwise", function()
@@ -1196,4 +1207,23 @@ test("a Corrupted Item Trap gives a corrupted item; with none to give it becomes
     end
     check_eq(#game.statuses, 1, "a Stun Trap instead")
     check_eq(game.statuses[1].status, 7, "stun")
+end)
+
+test("a waiting trap holds nothing else up and survives a restart", function()
+    local logic, rqap, game = setup()
+    logic.stage_started_at = 100 -- the stage has just started: traps wait
+    receive(logic, rqap, { "Stun Trap", "Wrench" }, 101)
+    check_eq(#game.statuses, 0, "the trap waits")
+    check(game.wrenches > 0, "the Wrench behind it doesn't")
+    -- The game restarts before the trap fires.
+    local logic2 = Logic.new(rqap, game, ids, names)
+    rqap.queue({ connected = true, items = { ids.ITEMS["Stun Trap"], ids.ITEMS["Wrench"] },
+        slot_data = { required_power_crystals = 6 } })
+    logic2:tick(200)
+    logic2.now = 200
+    logic2:on_stage_start(true)
+    logic2:tick(200 + Logic.TRAP_SETTLE_SECONDS)
+    check_eq(#game.statuses, 1, "fired once after the restart")
+    logic2:tick(300)
+    check_eq(#game.statuses, 1, "and only once")
 end)
