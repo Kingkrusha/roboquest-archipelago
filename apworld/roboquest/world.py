@@ -79,6 +79,7 @@ class RoboquestWorld(World):
             "boss_wrench_bonus",
             "card_multiplier",
             "card_filler",
+            "trap_duration",
             "death_link",
         )
         # Lets the mod map achievement checks to the game's own achievement IDs.

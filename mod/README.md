@@ -324,6 +324,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   are progressive checks: any tier bought sends the upgrade's lowest unsent tier. Data Logs and cards are given at the basecamp when their splash can show there
   (`A.splash_ready`: the unlock text widget is on screen); otherwise they wait for the run, logged once per visit
   ("... waits for the run: at the basecamp ...").
+- Traps (Dominic, 2026-11-30, untested in the game): Stun, Blind and Hack Traps call `OnApplyStatus(status,
+  trap_duration, player)` on the player (EStatus Stun 7, Blind 16, Confused 14, which the game's text calls
+  "hack"; BP_APlayer overrides the interface function). The log has "Trap status N ... HaveStatus right after"
+  and "1 s later", and every status the HUD is told about ("Status N start/end", from
+  `HUDIngameWidget:OnDispatchStatus`, at most 300 lines). A Corrupted Item Trap rolls rarity 4 through the Random
+  Item path (`OnPickItem`); 40 failed tries make it a Stun Trap. Traps wait for a stage, 8 s after it starts,
+  and 10 s apart; one at the basecamp waits for the next run.
 - Board upgrades only (Dominic, 2026-11-29): the basecamp board (`DT_MetaRewardBoard`) sells 47 upgrades;
   21 `DT_MetaRewards` rows are off it (the Gadget Bundles, Speed, Ticket Level Up, Ticket Converter, the Casino
   merchant, the item merchant price cut, and extra tiers such as Healbot 3 or Starting Weapon 1-2). Only the 47 are

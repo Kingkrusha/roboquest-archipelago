@@ -88,6 +88,7 @@ def build() -> str:
         "SPECIAL_WEAPONS": list(data.SPECIAL_WEAPONS),
         "COMPENDIUM_FILLER": list(data.COMPENDIUM_FILLER),
         "PICKUP_FILLER": list(data.PICKUP_FILLER),
+        "TRAPS": list(data.TRAPS),
         "ENDLESS_MODE": data.ENDLESS_MODE,
         # Location names by what the game reports.
         "STAGE_ENTRY": {s.name: data.stage_entry_name(s.name) for s in data.STAGES},

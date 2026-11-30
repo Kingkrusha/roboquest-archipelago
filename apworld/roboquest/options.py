@@ -330,6 +330,66 @@ class LateGameGadgets(Range):
     default = 8
 
 
+class TrapPercentage(Range):
+    """
+    Share of the filler items, in percent, that become traps instead. 0 makes no traps. Progression and
+    useful items are never replaced.
+    """
+
+    display_name = "Trap Percentage"
+    range_start = 0
+    range_end = 100
+    default = 0
+
+
+class StunTrapWeight(Range):
+    """How often a trap is a Stun Trap: you are stunned. 0 leaves it out."""
+
+    display_name = "Stun Trap Weight"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class BlindTrapWeight(Range):
+    """How often a trap is a Blind Trap: you are blinded. 0 leaves it out."""
+
+    display_name = "Blind Trap Weight"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class HackTrapWeight(Range):
+    """How often a trap is a Hack Trap: you are hacked. 0 leaves it out."""
+
+    display_name = "Hack Trap Weight"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class CorruptedItemTrapWeight(Range):
+    """
+    How often a trap is a Corrupted Item Trap: a corrupted item you don't have goes into your inventory for
+    the rest of the run. 0 leaves it out.
+    """
+
+    display_name = "Corrupted Item Trap Weight"
+    range_start = 0
+    range_end = 10
+    default = 1
+
+
+class TrapDuration(Range):
+    """How long a Stun, Blind or Hack Trap lasts, in seconds."""
+
+    display_name = "Trap Duration"
+    range_start = 1
+    range_end = 30
+    default = 5
+
+
 @dataclass
 class RoboquestOptions(PerGameCommonOptions):
     goal: Goal
@@ -363,6 +423,12 @@ class RoboquestOptions(PerGameCommonOptions):
     boss_wrench_bonus: BossWrenchBonus
     card_multiplier: CardMultiplier
     card_filler: CardFiller
+    trap_percentage: TrapPercentage
+    stun_trap_weight: StunTrapWeight
+    blind_trap_weight: BlindTrapWeight
+    hack_trap_weight: HackTrapWeight
+    corrupted_item_trap_weight: CorruptedItemTrapWeight
+    trap_duration: TrapDuration
     early_basecamp_unlocks: EarlyBasecampUnlocks
     late_game_logic: LateGameLogic
     late_game_gadgets: LateGameGadgets
@@ -401,6 +467,10 @@ option_groups = [
             PickupMaxRarity,
             StartingClass,
         ],
+    ),
+    OptionGroup(
+        "Traps",
+        [TrapPercentage, StunTrapWeight, BlindTrapWeight, HackTrapWeight, CorruptedItemTrapWeight, TrapDuration],
     ),
     OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
     OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),

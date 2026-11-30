@@ -1144,3 +1144,56 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
     check_eq(count, before + 1, "the log is given at the basecamp")
     check(not game.cards.Drone, "the card waits behind the Power Cells, which need a run")
 end)
+
+
+test("a trap waits for the run, then for the stage's first seconds, and fires in a boss fight too", function()
+    local logic, rqap, game = setup({ required_power_crystals = 6, trap_duration = 7 })
+    game.running = false
+    logic.stage_upgrades = nil
+    receive(logic, rqap, { "Stun Trap" }, 50)
+    for t = 51, 80 do
+        logic:tick(t)
+    end
+    check_eq(#game.statuses, 0, "not at the basecamp")
+    game.running = true
+    logic.now = 100
+    logic:on_stage_start(true)
+    logic:tick(101)
+    check_eq(#game.statuses, 0, "not in the stage's first seconds")
+    logic:tick(100 + Logic.TRAP_SETTLE_SECONDS)
+    check_eq(#game.statuses, 1, "fires once the stage has settled")
+    check_eq(game.statuses[1].status, 7, "stun")
+    check_eq(game.statuses[1].duration, 7, "trap_duration from the slot data")
+    logic:tick(200)
+    check_eq(#game.statuses, 1, "only once")
+end)
+
+test("traps that arrive together are spaced out", function()
+    local logic, rqap, game = setup()
+    logic.stage_started_at = 0
+    receive(logic, rqap, { "Blind Trap", "Hack Trap", "Wrench" }, 20)
+    check_eq(#game.statuses, 1, "the first fires")
+    check_eq(game.statuses[1].status, 16, "blind")
+    check_eq(game.statuses[1].duration, Logic.TRAP_DURATION, "default duration")
+    logic:tick(25)
+    check_eq(#game.statuses, 1, "the next waits")
+    logic:tick(20 + Logic.TRAP_SPACING_SECONDS)
+    check_eq(#game.statuses, 2, "then fires")
+    check_eq(game.statuses[2].status, 14, "hack is Confused")
+    check(game.wrenches > 0, "filler behind them follows")
+end)
+
+test("a Corrupted Item Trap gives a corrupted item; with none to give it becomes a Stun Trap", function()
+    local logic, rqap, game = setup()
+    logic.stage_started_at = 0
+    receive(logic, rqap, { "Corrupted Item Trap" }, 20)
+    check_eq(#game.corrupted, 1, "corrupted item")
+    check_eq(#game.statuses, 0, "no status")
+    game.no_corrupted = true
+    receive(logic, rqap, { "Corrupted Item Trap", "Corrupted Item Trap" }, 40)
+    for t = 41, 41 + Logic.ITEM_GIVE_UP_TRIES do
+        logic:tick(t)
+    end
+    check_eq(#game.statuses, 1, "a Stun Trap instead")
+    check_eq(game.statuses[1].status, 7, "stun")
+end)

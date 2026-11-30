@@ -489,8 +489,9 @@ end
 -- Gives the player a random item (DT_Items: perks and upgrades) of the given EItemRarity (0 Common,
 -- 1 Rare, 2 Epic, 3 Legendary) straight into the inventory, like picking it up: test 7's dropped items
 -- did not always land at the player. Rerolls items the player has and corrupted ones. Returns the row.
+-- With corrupted (the Corrupted Item Trap), rolls rarity 4 and keeps what that gives.
 local no_item_logged = {}
-function A.give_random_item(rarity)
+function A.give_random_item(rarity, corrupted)
     local player = local_player()
     local gs = game_state()
     if not player or not gs then
@@ -509,7 +510,7 @@ function A.give_random_item(rarity)
             end
             break
         end
-        if not item_is_corrupted(gs, rolled) then
+        if corrupted or not item_is_corrupted(gs, rolled) then
             local owned_ok, owned = pcall(function() return player:GetItemRefByRowName(FName(rolled)) end)
             if not (owned_ok and valid(owned)) then
                 row = rolled
@@ -527,6 +528,45 @@ function A.give_random_item(rarity)
         log("Gave item " .. row .. " (rarity " .. tostring(rarity) .. ")")
     end
     return ok and row
+end
+
+function A.give_corrupted_item()
+    return A.give_random_item(4, true)
+end
+
+-- Traps (Dominic, 2026-11-30). EStatus (enums.json): Stun 7, Confused 14 (the game's "hack": a Bazaar
+-- item reads "chance to hack you" and uses BP_SkillConfuse, which applies 14), Blind 16. BP_APlayer
+-- overrides IDamageable:OnApplyStatus, so the player has the UFunction; BP_ShockDamageStun applies 7.
+-- UNCONFIRMED that the mod's call shows the effects (Blind: the flash effect).
+local status_check
+local function have_status(player, status)
+    local ok, has = pcall(function() return player:HaveStatus(status) end)
+    return ok and tostring(has) or "unreadable"
+end
+
+function A.apply_status(status, duration)
+    local player = local_player()
+    if not player then
+        return false
+    end
+    -- (Status, Duration, Instigator)
+    local ok = call("OnApplyStatus", player, "OnApplyStatus", status, duration, player)
+    if not ok then
+        return false
+    end
+    log(("Trap status %d for %.1f s; HaveStatus right after: %s"):format(status, duration, have_status(player, status)))
+    status_check = { player = player, status = status, at = clock() + 1 }
+    return true
+end
+
+local function check_trap_status()
+    if status_check and clock() >= status_check.at then
+        local check = status_check
+        status_check = nil
+        if valid(check.player) then
+            log(("Trap status %d; HaveStatus 1 s later: %s"):format(check.status, have_status(check.player, check.status)))
+        end
+    end
 end
 
 -- Calls fn on every element of an array the game returned or holds: a returned TArray reaches Lua as
@@ -1824,6 +1864,7 @@ function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     watch_splash()
     refresh_swapped_weapon()
+    check_trap_status()
     restore_stale_delegates()
     look_at_splashes()
     if key_scan_at and clock() >= key_scan_at then
@@ -2354,6 +2395,18 @@ function Game.install(logic, now)
             after_hide_me(widget, queued_before)
         end
         queued_before = nil
+    end)
+
+    -- Every status the player gets (research for the traps, test 24): the HUD listens to the player's
+    -- DelegateOnDispatchStatus. Logged at most 300 times a session.
+    local status_lines = 0
+    add_hook(MODULE .. "HUDIngameWidget:OnDispatchStatus", function(_, status, is_start, duration)
+        if status_lines < 300 then
+            status_lines = status_lines + 1
+            local d = param(duration)
+            log(("Status %s %s (%s s)"):format(tostring(param(status)), param(is_start) and "start" or "end",
+                type(d) == "number" and ("%.1f"):format(d) or tostring(d)))
+        end
     end)
 
     -- End of a stage: the rank is looked up a moment later, once the game has recorded it.

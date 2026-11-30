@@ -150,6 +150,19 @@ function fakes.game()
         end
         return "Item" .. rarity
     end
+    game.statuses = {}
+    function game.apply_status(status, duration)
+        game.statuses[#game.statuses + 1] = { status = status, duration = duration }
+        return true
+    end
+    game.corrupted = {}
+    function game.give_corrupted_item()
+        if game.no_corrupted then
+            return false
+        end
+        game.corrupted[#game.corrupted + 1] = "Bazar_Corrupted" .. #game.corrupted
+        return game.corrupted[#game.corrupted]
+    end
     function game.clear_key_door_checks(rows)
         if game.key_lists_fail then
             return nil, "DT_Collectables is not loaded"

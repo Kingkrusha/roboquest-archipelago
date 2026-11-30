@@ -32,6 +32,11 @@ local DATA_LOG_WRENCH_WAIT = 5  -- seconds after a stopped pickup unlock in whic
 -- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
 Logic.ITEM_GIVE_UP_TRIES = 40
 Logic.FILLER_GIVE_UP_TRIES = 120
+-- Traps (Dominic, 2026-11-30): only in a stage, not in its first seconds, and spaced out so several
+-- don't lock the player down at once. They also fire in boss fights.
+Logic.TRAP_SETTLE_SECONDS = 8
+Logic.TRAP_SPACING_SECONDS = 10
+Logic.TRAP_DURATION = 5
 
 local function invert(map)
     local result = {}
@@ -116,6 +121,10 @@ function Logic.new(rqap, game, ids, names)
     end
     for _, name in ipairs(ids.PICKUP_FILLER) do
         self.filler[name] = true
+    end
+    self.trap = {}
+    for _, name in ipairs(ids.TRAPS or {}) do
+        self.trap[name] = names.TRAP[name]
     end
     self.special_weapon = {}
     for _, name in ipairs(ids.SPECIAL_WEAPONS) do
@@ -893,6 +902,7 @@ function Logic:on_stage_start(first_of_run)
     end
     self.run_level = self.entered_level
     self.stage_upgrades = {}
+    self.stage_started_at = self.now or 0
     self:apply_upgrades()
 end
 
@@ -989,6 +999,24 @@ function Logic:apply_one_shot_items()
                 break
             end
         end
+        local trap = self.trap[name]
+        if trap then
+            -- At the basecamp a trap waits for the run (a Corrupted Item Trap too, Dominic 2026-11-30).
+            local now = self.now or 0
+            if not in_stage or now < (self.stage_started_at or 0) + Logic.TRAP_SETTLE_SECONDS
+                or now < (self.next_trap_at or 0) then
+                break
+            end
+            if not self:apply_trap(name, trap) then
+                local tries = (self.filler_failures[applied + 1] or 0) + 1
+                self.filler_failures[applied + 1] = tries
+                if tries < Logic.ITEM_GIVE_UP_TRIES then
+                    break
+                end
+                self:log("Giving up on " .. name .. " (item " .. (applied + 1) .. ") after " .. tries .. " tries")
+            end
+            self.next_trap_at = now + Logic.TRAP_SPACING_SECONDS
+        end
         if self.filler[name] then
             if not self:apply_filler(name) then
                 self:log_once("filler_wait_" .. (applied + 1), "Could not give " .. name .. " yet; trying again")
@@ -1027,6 +1055,34 @@ function Logic:roll_rarity()
         end
     end
     return low
+end
+
+function Logic:apply_trap(name, trap)
+    local game = self.game
+    if trap.corrupted then
+        local row = self:grant(function() return game.give_corrupted_item() end)
+        if row then
+            self.corrupted_failures = 0
+            self:log("Trap: " .. name .. " gave " .. tostring(row))
+            self:notify("Archipelago: " .. name .. "!")
+            return true
+        end
+        -- Every corrupted item owned, or none could be rolled: a Stun Trap instead (the plan).
+        self.corrupted_failures = (self.corrupted_failures or 0) + 1
+        if self.corrupted_failures < Logic.ITEM_GIVE_UP_TRIES then
+            return false
+        end
+        self.corrupted_failures = 0
+        self:log("No corrupted item could be given; a Stun Trap instead")
+        return self:apply_trap("Stun Trap", self.names.TRAP["Stun Trap"])
+    end
+    local duration = self:option("trap_duration", Logic.TRAP_DURATION)
+    if self:grant(function() return game.apply_status(trap.status, duration) end) then
+        self:log(("Trap: %s (status %d, %d s)"):format(name, trap.status, duration))
+        self:notify("Archipelago: " .. name .. "!")
+        return true
+    end
+    return false
 end
 
 function Logic:apply_filler(name)

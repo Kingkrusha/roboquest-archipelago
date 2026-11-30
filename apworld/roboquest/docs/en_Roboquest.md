@@ -52,6 +52,12 @@ the filler is Wrenches.
 With Card Filler on (off by default), Weapon Cards and Enemy Cards are filler items too: each unlocks a card
 you are missing (never a boss's card). Card Multiplier makes cards come faster in the game.
 
+Traps (off by default): Trap Percentage turns that share of the filler into traps. A Stun, Blind or Hack Trap puts
+that status on you for Trap Duration seconds; a Corrupted Item Trap puts a corrupted item you don't have into your
+inventory. Each trap's weight sets how often it is picked (0 leaves it out). Traps fire only in a level, a few
+seconds after it starts and about 10 seconds apart, boss fights included; one that arrives at the basecamp waits
+for the next run.
+
 ## What does another world's item look like in Roboquest?
 
 To be decided with the mod.

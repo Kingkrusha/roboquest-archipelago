@@ -25,6 +25,7 @@ ITEM_NAME_GROUPS = {
     "Basecamp NPCs": {f"Basecamp: {n}" for n in data.BASECAMP_NPCS},
     "Special Weapons": set(data.SPECIAL_WEAPONS),
     "Quest Items": set(data.QUEST_ITEMS),
+    "Traps": set(data.TRAPS),
 }
 
 
@@ -63,6 +64,8 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if world.options.late_game_logic and (name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS):
         # The late game puzzles need them (rules.py late_game_rule).
         return ItemClassification.progression | ItemClassification.useful
+    if name in data.TRAPS:
+        return ItemClassification.trap
     if name in FILLER_ITEMS:
         return ItemClassification.filler
     if name.startswith("Class: ") and world.options.class_achievements:
@@ -100,6 +103,25 @@ def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
     return pool or ("Wrench",)  # every filler type off: Wrenches
 
 
+def trap_weights(world: RoboquestWorld) -> dict[str, int]:
+    options = world.options
+    return {
+        "Stun Trap": options.stun_trap_weight.value,
+        "Blind Trap": options.blind_trap_weight.value,
+        "Hack Trap": options.hack_trap_weight.value,
+        "Corrupted Item Trap": options.corrupted_item_trap_weight.value,
+    }
+
+
+def trap_names(world: RoboquestWorld, filler_count: int) -> list[str]:
+    # trap_percentage of the filler slots become traps, each picked by its weight.
+    weights = {name: weight for name, weight in trap_weights(world).items() if weight > 0}
+    count = filler_count * world.options.trap_percentage.value // 100
+    if not weights or count <= 0:
+        return []
+    return world.random.choices(list(weights), weights=list(weights.values()), k=count)
+
+
 def get_random_filler_item_name(world: RoboquestWorld) -> str:
     return world.random.choice(filler_pool(world))
 
@@ -129,6 +151,9 @@ def create_all_items(world: RoboquestWorld) -> None:
 
     unfilled = len(world.multiworld.get_unfilled_locations(world.player))
     assert len(itempool) <= unfilled, f"Roboquest: {len(itempool)} items but only {unfilled} locations"
-    itempool += [world.create_filler() for _ in range(unfilled - len(itempool))]
+    filler_count = unfilled - len(itempool)
+    traps = trap_names(world, filler_count)
+    itempool += [world.create_item(name) for name in traps]
+    itempool += [world.create_filler() for _ in range(filler_count - len(traps))]
 
     world.multiworld.itempool += itempool

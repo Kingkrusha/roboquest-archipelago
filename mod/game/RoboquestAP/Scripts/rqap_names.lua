@@ -279,6 +279,14 @@ for row, entry in pairs(N.META_REWARD) do
     N.META_REWARD_ROWS[entry[1]] = rows
 end
 
+-- Trap item -> what it does. EStatus: Stun 7, Confused 14 (the game's "hack"), Blind 16.
+N.TRAP = {
+    ["Stun Trap"] = { status = 7 },
+    ["Blind Trap"] = { status = 16 },
+    ["Hack Trap"] = { status = 14 },
+    ["Corrupted Item Trap"] = { corrupted = true },
+}
+
 -- ECompendiumCategoryWithLevel
 N.COMPENDIUM = { Weapons = 0, Enemies = 1, Levels = 2 }
 

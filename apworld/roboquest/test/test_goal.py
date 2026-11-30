@@ -215,3 +215,47 @@ class TestDifficultyDefault(RoboquestTestBase):
         self.assertEqual(RequiredDifficulty.default, RequiredDifficulty.option_standard)
         self.assertNotIn("guardian_5", RequiredDifficulty.options)
         self.assertEqual(self.world.fill_slot_data()["required_difficulty"], 2)
+
+
+class TestNoTrapsByDefault(RoboquestTestBase):
+    def test_no_traps(self) -> None:
+        for trap in data.TRAPS:
+            self.assertEqual(len(self.get_items_by_name(trap)), 0, trap)
+
+
+class TestAllFillerTraps(RoboquestTestBase):
+    options = {"trap_percentage": 100, "blind_trap_weight": 0}
+
+    def test_filler_becomes_traps(self) -> None:
+        pool = [item for item in self.multiworld.itempool if item.player == self.player]
+        traps = [item for item in pool if item.name in data.TRAPS]
+        self.assertTrue(traps)
+        self.assertTrue(all(item.trap for item in traps))
+        self.assertFalse([item for item in pool if item.name in data.COMPENDIUM_FILLER + data.PICKUP_FILLER])
+        self.assertEqual(len(self.get_items_by_name("Blind Trap")), 0)
+        # Nothing but filler was replaced.
+        self.assertEqual(len(self.get_items_by_name(data.POWER_CRYSTAL)), data.POWER_CRYSTAL_COUNT)
+
+
+class TestHalfFillerTraps(RoboquestTestBase):
+    options = {"trap_percentage": 50}
+
+    def test_half_of_the_filler(self) -> None:
+        pool = [item for item in self.multiworld.itempool if item.player == self.player]
+        traps = len([item for item in pool if item.name in data.TRAPS])
+        filler = len([item for item in pool if item.name in data.COMPENDIUM_FILLER + data.PICKUP_FILLER])
+        self.assertEqual(traps, (traps + filler) // 2)
+
+
+class TestTrapsWithoutWeights(RoboquestTestBase):
+    options = {
+        "trap_percentage": 100,
+        "stun_trap_weight": 0,
+        "blind_trap_weight": 0,
+        "hack_trap_weight": 0,
+        "corrupted_item_trap_weight": 0,
+    }
+
+    def test_no_traps(self) -> None:
+        for trap in data.TRAPS:
+            self.assertEqual(len(self.get_items_by_name(trap)), 0, trap)

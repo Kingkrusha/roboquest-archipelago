@@ -252,6 +252,8 @@ LATE_LOCATIONS = (
 CARD_FILLER = ("Weapon Card", "Enemy Card")
 COMPENDIUM_FILLER = ("Data Log",) + CARD_FILLER
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
+# Traps (Dominic, 2026-11-30): they replace a share of the filler (trap_percentage).
+TRAPS = ("Stun Trap", "Blind Trap", "Hack Trap", "Corrupted Item Trap")
 
 # Special weapons with their own unlock in the game (DT_Weapons BuddyBot, Shovel, LaserSword). Each is a
 # useful item, and its normal unlock is a quest check below.
@@ -462,6 +464,7 @@ _items.block(600, [ENDLESS_MODE])
 _items.block(700, list(SPECIAL_WEAPONS))
 _items.block(800, list(QUEST_ITEMS))
 _items.block(900, list(COMPENDIUM_FILLER) + list(PICKUP_FILLER))
+_items.block(1000, list(TRAPS))
 ITEM_NAME_TO_ID = _items.table
 
 
