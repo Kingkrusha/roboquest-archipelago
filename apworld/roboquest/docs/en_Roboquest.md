@@ -50,7 +50,9 @@ the filler is Wrenches.
   drops (the first time it is beaten) or when it dies.
 
 With Card Filler on (off by default), Weapon Cards and Enemy Cards are filler items too: each unlocks a card
-you are missing (never a boss's card). Card Multiplier makes cards come faster in the game.
+you are missing (never a boss's card). Card Multiplier makes cards come faster in the game. Only cards found in
+the game count for the card checks; with both Card Filler and Card Checks on there are 40 checks of each kind and
+fewer card items, so enough cards are left to find.
 
 Traps (off by default): Trap Percentage turns that share of the filler into traps. A Stun, Blind or Hack Trap puts
 that status on you for Trap Duration seconds; a Corrupted Item Trap puts a corrupted item you don't have into your

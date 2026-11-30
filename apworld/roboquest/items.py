@@ -103,6 +103,34 @@ def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
     return pool or ("Wrench",)  # every filler type off: Wrenches
 
 
+def card_item_caps(world: RoboquestWorld) -> dict[str, int]:
+    # A received card can't be found any more, so the card items leave enough cards to find for every
+    # card check (and never more than the game has to give).
+    weapon_checks = enemy_checks = 0
+    if world.options.card_checks:
+        from .locations import card_check_counts
+
+        weapon_checks, enemy_checks = card_check_counts(world)
+    return {
+        "Weapon Card": max(0, data.WEAPON_CARD_TOTAL - weapon_checks),
+        "Enemy Card": max(0, data.ENEMY_CARD_TOTAL - data.BOSS_CARD_COUNT - enemy_checks),
+    }
+
+
+def cap_card_items(world: RoboquestWorld, names: list[str]) -> list[str]:
+    caps = card_item_caps(world)
+    others = [name for name in filler_pool(world) if name not in data.CARD_FILLER] or ["Wrench"]
+    counts = {name: 0 for name in caps}
+    result = []
+    for name in names:
+        if name in caps:
+            counts[name] += 1
+            if counts[name] > caps[name]:
+                name = world.random.choice(others)
+        result.append(name)
+    return result
+
+
 def trap_weights(world: RoboquestWorld) -> dict[str, int]:
     options = world.options
     return {
@@ -154,6 +182,7 @@ def create_all_items(world: RoboquestWorld) -> None:
     filler_count = unfilled - len(itempool)
     traps = trap_names(world, filler_count)
     itempool += [world.create_item(name) for name in traps]
-    itempool += [world.create_filler() for _ in range(filler_count - len(traps))]
+    filler = cap_card_items(world, [world.get_filler_item_name() for _ in range(filler_count - len(traps))])
+    itempool += [world.create_item(name) for name in filler]
 
     world.multiworld.itempool += itempool

@@ -331,6 +331,11 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   dropped after 120 tries. Traps have their own queue (`pending_traps`), so their spacing holds nothing else up.
   A put-away pickup's map marker (`GetMapLocator():UnregisterFromController(true)`) is removed too: checked data
   logs still showed on the map with the Story Detector.
+- Cards (Dominic, 2026-11-30): only cards found in the game count for the card checks (`record_card` is called
+  from `on_card` only); a received card is logged "not counted for the card checks". A received card can't be
+  found any more, so with Card Filler on the seed has 40 + 40 card checks (slot data `weapon_card_checks`,
+  `enemy_card_checks`), the apworld caps the card items (84 weapon and 85 non-boss enemy cards in the game), and
+  the mod holds a received card back while it would leave fewer missing cards than open card checks.
 - Traps (Dominic, 2026-11-30; test 24: all fired, statuses confirmed by HaveStatus): Stun, Blind and Hack Traps call `OnApplyStatus(status,
   trap_duration, player)` on the player (EStatus Stun 7, Blind 16, Confused 14, which the game's text calls
   "hack"; BP_APlayer overrides the interface function). The log has "Trap status N ... HaveStatus right after"

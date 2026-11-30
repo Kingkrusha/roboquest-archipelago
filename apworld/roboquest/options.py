@@ -203,7 +203,10 @@ class DataLogChecks(Toggle):
 
 
 class CardChecks(Toggle):
-    """Unlocking weapon and enemy compendium cards is a check (counted, in any order). Cards received from Card Filler count too."""
+    """
+    Finding weapon and enemy compendium cards in the game is a check (counted, in any order): 80 Weapon Card
+    and 60 Enemy Card checks, or 40 of each with Card Filler on. Cards received from Card Filler don't count.
+    """
 
     display_name = "Card Checks"
 
@@ -294,7 +297,9 @@ class CardFiller(Toggle):
     """
     Weapon Cards and Enemy Cards are filler items. Each one unlocks a
     compendium card you don't have yet (never a boss's card: those drop in the boss fights). Cards come faster
-    in the game as set by Card Multiplier. Cards received this way count for the card checks like found ones.
+    in the game as set by Card Multiplier. Only cards found in the game count for the card checks, and a
+    received card can't be found any more, so with Card Checks on there are 40 Weapon Card and 40 Enemy
+    Card checks instead of 80 and 60, and only as many card items as leave enough cards to find.
     """
 
     display_name = "Card Filler"

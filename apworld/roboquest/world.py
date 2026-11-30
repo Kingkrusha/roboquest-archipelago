@@ -88,6 +88,8 @@ class RoboquestWorld(World):
         }
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
+        # How many card checks the seed has (fewer with Card Filler on).
+        slot_data["weapon_card_checks"], slot_data["enemy_card_checks"] = locations.card_check_counts(self)
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

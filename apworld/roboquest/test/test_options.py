@@ -88,12 +88,34 @@ class TestCardFiller(RoboquestTestBase):
         self.assertIn("Data Log", pool)
         self.assertEqual(self.world.fill_slot_data()["card_filler"], 1)
 
-    def test_no_card_item_on_a_card_check(self) -> None:
+    def test_enough_cards_left_to_find(self) -> None:
+        # Received cards don't count for the card checks and can't be found any more (Dominic, 2026-11-30).
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertIn("Weapon Card 40", names)
+        self.assertNotIn("Weapon Card 41", names)
+        self.assertIn("Enemy Card 40", names)
+        self.assertNotIn("Enemy Card 41", names)
+        pool = [item.name for item in self.multiworld.itempool if item.player == self.player]
+        self.assertLessEqual(pool.count("Weapon Card") + 40, data.WEAPON_CARD_TOTAL)
+        self.assertLessEqual(pool.count("Enemy Card") + 40, data.ENEMY_CARD_TOTAL - data.BOSS_CARD_COUNT)
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual((slot_data["weapon_card_checks"], slot_data["enemy_card_checks"]), (40, 40))
+
+    def test_a_card_item_may_sit_on_a_card_check(self) -> None:
         card = self.world.create_item("Enemy Card")
         location = self.multiworld.get_location("Enemy Card 3", self.player)
-        self.assertFalse(location.can_fill(self.multiworld.state, card, check_access=False))
-        other = self.multiworld.get_location("Weapon Card 1", self.player)
-        self.assertTrue(other.can_fill(self.multiworld.state, self.world.create_item("Wrench"), check_access=False))
+        self.assertTrue(location.can_fill(self.multiworld.state, card, check_access=False))
+
+
+class TestCardFillerOnlyCards(RoboquestTestBase):
+    # Only cards as filler: the card items are capped, the rest becomes other filler (Wrenches).
+    options = {"card_filler": True, "card_checks": True, "wrench_filler": False, "power_cell_filler": False,
+               "random_item_filler": False, "data_log_filler": False}
+
+    def test_capped(self) -> None:
+        pool = [item.name for item in self.multiworld.itempool if item.player == self.player]
+        self.assertLessEqual(pool.count("Weapon Card"), data.WEAPON_CARD_TOTAL - 40)
+        self.assertLessEqual(pool.count("Enemy Card"), data.ENEMY_CARD_TOTAL - data.BOSS_CARD_COUNT - 40)
 
 
 class TestFillerToggles(RoboquestTestBase):

@@ -1585,6 +1585,24 @@ end
 
 -- A card in the compendium, found or received: the card checks count both (a received card can't be
 -- found any more, so counting only found ones could leave the last checks out of reach).
+-- How many card checks of a kind the seed has (fewer with Card Filler on; older seeds: the full count).
+function Logic:card_check_count(kind)
+    if kind == "weapon" then
+        return self:option("weapon_card_checks", self.ids.WEAPON_CARD_COUNT)
+    end
+    return self:option("enemy_card_checks", self.ids.ENEMY_CARD_COUNT)
+end
+
+-- Cards found in the game (not received from Archipelago), which count for the card checks.
+function Logic:found_card_count(kind)
+    local count = 0
+    for _ in pairs(self.rqap.get(kind .. "_cards") or {}) do
+        count = count + 1
+    end
+    return count
+end
+
+-- A card found in the game: it counts for the card checks. Received cards don't (Dominic, 2026-11-30).
 function Logic:record_card(card, category)
     local kind
     if category == self.names.COMPENDIUM.Weapons then
@@ -1607,7 +1625,7 @@ function Logic:record_card(card, category)
     for _ in pairs(cards) do
         count = count + 1
     end
-    local cap = kind == "weapon" and self.ids.WEAPON_CARD_COUNT or self.ids.ENEMY_CARD_COUNT
+    local cap = self:card_check_count(kind)
     local prefix = kind == "weapon" and "Weapon Card " or "Enemy Card "
     for i = 1, math.min(count, cap) do
         self:check(prefix .. i)
@@ -1667,11 +1685,23 @@ function Logic:apply_card(name)
         self:log("Every " .. name .. " is unlocked; giving Wrenches instead")
         return self:apply_filler("Wrench")
     end
+    -- A received card can't be found any more: keep enough missing cards for the card checks still open.
+    -- The apworld caps the card items so this should rarely hold one back (the enemy list may be short at
+    -- first, test 24); it waits and is retried, Wrenches only after the long wait.
+    if self:option("card_checks", 0) ~= 0 then
+        local kind = category == self.names.COMPENDIUM.Weapons and "weapon" or "enemy"
+        local needed = self:card_check_count(kind) - self:found_card_count(kind)
+        if #missing - 1 < needed then
+            self:log_once("card_reserve_" .. kind, ("%s held back: %d missing cards, %d still needed for the checks")
+                :format(name, #missing, needed))
+            return false
+        end
+    end
     table.sort(candidates)
     local row = candidates[self.random(#candidates)]
     if self:grant(function() return game.grant_card(row, category) end) then
         self.card_failures = 0
-        self:record_card(row, category)
+        self:log("Received " .. name .. " unlocks " .. row .. " (not counted for the card checks)")
         self:notify("Archipelago: " .. name)
         return true
     end

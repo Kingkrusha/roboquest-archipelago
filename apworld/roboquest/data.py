@@ -436,6 +436,14 @@ ENDLESS_ACHIEVEMENTS = (
 # safely below those totals.
 WEAPON_CARD_COUNT = 80
 ENEMY_CARD_COUNT = 60
+# Cards in the game (DT_Weapons bIsInCompendium, DT_Enemy bInCompendium; 10 of the enemies are bosses,
+# whose cards are never filler). A received card is one that can't be found any more and doesn't count
+# for the card checks (Dominic, 2026-11-30), so with Card Filler on there are fewer card checks and fewer
+# card items, leaving enough cards to find for every check.
+WEAPON_CARD_TOTAL = 84
+ENEMY_CARD_TOTAL = 95
+BOSS_CARD_COUNT = 10
+CARD_CHECKS_WITH_FILLER = 40
 
 
 # ---------------------------------------------------------------------------
