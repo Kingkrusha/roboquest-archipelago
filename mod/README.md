@@ -331,6 +331,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   dropped after 120 tries. Traps have their own queue (`pending_traps`), so their spacing holds nothing else up.
   A put-away pickup's map marker (`GetMapLocator():UnregisterFromController(true)`) is removed too: checked data
   logs still showed on the map with the Story Detector.
+- Test 25 (d7d3e9c, 2026-12-01): 22 checks, each sent once; the queue no longer blocks; Blind and Stun Traps
+  fired. Received Enemy Cards were all held back: `GetMissingEnemyCards` listed 5 cards on a new profile, so
+  it seems to hold only the current level's enemies. Missing cards are now every row of
+  `Get{Weapon,Enemy}RowNamesForCompendium` whose `IsCompendiumEntryUpgraded` is false (UNCONFIRMED meaning; the
+  counts are logged once as "Cards of category N: ..."). Traps wait while the game is paused
+  (`GameplayStatics:IsGamePaused`; a Blind Trap during a data log popup only showed once it closed). A received
+  card's log line says whether its notification can show.
 - Cards (Dominic, 2026-11-30): only cards found in the game count for the card checks (`record_card` is called
   from `on_card` only); a received card is logged "not counted for the card checks". A received card can't be
   found any more, so with Card Filler on the seed has 40 + 40 card checks (slot data `weapon_card_checks`,

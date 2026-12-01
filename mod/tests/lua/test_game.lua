@@ -367,6 +367,26 @@ test("missing cards are read from the plain table a returned array becomes", fun
     check_eq(rows and rows[2], "Shotgun")
 end)
 
+test("missing cards are every compendium row without its card, not the game's short list (test 25)", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local world = FindFirstOf("World")
+    local gs = world.GameState
+    function gs:GetEnemyRowNamesForCompendium() return { "Drone", "Mole", "GunPawn" } end
+    function gs:GetMissingEnemyCards() return { "Drone" } end
+    world.OwningGameInstance = object({})
+    function world.OwningGameInstance:IsCompendiumEntryUpgraded(row, category)
+        return tostring(row) == "Mole" and category == 1
+    end
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local rows = Game.adapter.missing_cards(1)
+    check_eq(rows and table.concat(rows, ","), "Drone,GunPawn", "all without a card")
+end)
+
 test("a pickup is put away without being destroyed", function()
     local Game = load_game({ class = fake_delegate({}) })
     local calls = {}

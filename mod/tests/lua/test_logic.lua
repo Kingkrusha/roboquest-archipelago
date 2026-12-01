@@ -1235,3 +1235,16 @@ test("a waiting trap holds nothing else up and survives a restart", function()
     logic2:tick(300)
     check_eq(#game.statuses, 1, "and only once")
 end)
+
+test("a trap waits while the game is paused (a data log's popup, test 25)", function()
+    local logic, rqap, game = setup()
+    logic.stage_started_at = 0
+    local paused = true
+    game.is_paused = function() return paused end
+    receive(logic, rqap, { "Blind Trap" }, 20)
+    logic:tick(21)
+    check_eq(#game.statuses, 0, "not while paused")
+    paused = false
+    logic:tick(22)
+    check_eq(#game.statuses, 1, "once the popup is closed")
+end)

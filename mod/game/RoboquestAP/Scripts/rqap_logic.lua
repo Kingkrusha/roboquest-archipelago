@@ -1089,6 +1089,11 @@ function Logic:apply_pending_traps()
         or now < (self.next_trap_at or 0) then
         return
     end
+    if self.game.is_paused and self.game.is_paused() then
+        -- Test 25: a Blind Trap during a data log's popup only showed once it was closed.
+        self.next_trap_at = now + 1
+        return
+    end
     if not self:apply_trap(name, self.trap[name]) then
         self.trap_failures = (self.trap_failures or 0) + 1
         if self.trap_failures < Logic.ITEM_GIVE_UP_TRIES then
@@ -1701,7 +1706,12 @@ function Logic:apply_card(name)
     local row = candidates[self.random(#candidates)]
     if self:grant(function() return game.grant_card(row, category) end) then
         self.card_failures = 0
-        self:log("Received " .. name .. " unlocks " .. row .. " (not counted for the card checks)")
+        local shown, why = true, nil
+        if game.splash_ready then
+            shown, why = game.splash_ready("card")
+        end
+        self:log("Received " .. name .. " unlocks " .. row .. " (not counted for the card checks); card notification "
+            .. (shown and "can show" or ("may not show: " .. tostring(why))))
         self:notify("Archipelago: " .. name)
         return true
     end

@@ -530,6 +530,17 @@ function A.give_random_item(rarity, corrupted)
     return ok and row
 end
 
+-- Whether the game is paused (a data log's popup, the menu): traps wait for it (test 25).
+function A.is_paused()
+    local statics = StaticFindObject("/Script/Engine.Default__GameplayStatics")
+    local w = world()
+    if not valid(statics) or not w then
+        return false
+    end
+    local ok, paused = pcall(function() return statics:IsGamePaused(w) end)
+    return ok and paused == true
+end
+
 function A.give_corrupted_item()
     return A.give_random_item(4, true)
 end
@@ -604,14 +615,48 @@ local function read_names(array, what)
 end
 
 -- The compendium cards the player doesn't have yet (row names), nil when the game can't be asked.
+-- Test 25: GetMissingEnemyCards listed 5 cards on a new profile (about 95 missing), so it seems to hold
+-- only the enemies of the current level. The full list is every compendium row (GetEnemyRowNamesForCompendium,
+-- GetWeaponRowNamesForCompendium) whose card the player doesn't have (AGameInstance:IsCompendiumEntryUpgraded,
+-- UNCONFIRMED that "upgraded" means the card is owned; the counts are logged once to check). Falls back to
+-- the game's short list if that can't be read.
+local missing_counts_logged = {}
 function A.missing_cards(category)
     local gs = game_state()
-    local fn = category == 0 and "GetMissingWeaponCards" or "GetMissingEnemyCards"
-    local ok, missing = call(fn, gs, fn)
-    if not ok or missing == nil then
-        return nil
+    local gi = game_instance()
+    local all_fn = category == 0 and "GetWeaponRowNamesForCompendium" or "GetEnemyRowNamesForCompendium"
+    local ok_all, all = call(all_fn, gs, all_fn)
+    local rows = ok_all and all ~= nil and read_names(all, "compendium rows") or nil
+    local missing
+    if rows and #rows > 0 and valid(gi) then
+        missing = {}
+        for _, row in ipairs(rows) do
+            local ok, owned = pcall(function() return gi:IsCompendiumEntryUpgraded(FName(row), category) end)
+            if not ok then
+                missing = nil
+                if not missing_counts_logged.error then
+                    missing_counts_logged.error = true
+                    log("IsCompendiumEntryUpgraded failed: " .. tostring(owned))
+                end
+                break
+            end
+            if owned ~= true then
+                missing[#missing + 1] = row
+            end
+        end
     end
-    return read_names(missing, "missing cards")
+    local short_fn = category == 0 and "GetMissingWeaponCards" or "GetMissingEnemyCards"
+    local short
+    if not missing or not missing_counts_logged[category] then
+        local ok, list = call(short_fn, gs, short_fn)
+        short = ok and list ~= nil and read_names(list, "missing cards") or nil
+    end
+    if not missing_counts_logged[category] and rows then
+        missing_counts_logged[category] = true
+        log(("Cards of category %d: %d in the compendium, %s without a card, the game's %s lists %s"):format(
+            category, #rows, missing and tostring(#missing) or "?", short_fn, short and tostring(#short) or "?"))
+    end
+    return missing or short
 end
 
 -- Unlocks one compendium card the way a card pickup does, with the card's notification.
