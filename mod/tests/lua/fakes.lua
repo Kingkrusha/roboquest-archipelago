@@ -193,9 +193,23 @@ function fakes.game()
         end
         return rows
     end
+    -- The compendium's owned cards by category: earned ones (game.earned) and the ones the mod gave.
+    game.earned = { [0] = {}, [1] = {} }
+    game.granted_cards = { [0] = {}, [1] = {} }
+    function game.owned_cards(category)
+        if game.cards_unknown then
+            return nil
+        end
+        local owned = {}
+        for row in pairs(game.earned[category] or {}) do owned[row] = true end
+        for row in pairs(game.granted_cards[category] or {}) do owned[row] = true end
+        return owned
+    end
     function game.grant_card(row, category)
         game.card_category = category
         game.cards[row] = true
+        game.granted_cards[category][row] = true
+        if game.on_card_granted then game.on_card_granted(row, category) end
         record("card", row)
         return true
     end

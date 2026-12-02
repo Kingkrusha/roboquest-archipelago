@@ -338,6 +338,15 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   counts are logged once as "Cards of category N: ..."). Traps wait while the game is paused
   (`GameplayStatics:IsGamePaused`; a Blind Trap during a data log popup only showed once it closed). A received
   card's log line says whether its notification can show.
+- Test 26 (84c941c, 2026-12-02): 13 checks, each sent once; traps fired once each. No found weapon card was
+  ever logged in any test: weapon cards are earned by kills (`IncreaseCompendiumWeaponCompletion`,
+  `UpgradeCompendiumEntry`, called inside the game's code) and never go through `OnLootCompendiumCard`, which
+  only enemy card pickups use. Found weapon cards are now seen two ways: a hook on
+  `CurrentWeaponWatcher:OnUpgradeCompendiumEntry` (a listener of the game instance's dynamic delegate, so it
+  goes through ProcessEvent; unconfirmed that it fires), and the save scan comparing `IsCompendiumEntryUpgraded`
+  over the weapon rows with the last scan (`seen_weapon_cards`; more than 10 new at once is a new baseline).
+  Cards the mod gives are kept in `received_weapon_cards` and don't count. A received weapon card that is still
+  missing after `OnLootCompendiumCard` gets `AddEntryToCompendium` + `UpgradeCompendiumEntry` (logged).
 - Cards (Dominic, 2026-11-30): only cards found in the game count for the card checks (`record_card` is called
   from `on_card` only); a received card is logged "not counted for the card checks". A received card can't be
   found any more, so with Card Filler on the seed has 40 + 40 card checks (slot data `weapon_card_checks`,

@@ -387,6 +387,36 @@ test("missing cards are every compendium row without its card, not the game's sh
     check_eq(rows and table.concat(rows, ","), "Drone,GunPawn", "all without a card")
 end)
 
+test("owned cards are the compendium rows with their card; a weapon card still missing is upgraded (test 26)", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local world = FindFirstOf("World")
+    local gs = world.GameState
+    function gs:GetWeaponRowNamesForCompendium() return { "Pistol", "Shotgun" } end
+    local owned = { Shotgun = true }
+    local calls = {}
+    world.OwningGameInstance = object({})
+    local gi = world.OwningGameInstance
+    function gi:IsCompendiumEntryUpgraded(row, category) return category == 0 and owned[tostring(row)] == true end
+    function gi:OnLootCompendiumCard(row) calls[#calls + 1] = "loot:" .. tostring(row) end
+    function gi:AddEntryToCompendium(row) calls[#calls + 1] = "add:" .. tostring(row) end
+    function gi:UpgradeCompendiumEntry(row)
+        calls[#calls + 1] = "upgrade:" .. tostring(row)
+        owned[tostring(row)] = true
+        return true
+    end
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local set = Game.adapter.owned_cards(0)
+    check(set and set.Shotgun and not set.Pistol, "owned set")
+    check(Game.adapter.grant_card("Pistol", 0), "granted")
+    check_eq(table.concat(calls, ","), "loot:Pistol,add:Pistol,upgrade:Pistol")
+    check(Game.adapter.owned_cards(0).Pistol, "owned now")
+end)
+
 test("a pickup is put away without being destroyed", function()
     local Game = load_game({ class = fake_delegate({}) })
     local calls = {}

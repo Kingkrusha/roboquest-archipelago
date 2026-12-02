@@ -1267,7 +1267,65 @@ function Logic:scan()
         self:log("Recorded the save's starting unlocks")
     end
     self.rqap.set("seen", snapshot)
+    self:scan_weapon_cards()
     return true
+end
+
+-- More new weapon cards in one scan than a player can earn in a few seconds: taken as the game's
+-- answer changing (a profile loading), not as cards earned.
+Logic.MAX_NEW_WEAPON_CARDS = 10
+
+-- Test 26: weapon cards are earned by kills with the weapon, inside the game's own code, so no hook on
+-- the game instance sees them. The compendium is compared with the last scan instead; a card the mod
+-- gave (received from Archipelago) doesn't count. The first answer of a profile is the baseline.
+function Logic:scan_weapon_cards()
+    if not self.game.owned_cards then
+        return
+    end
+    local owned = self.game.owned_cards(self.names.COMPENDIUM.Weapons)
+    if not owned then
+        return
+    end
+    local seen = self.rqap.get("seen_weapon_cards")
+    local count = 0
+    for _ in pairs(owned) do count = count + 1 end
+    if not seen then
+        self:log(("Recorded the weapon cards the save starts with (%d)"):format(count))
+        self.rqap.set("seen_weapon_cards", owned)
+        return
+    end
+    local new = {}
+    for _, row in ipairs(sorted_keys(owned)) do
+        if not seen[row] then
+            new[#new + 1] = row
+        end
+    end
+    if #new == 0 then
+        return
+    end
+    if #new > Logic.MAX_NEW_WEAPON_CARDS then
+        self:log(("%d new weapon cards at once (%d owned); taken as the new baseline, not as checks"):format(#new, count))
+    else
+        for _, row in ipairs(new) do
+            self:on_weapon_card(row, "save scan")
+        end
+    end
+    self.rqap.set("seen_weapon_cards", owned)
+end
+
+-- A weapon card the player earned (seen by the weapon widget's listener, or by the save scan).
+function Logic:on_weapon_card(row, source)
+    if self.granting or not row or row == "" or row == "None" then
+        return
+    end
+    if (self.rqap.get("received_weapon_cards") or {})[row] then
+        return -- given by the mod: received cards don't count (Dominic, 2026-11-30)
+    end
+    if (self.rqap.get("weapon_cards") or {})[row] then
+        return
+    end
+    self:log(("Weapon card earned: %s (%s)"):format(row, source or "weapon widget"))
+    self:record_card(row, self.names.COMPENDIUM.Weapons)
 end
 
 -- Takes the save as it is now as seen, without checks (after the mod changed it itself).
@@ -1588,8 +1646,6 @@ function Logic:process_achievement(game_id)
     end
 end
 
--- A card in the compendium, found or received: the card checks count both (a received card can't be
--- found any more, so counting only found ones could leave the last checks out of reach).
 -- How many card checks of a kind the seed has (fewer with Card Filler on; older seeds: the full count).
 function Logic:card_check_count(kind)
     if kind == "weapon" then
@@ -1704,6 +1760,13 @@ function Logic:apply_card(name)
     end
     table.sort(candidates)
     local row = candidates[self.random(#candidates)]
+    if category == self.names.COMPENDIUM.Weapons then
+        -- Recorded before the grant: the weapon widget's listener and the save scan must not take it
+        -- for a card the player earned.
+        local received = self.rqap.get("received_weapon_cards") or {}
+        received[row] = true
+        self.rqap.set("received_weapon_cards", received)
+    end
     if self:grant(function() return game.grant_card(row, category) end) then
         self.card_failures = 0
         local shown, why = true, nil
@@ -1714,6 +1777,11 @@ function Logic:apply_card(name)
             .. (shown and "can show" or ("may not show: " .. tostring(why))))
         self:notify("Archipelago: " .. name)
         return true
+    end
+    if category == self.names.COMPENDIUM.Weapons then
+        local received = self.rqap.get("received_weapon_cards") or {}
+        received[row] = nil
+        self.rqap.set("received_weapon_cards", received)
     end
     self.card_failures = (self.card_failures or 0) + 1
     if self.card_failures >= Logic.ITEM_GIVE_UP_TRIES then

@@ -1122,6 +1122,57 @@ test("a received card waits while the game can't be asked", function()
     check(game.cards.Pistol or game.cards.Shotgun, "given later")
 end)
 
+test("a weapon card earned by kills is a check, found by the save scan (test 26)", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, weapon_card_checks = 40 }, function(g)
+        g.earned[0].Shotgun = true -- the save starts with it
+    end)
+    logic:scan()
+    check(not sent_names(rqap)["Weapon Card 1"], "the save's starting cards are the baseline")
+    game.earned[0].Pistol = true
+    logic:scan()
+    check(sent_names(rqap)["Weapon Card 1"], "the earned card is a check")
+    check(not sent_names(rqap)["Weapon Card 2"], "only one")
+    logic:scan()
+    check(not sent_names(rqap)["Weapon Card 2"], "not again")
+end)
+
+test("a weapon card seen by the weapon widget is sent once, and the scan doesn't count it again", function()
+    local logic, rqap, game = setup({ card_checks = 1 })
+    logic:scan()
+    logic:on_weapon_card("Pistol")
+    check(sent_names(rqap)["Weapon Card 1"], "sent at once")
+    game.earned[0].Pistol = true
+    logic:scan()
+    check(not sent_names(rqap)["Weapon Card 2"], "not counted twice")
+end)
+
+test("a received weapon card counts neither through the weapon widget nor through the scan", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, weapon_card_checks = 1 })
+    logic:scan()
+    game.on_card_granted = function(row, category)
+        if category == 0 then logic:on_weapon_card(row) end -- the listener fires inside the grant
+    end
+    game.missing[0] = { "Pistol", "Shotgun", "Kunai" }
+    receive(logic, rqap, { "Weapon Card" })
+    check(next(game.granted_cards[0]) ~= nil, "given")
+    logic.granting = false
+    logic:scan()
+    check(not sent_names(rqap)["Weapon Card 1"], "received cards don't count")
+end)
+
+test("many new weapon cards at once are a new baseline, not checks", function()
+    local logic, rqap, game = setup({ card_checks = 1 })
+    logic:scan()
+    for i = 1, Logic.MAX_NEW_WEAPON_CARDS + 1 do
+        game.earned[0]["W" .. i] = true
+    end
+    logic:scan()
+    check(not sent_names(rqap)["Weapon Card 1"], "no checks")
+    game.earned[0].Pistol = true
+    logic:scan()
+    check(sent_names(rqap)["Weapon Card 1"], "a card after that counts")
+end)
+
 test("a boss's card is the boss check of the stage it drops in", function()
     local logic, rqap, game = setup()
     game.level = "Mines"

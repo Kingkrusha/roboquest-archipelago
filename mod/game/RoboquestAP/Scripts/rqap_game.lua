@@ -659,12 +659,69 @@ function A.missing_cards(category)
     return missing or short
 end
 
+-- The compendium cards the player has (a set of row names), nil when the game can't be asked.
+-- Test 26: weapon cards are earned by kills with the weapon (AGameInstance:IncreaseCompendiumWeaponCompletion
+-- and UpgradeCompendiumEntry, called inside the game's own code, so no hook sees them) and never go
+-- through OnLootCompendiumCard, which only enemy card pickups use. The logic reads this set in its save
+-- scan to find the weapon cards the player earned. The row list is read once (it doesn't change).
+local compendium_rows = {}
+function A.owned_cards(category)
+    local gi = game_instance()
+    if not valid(gi) then
+        return nil
+    end
+    local rows = compendium_rows[category]
+    if not rows then
+        local all_fn = category == 0 and "GetWeaponRowNamesForCompendium" or "GetEnemyRowNamesForCompendium"
+        local ok_all, all = call(all_fn, game_state(), all_fn)
+        rows = ok_all and all ~= nil and read_names(all, "compendium rows") or nil
+        if not rows or #rows == 0 then
+            return nil
+        end
+        compendium_rows[category] = rows
+    end
+    local owned = {}
+    for _, row in ipairs(rows) do
+        local ok, has = pcall(function() return gi:IsCompendiumEntryUpgraded(FName(row), category) end)
+        if not ok then
+            return nil
+        end
+        if has == true then
+            owned[row] = true
+        end
+    end
+    return owned
+end
+
+local function card_owned(row, category)
+    local gi = game_instance()
+    if not valid(gi) then
+        return nil
+    end
+    local ok, has = pcall(function() return gi:IsCompendiumEntryUpgraded(FName(row), category) end)
+    if not ok then
+        return nil
+    end
+    return has == true
+end
+
 -- Unlocks one compendium card the way a card pickup does, with the card's notification.
+-- OnLootCompendiumCard broadcasts the card notification itself, as for a pickup. Test 26: it may only
+-- work for enemy cards (weapon cards are never picked up), so for a weapon card that is still missing
+-- afterwards, UpgradeCompendiumEntry (what the game calls when a weapon's kills earn its card) is called.
 function A.grant_card(row, category)
     local ok = call("OnLootCompendiumCard", game_instance(), "OnLootCompendiumCard", FName(row), category)
+    local owned = card_owned(row, category)
+    if category == 0 and owned == false then
+        call("AddEntryToCompendium", game_instance(), "AddEntryToCompendium", FName(row), 0)
+        local ok_up, upgraded = call("UpgradeCompendiumEntry", game_instance(), "UpgradeCompendiumEntry", FName(row), 0)
+        owned = card_owned(row, category)
+        log(("Weapon card %s was still missing after OnLootCompendiumCard; UpgradeCompendiumEntry %s (%s), owned now: %s")
+            :format(row, ok_up and "called" or "failed", tostring(upgraded), tostring(owned)))
+        ok = ok or ok_up
+    end
     if ok then
-        -- OnLootCompendiumCard broadcasts the card notification itself, as for a pickup.
-        log("Unlocked the card " .. row)
+        log("Unlocked the card " .. row .. " (owned: " .. tostring(owned) .. ")")
     end
     return ok
 end
@@ -2327,6 +2384,15 @@ function Game.install(logic, now)
             suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
         end
     end, function() restore_delegate_later("card") end)
+    -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget
+    -- listens to DelegateOnUpgradeCompendiumEntry, and a dynamic delegate calls its listeners through
+    -- ProcessEvent, so this sees a card the moment it is earned (the save scan is the fallback).
+    add_hook(MODULE .. "CurrentWeaponWatcher:OnUpgradeCompendiumEntry", function(_, card, category)
+        local name, cat = to_text(param(card)), param(category)
+        if cat == 0 and logic.on_weapon_card then
+            logic:on_weapon_card(name)
+        end
+    end)
     -- A data log pickup's unlock is stopped at the source (test 11: hiding the splashes after the fact
     -- did not work): the row is replaced by one that doesn't exist, so nothing is unlocked and nothing
     -- is broadcast to the splash widgets. If the game unlocks the log anyway (AddEntryToCompendium with
