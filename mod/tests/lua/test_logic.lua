@@ -1216,7 +1216,7 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
 end)
 
 
-test("a trap waits for the run, then for the stage's first seconds, and fires in a boss fight too", function()
+test("a trap received at the basecamp is ignored; one received in a stage fires at once (test 27)", function()
     local logic, rqap, game = setup({ required_power_crystals = 6, trap_duration = 7 })
     game.running = false
     logic.stage_upgrades = nil
@@ -1229,26 +1229,24 @@ test("a trap waits for the run, then for the stage's first seconds, and fires in
     logic.now = 100
     logic:on_stage_start(true)
     logic:tick(101)
-    check_eq(#game.statuses, 0, "not in the stage's first seconds")
-    logic:tick(100 + Logic.TRAP_SETTLE_SECONDS)
-    check_eq(#game.statuses, 1, "fires once the stage has settled")
+    check_eq(#game.statuses, 0, "ignored, not kept for the run")
+    receive(logic, rqap, { "Stun Trap", "Stun Trap" }, 102)
+    check_eq(#game.statuses, 1, "the one received in the stage fires at once")
     check_eq(game.statuses[1].status, 7, "stun")
     check_eq(game.statuses[1].duration, 7, "trap_duration from the slot data")
     logic:tick(200)
     check_eq(#game.statuses, 1, "only once")
 end)
 
-test("traps that arrive together are spaced out", function()
+test("traps that arrive together fire one after the other right away", function()
     local logic, rqap, game = setup()
     logic.stage_started_at = 0
     receive(logic, rqap, { "Blind Trap", "Hack Trap", "Wrench" }, 20)
     check_eq(#game.statuses, 1, "the first fires")
     check_eq(game.statuses[1].status, 16, "blind")
     check_eq(game.statuses[1].duration, Logic.TRAP_DURATION, "default duration")
-    logic:tick(25)
-    check_eq(#game.statuses, 1, "the next waits")
-    logic:tick(20 + Logic.TRAP_SPACING_SECONDS)
-    check_eq(#game.statuses, 2, "then fires")
+    logic:tick(21)
+    check_eq(#game.statuses, 2, "the next on the next tick")
     check_eq(game.statuses[2].status, 14, "hack is Confused")
     check(game.wrenches > 0, "filler behind them follows")
 end)
@@ -1268,12 +1266,11 @@ test("a Corrupted Item Trap gives a corrupted item; with none to give it becomes
     check_eq(game.statuses[1].status, 7, "stun")
 end)
 
-test("a waiting trap holds nothing else up and survives a restart", function()
+test("a trap that can't fire yet holds nothing else up and survives a restart", function()
     local logic, rqap, game = setup()
-    logic.stage_started_at = 100 -- the stage has just started: traps wait
+    logic.stage_upgrades = nil -- in a run, but the next stage hasn't started yet
     receive(logic, rqap, { "Stun Trap", "Wrench" }, 101)
-    check_eq(#game.statuses, 0, "the trap waits")
-    check(game.wrenches > 0, "the Wrench behind it doesn't")
+    check_eq(#game.statuses, 0, "the trap waits for the stage")
     -- The game restarts before the trap fires.
     local logic2 = Logic.new(rqap, game, ids, names)
     rqap.queue({ connected = true, items = { ids.ITEMS["Stun Trap"], ids.ITEMS["Wrench"] },
@@ -1281,21 +1278,17 @@ test("a waiting trap holds nothing else up and survives a restart", function()
     logic2:tick(200)
     logic2.now = 200
     logic2:on_stage_start(true)
-    logic2:tick(200 + Logic.TRAP_SETTLE_SECONDS)
+    logic2:tick(201)
     check_eq(#game.statuses, 1, "fired once after the restart")
+    check(game.wrenches > 0, "the Wrench too")
     logic2:tick(300)
     check_eq(#game.statuses, 1, "and only once")
 end)
 
-test("a trap waits while the game is paused (a data log's popup, test 25)", function()
+test("a trap fires while the game is paused (a data log's popup, Dominic test 27)", function()
     local logic, rqap, game = setup()
     logic.stage_started_at = 0
-    local paused = true
-    game.is_paused = function() return paused end
+    game.is_paused = function() return true end
     receive(logic, rqap, { "Blind Trap" }, 20)
-    logic:tick(21)
-    check_eq(#game.statuses, 0, "not while paused")
-    paused = false
-    logic:tick(22)
-    check_eq(#game.statuses, 1, "once the popup is closed")
+    check_eq(#game.statuses, 1, "at once")
 end)

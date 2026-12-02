@@ -56,9 +56,8 @@ fewer card items, so enough cards are left to find.
 
 Traps (off by default): Trap Percentage turns that share of the filler into traps. A Stun, Blind or Hack Trap puts
 that status on you for Trap Duration seconds; a Corrupted Item Trap puts a corrupted item you don't have into your
-inventory. Each trap's weight sets how often it is picked (0 leaves it out). Traps fire only in a level, a few
-seconds after it starts and about 10 seconds apart, boss fights included; one that arrives at the basecamp waits
-for the next run.
+inventory. Each trap's weight sets how often it is picked (0 leaves it out). A trap fires as soon as it arrives in
+a level, boss fights and open popups included; one that arrives while you are at the basecamp is ignored.
 
 ## What does another world's item look like in Roboquest?
 

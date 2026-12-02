@@ -347,6 +347,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   over the weapon rows with the last scan (`seen_weapon_cards`; more than 10 new at once is a new baseline).
   Cards the mod gives are kept in `received_weapon_cards` and don't count. A received weapon card that is still
   missing after `OnLootCompendiumCard` gets `AddEntryToCompendium` + `UpgradeCompendiumEntry` (logged).
+- Dominic after test 27 (2026-12-02): the Buddy Bot swap gives an Epic weapon (`A.SWAP_WEAPON_LEVEL = 3`, assumed to
+  follow EWeaponColor; the held level is logged). Traps fire at once in a stage, also while the game is paused by a
+  popup; a trap received at the basecamp is ignored (`ignored_traps`, by item index, set when the item arrives).
+  Basecamp popups: at the basecamp the mod creates its own WGT_UnlockText, WGT_CardDisplayer and WGT_StoryDisplayer
+  (`WidgetBlueprintLibrary:Create`, `AddToViewport(60)`), removed at the next stage start. A card is given there only
+  if the card displayer copy shows up among the card listeners; a Data Log is given and the unlock text copy's
+  `OnUnlockedStory` is called directly. Logged as "Basecamp popups: ...". UNCONFIRMED in game.
 - Cards (Dominic, 2026-11-30): only cards found in the game count for the card checks (`record_card` is called
   from `on_card` only); a received card is logged "not counted for the card checks". A received card can't be
   found any more, so with Card Filler on the seed has 40 + 40 card checks (slot data `weapon_card_checks`,

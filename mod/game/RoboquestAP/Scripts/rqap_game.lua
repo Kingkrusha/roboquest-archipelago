@@ -178,6 +178,8 @@ function A.in_run_now()
 end
 
 -- The basecamp: the player exists and no run is going.
+local camp_hosts = {} -- basecamp popups (see camp_host): key -> widget the mod created
+
 function A.at_basecamp()
     return local_player() ~= nil and not A.in_run()
 end
@@ -732,7 +734,14 @@ function A.is_story_unlocked(row)
 end
 
 function A.unlock_story(row)
-    return (call("UnlockStory", player_controller(), "UnlockStory", FName(row)))
+    local ok = call("UnlockStory", player_controller(), "UnlockStory", FName(row))
+    local host = ok and camp_hosts.unlock
+    if host and valid(host) and in_view(host) then
+        -- At the basecamp the game's own unlock text widget is off screen; the mod's copy shows it.
+        local shown, err = pcall(function() host:OnUnlockedStory(FName(row)) end)
+        log("Basecamp popups: data log " .. row .. (shown and " shown" or (" not shown: " .. tostring(err))))
+    end
+    return ok
 end
 
 -- For testing: the data log rows to hand out first, one per line in test_log_rows.txt next to the Scripts
@@ -1018,6 +1027,7 @@ end
 -- onto the new one (read from the game's code), so the Dual Machine Gun that replaced Buddy Bot got his
 -- affix: it never reloaded by itself and its right click jammed it. The swap now does what a weapon
 -- pickup does: a pickup from the game's weapon pool, equipped with EquipWeapon in place of the held one.
+A.SWAP_WEAPON_LEVEL = 3 -- Epic
 local weapon_refresh -- { player =, weapon =, other =, step =, at = }: see refresh_swapped_weapon
 function A.swap_weapon(match, excluded, random)
     local player = local_player()
@@ -1031,8 +1041,13 @@ function A.swap_weapon(match, excluded, random)
     if not ok_current or not matches(weapon) then
         return nil -- not picked up yet, or put away for the other weapon: replacing the current one would be wrong
     end
-    local level = 1
-    pcall(function() level = math.max(1, math.floor(tonumber(weapon.Level) or 1)) end)
+    -- Dominic (test 27): the swapped weapon came at Buddy Bot's own quality, Fantastic, too strong; it
+    -- is Epic now. UNCONFIRMED that a weapon's Level follows EWeaponColor (Common 1, Rare 2, Epic 3,
+    -- Legendary 4); the held level is logged to check.
+    local held_level = "?"
+    pcall(function() held_level = tostring(weapon.Level) end)
+    local level = A.SWAP_WEAPON_LEVEL
+    log(("Swapping %s (level %s) for a level %d weapon"):format(match, held_level, level))
     local gs = game_state()
     local ok_rows, names = call("GetWeaponRowNamesForCompendium", gs, "GetWeaponRowNamesForCompendium")
     local rows = {}
@@ -2288,27 +2303,107 @@ end
 -- Connects the game's events to the logic. now() returns seconds.
 -- Whether a Data Log ("story") or card splash can be seen now (Dominic, test 22: at the basecamp they
 -- waited for the next run). nil and why when it can't: then the item waits for the run as before.
-function A.splash_ready(kind)
-    local function in_view(widget)
-        local ok, shown = pcall(function() return widget:IsInViewport() end)
-        return ok and shown == true
-    end
-    if kind == "story" then
-        local widget, why = unlock_widget()
-        if not widget then
-            return nil, why
-        end
-        if not in_view(widget) then
-            return nil, "the unlock text widget is not on screen"
-        end
-        return true
-    end
+local function in_view(widget)
+    local ok, shown = pcall(function() return widget:IsInViewport() end)
+    return ok and shown == true
+end
+
+local function card_bindings()
     local gi = game_instance()
     local ok, delegate = pcall(function() return gi.DelegateOnUpgradeCompendiumEntry end)
     if not ok or delegate == nil then
         return nil, "no card delegate"
     end
-    local bindings, why = read_bindings(delegate)
+    return read_bindings(delegate)
+end
+
+-- Basecamp popups (Dominic, test 27: Data Logs and cards received at the basecamp waited for the next
+-- run). The basecamp has no in-game screen, so the widgets that show them (the unlock text, the card
+-- displayer and the data log displayer) are not there. The mod creates its own copies there and takes
+-- them away when a run starts. UNCONFIRMED whether the copies listen to the game's events by themselves:
+-- the card displayer only counts if it shows up among the card listeners, and the unlock text copy is
+-- called directly for a Data Log. Whatever happens is logged.
+local CAMP_WIDGETS = {
+    unlock = "/Game/Blueprint/HUD/Player/WGT_UnlockText.WGT_UnlockText_C",
+    card = "/Game/Blueprint/HUD/Card/WGT_CardDisplayer.WGT_CardDisplayer_C",
+    story = "/Game/Blueprint/HUD/Player/Story/WGT_StoryDisplayer.WGT_StoryDisplayer_C",
+}
+local camp_host_failed = {} -- key -> true once creating it failed (not tried again)
+
+local function find_class(path)
+    local ok, class = pcall(StaticFindObject, path)
+    if ok and valid(class) then
+        return class
+    end
+    if type(LoadAsset) == "function" then
+        pcall(LoadAsset, path:gsub("%.[^.]*$", ""))
+        ok, class = pcall(StaticFindObject, path)
+        if ok and valid(class) then
+            return class
+        end
+    end
+    return nil
+end
+
+local function camp_host(key)
+    local widget = camp_hosts[key]
+    if valid(widget) and in_view(widget) then
+        return widget
+    end
+    if camp_host_failed[key] or not A.at_basecamp() then
+        return nil
+    end
+    local class = find_class(CAMP_WIDGETS[key])
+    local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
+    if not class or not valid(library) then
+        camp_host_failed[key] = true
+        log("Basecamp popups: no " .. key .. " widget class (" .. CAMP_WIDGETS[key] .. ")")
+        return nil
+    end
+    local ok, created = pcall(function() return library:Create(world(), class, player_controller()) end)
+    if not ok or not valid(created) then
+        camp_host_failed[key] = true
+        log("Basecamp popups: could not create the " .. key .. " widget: " .. tostring(created))
+        return nil
+    end
+    local ok_add, err = pcall(function() created:AddToViewport(60) end)
+    if not ok_add then
+        camp_host_failed[key] = true
+        log("Basecamp popups: could not add the " .. key .. " widget to the screen: " .. tostring(err))
+        return nil
+    end
+    camp_hosts[key] = created
+    local bindings = card_bindings()
+    log(("Basecamp popups: created the %s widget (%s); card listeners now: %s"):format(key,
+        widget_class_name(created), bindings and describe(bindings) or "?"))
+    return created
+end
+
+-- Takes the basecamp copies away (a run has started: the in-game screen has its own).
+function A.remove_camp_popups()
+    for key, widget in pairs(camp_hosts) do
+        if valid(widget) then
+            pcall(function() widget:RemoveFromParent() end)
+        end
+        camp_hosts[key] = nil
+    end
+end
+
+function A.splash_ready(kind)
+    if kind == "story" then
+        local widget, why = unlock_widget()
+        if widget and in_view(widget) then
+            return true
+        end
+        if A.at_basecamp() then
+            camp_host("story") -- the data log reader, if it listens by itself
+            if camp_host("unlock") then
+                return true -- unlock_story calls it directly
+            end
+        end
+        return nil, widget and "the unlock text widget is not on screen" or why
+    end
+    local bindings, why = card_bindings()
     if not bindings then
         return nil, why
     end
@@ -2320,6 +2415,15 @@ function A.splash_ready(kind)
     local text_widget = unlock_widget()
     if text_widget and in_view(text_widget) then
         return true -- the in-game screen is up (the card widgets are inside it)
+    end
+    if A.at_basecamp() and camp_host("card") then
+        bindings = card_bindings() or bindings
+        for _, binding in ipairs(bindings) do
+            if valid(binding.object) and in_view(binding.object) then
+                return true
+            end
+        end
+        return nil, ("the basecamp card displayer doesn't listen for cards (%d listeners)"):format(#bindings)
     end
     return nil, ("no card notification on screen (%d listeners)"):format(#bindings)
 end

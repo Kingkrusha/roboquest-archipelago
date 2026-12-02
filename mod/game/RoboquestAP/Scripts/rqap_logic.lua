@@ -32,14 +32,15 @@ local DATA_LOG_WRENCH_WAIT = 5  -- seconds after a stopped pickup unlock in whic
 -- Ticks in a run a Random Item may fail to drop before it becomes Wrenches.
 Logic.ITEM_GIVE_UP_TRIES = 40
 Logic.FILLER_GIVE_UP_TRIES = 120
--- Traps (Dominic, 2026-11-30): only in a stage, not in its first seconds, and spaced out so several
--- don't lock the player down at once. They also fire in boss fights.
+-- Traps fire in boss fights too (Dominic, 2026-11-30).
 -- Filler that couldn't be given at once is retried in a stage every few seconds; after this many tries it
 -- is dropped (a card becomes Wrenches: the game lists no missing Enemy Card until enemies are met).
 Logic.PENDING_RETRY_SECONDS = 5
 Logic.PENDING_GIVE_UP_TRIES = 120
-Logic.TRAP_SETTLE_SECONDS = 8
-Logic.TRAP_SPACING_SECONDS = 10
+-- Dominic (test 27): traps fire at once, also while a data log popup is open, and a trap received at
+-- the basecamp is ignored. A trap can't be applied while a stage is loading, so it waits for the stage.
+Logic.TRAP_SETTLE_SECONDS = 0
+Logic.TRAP_SPACING_SECONDS = 0
 Logic.TRAP_DURATION = 5
 
 local function invert(map)
@@ -573,6 +574,7 @@ end
 
 function Logic:set_items(item_ids)
     self.items_known = true
+    local known = math.max(#self.items, self.rqap.get("items_applied") or 0)
     self.items = {}
     self.counts = {}
     for index, id in ipairs(item_ids) do
@@ -583,6 +585,20 @@ function Logic:set_items(item_ids)
         end
         self.items[index] = name
         self.counts[name] = (self.counts[name] or 0) + 1
+    end
+    -- A trap that arrives while the player is at the basecamp is ignored (Dominic, test 27).
+    if self.trap and self.game.at_basecamp and self.game.at_basecamp() then
+        local ignored = self.rqap.get("ignored_traps") or {}
+        local changed = false
+        for index = known + 1, #self.items do
+            if self.trap[self.items[index]] then
+                ignored[tostring(index)] = true
+                changed = true
+            end
+        end
+        if changed then
+            self.rqap.set("ignored_traps", ignored)
+        end
     end
 end
 
@@ -900,6 +916,9 @@ end
 -- bought at the basecamp to it; the ones received from Archipelago are applied the same way.
 -- EXPERIMENTAL: assumes CreateMetaReward(row, false) applies an upgrade the way the board does.
 function Logic:on_stage_start(first_of_run)
+    if self.game.remove_camp_popups then
+        self.game.remove_camp_popups() -- the in-game screen has its own
+    end
     if first_of_run then
         self:log("Run started")
         self.ranked_levels = {}
@@ -1008,9 +1027,13 @@ function Logic:apply_one_shot_items()
             end
         end
         if self.trap[name] then
-            -- Traps go to their own queue, so one waiting for its moment holds nothing else up.
-            self.pending_traps[#self.pending_traps + 1] = name
-            self.rqap.set("pending_traps", self.pending_traps)
+            if (self.rqap.get("ignored_traps") or {})[tostring(applied + 1)] then
+                self:log(name .. " ignored: it arrived while at the basecamp")
+            else
+                -- Traps go to their own queue, so one waiting for a stage holds nothing else up.
+                self.pending_traps[#self.pending_traps + 1] = name
+                self.rqap.set("pending_traps", self.pending_traps)
+            end
         end
         if self.filler[name] then
             if self:apply_filler(name) then
@@ -1077,8 +1100,7 @@ function Logic:apply_pending_filler()
     self.rqap.set("pending_filler", kept)
 end
 
--- Fires the queued traps: only in a stage (at the basecamp they wait for the run, a Corrupted Item Trap
--- too, Dominic 2026-11-30), not in its first seconds, and one at a time, spaced out.
+-- Fires the queued traps once a stage has started (one received at the basecamp never gets here).
 function Logic:apply_pending_traps()
     local name = self.pending_traps[1]
     if not name then
@@ -1087,11 +1109,6 @@ function Logic:apply_pending_traps()
     local now = self.now or 0
     if not (self.game.in_run() and self.stage_upgrades) or now < (self.stage_started_at or 0) + Logic.TRAP_SETTLE_SECONDS
         or now < (self.next_trap_at or 0) then
-        return
-    end
-    if self.game.is_paused and self.game.is_paused() then
-        -- Test 25: a Blind Trap during a data log's popup only showed once it was closed.
-        self.next_trap_at = now + 1
         return
     end
     if not self:apply_trap(name, self.trap[name]) then
