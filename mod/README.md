@@ -354,6 +354,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   (`WidgetBlueprintLibrary:Create`, `AddToViewport(60)`), removed at the next stage start. A card is given there only
   if the card displayer copy shows up among the card listeners; a Data Log is given and the unlock text copy's
   `OnUnlockedStory` is called directly. Logged as "Basecamp popups: ...". UNCONFIRMED in game.
+- Named cards and Data Logs (Dominic, 2026-12-02, "items and checks"): every card and Data Log is its own item
+  ("Hornet Bow Card", "Data Log: The Punisher") and every card its own check with the same name (Buddy Bot's weapon
+  card has none: his pickup is swapped). Names from DT_Weapons / DT_Enemy / DT_StoryCapsule, in
+  `apworld/roboquest/compendium.py`. A received card is given with `grant_card` and sends its own check, since it
+  can't be found any more; one the player already has only sends the check. Weapon cards of LootLevel 2 weapons are
+  Act 2 checks; an enemy card needs a stage from its DT_EnemyBoard lists (Road_1 needs both Road and Ruins until it
+  is known which). This replaces the counted card checks and the "received cards don't count" rule below.
 - Cards (Dominic, 2026-11-30): only cards found in the game count for the card checks (`record_card` is called
   from `on_card` only); a received card is logged "not counted for the card checks". A received card can't be
   found any more, so with Card Filler on the seed has 40 + 40 card checks (slot data `weapon_card_checks`,

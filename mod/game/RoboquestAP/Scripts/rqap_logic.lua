@@ -127,6 +127,28 @@ function Logic.new(rqap, game, ids, names)
     for _, name in ipairs(ids.PICKUP_FILLER) do
         self.filler[name] = true
     end
+    -- Named items (Dominic, 2026-12-02): every card and Data Log is its own item.
+    self.named = {} -- item name -> { kind = "card" | "log", row =, category = }
+    for row, name in pairs(ids.DATA_LOG_ITEM or {}) do
+        self.named[name] = { kind = "log", row = row }
+    end
+    for row, name in pairs(ids.WEAPON_CARD or {}) do
+        self.named[name] = { kind = "card", row = row, category = names.COMPENDIUM.Weapons }
+    end
+    for row, name in pairs(ids.ENEMY_CARD or {}) do
+        self.named[name] = { kind = "card", row = row, category = names.COMPENDIUM.Enemies }
+    end
+    for name in pairs(self.named) do
+        self.filler[name] = true
+    end
+    -- Card row -> its check (Buddy Bot's weapon card has none).
+    self.card_location = { [names.COMPENDIUM.Weapons] = {}, [names.COMPENDIUM.Enemies] = {} }
+    for _, row in ipairs(ids.WEAPON_CARD_CHECK_ROWS or {}) do
+        self.card_location[names.COMPENDIUM.Weapons][row] = ids.WEAPON_CARD[row]
+    end
+    for row, name in pairs(ids.ENEMY_CARD or {}) do
+        self.card_location[names.COMPENDIUM.Enemies][row] = name
+    end
     self.trap = {}
     for _, name in ipairs(ids.TRAPS or {}) do
         self.trap[name] = names.TRAP[name]
@@ -998,7 +1020,7 @@ function Logic:show_pending_splashes()
 end
 
 -- Filler that can be given at the basecamp when its splash can be seen there (Dominic, test 22).
-Logic.CAMP_FILLER_SPLASH = { ["Data Log"] = "story", ["Weapon Card"] = "card", ["Enemy Card"] = "card" }
+Logic.CAMP_FILLER_SPLASH = { log = "story", card = "card" }
 
 function Logic:apply_one_shot_items()
     -- Once a stage has started: what arrives before that waits for the start of the next run, except
@@ -1013,7 +1035,8 @@ function Logic:apply_one_shot_items()
     while applied < #self.items do
         local name = self.items[applied + 1]
         if at_camp and self.filler[name] then
-            local kind = Logic.CAMP_FILLER_SPLASH[name]
+            local named = self.named[name]
+            local kind = named and Logic.CAMP_FILLER_SPLASH[named.kind]
             local ready, why = false, "it is given in a run"
             if kind and self.game.splash_ready then
                 ready, why = self.game.splash_ready(kind)
@@ -1088,8 +1111,8 @@ function Logic:apply_pending_filler()
             entry.tries = entry.tries + 1
             if entry.tries < Logic.PENDING_GIVE_UP_TRIES then
                 kept[#kept + 1] = entry
-            elseif entry.name == "Weapon Card" or entry.name == "Enemy Card" then
-                self:log("No missing " .. entry.name .. " found after " .. entry.tries .. " tries; giving Wrenches instead")
+            elseif self.named[entry.name] and self.named[entry.name].kind == "card" then
+                self:log("Could not give " .. entry.name .. " after " .. entry.tries .. " tries; giving Wrenches instead")
                 self:apply_filler("Wrench")
             else
                 self:log("Giving up on " .. entry.name .. " after " .. entry.tries .. " tries")
@@ -1185,38 +1208,32 @@ function Logic:apply_filler(name)
             return self:apply_filler("Wrench")
         end
         return false
-    elseif name == "Weapon Card" or name == "Enemy Card" then
-        return self:apply_card(name)
-    elseif name == "Data Log" then
-        -- Any log the player doesn't have. Its pickup is still in the world and still the check, so the
-        -- row is remembered (on_story): finding it later counts, a replay at the basecamp doesn't.
-        local candidates = {}
-        for _, row in ipairs(sorted_keys(self.ids.DATA_LOG)) do
-            if not game.is_story_unlocked(row) then
-                candidates[#candidates + 1] = row
-            end
-        end
-        if #candidates == 0 then
-            return self:apply_filler("Wrench") -- every log is unlocked
-        end
-        local row = candidates[self.random(#candidates)]
-        for _, wanted in ipairs(game.preferred_log_rows and game.preferred_log_rows() or {}) do
-            if self.ids.DATA_LOG[wanted] and not game.is_story_unlocked(wanted) then
-                row = wanted -- a test asked for this one
-                break
-            end
-        end
-        if self:grant(function() return game.unlock_story(row) end) then
-            self.awarded_logs[row] = true
-            self.rqap.set("awarded_logs", self.awarded_logs)
-            self:log("Data Log item unlocks " .. row .. (self.rqap.is_checked(self.ids.LOCATIONS[self.ids.DATA_LOG[row] or ""] or -1)
-                and " (its pickup was already found)" or ""))
-            self:notify("Archipelago: a data log")
-            return true
-        end
-        return false
+    elseif self.named[name] and self.named[name].kind == "card" then
+        return self:apply_card(name, self.named[name])
+    elseif self.named[name] and self.named[name].kind == "log" then
+        return self:apply_data_log(name, self.named[name].row)
     end
     return true
+end
+
+-- A "Data Log: <title>" item unlocks that log. Its pickup is still in the world and still the check, so
+-- the row is remembered (on_story): finding it later counts, a replay at the basecamp doesn't.
+function Logic:apply_data_log(name, row)
+    local game = self.game
+    self.awarded_logs[row] = true
+    self.rqap.set("awarded_logs", self.awarded_logs)
+    if game.is_story_unlocked(row) then
+        self:log(name .. ": " .. row .. " is already unlocked")
+        self:notify("Archipelago: " .. name)
+        return true
+    end
+    if self:grant(function() return game.unlock_story(row) end) then
+        self:log(name .. " unlocks " .. row .. (self.rqap.is_checked(self.ids.LOCATIONS[self.ids.DATA_LOG[row] or ""] or -1)
+            and " (its pickup was already found)" or ""))
+        self:notify("Archipelago: " .. name)
+        return true
+    end
+    return false
 end
 
 -- Locations ----------------------------------------------------------------------------------------
@@ -1334,9 +1351,6 @@ end
 function Logic:on_weapon_card(row, source)
     if self.granting or not row or row == "" or row == "None" then
         return
-    end
-    if (self.rqap.get("received_weapon_cards") or {})[row] then
-        return -- given by the mod: received cards don't count (Dominic, 2026-11-30)
     end
     if (self.rqap.get("weapon_cards") or {})[row] then
         return
@@ -1663,24 +1677,8 @@ function Logic:process_achievement(game_id)
     end
 end
 
--- How many card checks of a kind the seed has (fewer with Card Filler on; older seeds: the full count).
-function Logic:card_check_count(kind)
-    if kind == "weapon" then
-        return self:option("weapon_card_checks", self.ids.WEAPON_CARD_COUNT)
-    end
-    return self:option("enemy_card_checks", self.ids.ENEMY_CARD_COUNT)
-end
-
--- Cards found in the game (not received from Archipelago), which count for the card checks.
-function Logic:found_card_count(kind)
-    local count = 0
-    for _ in pairs(self.rqap.get(kind .. "_cards") or {}) do
-        count = count + 1
-    end
-    return count
-end
-
--- A card found in the game: it counts for the card checks. Received cards don't (Dominic, 2026-11-30).
+-- A card in the compendium, found or received: with Card Checks on, its own check (Dominic, 2026-12-02:
+-- every card is its own check; a received card can't be found any more, so it sends its check too).
 function Logic:record_card(card, category)
     local kind
     if category == self.names.COMPENDIUM.Weapons then
@@ -1691,22 +1689,18 @@ function Logic:record_card(card, category)
         return
     end
     local cards = self.rqap.get(kind .. "_cards") or {}
-    if cards[card] then
-        return
+    if not cards[card] then
+        cards[card] = true
+        self.rqap.set(kind .. "_cards", cards)
     end
-    cards[card] = true
-    self.rqap.set(kind .. "_cards", cards)
     if self:option("card_checks", 0) == 0 then
-        return -- test 17: Enemy Card checks were sent with the card checks off
+        return -- test 17: card checks were sent with the card checks off
     end
-    local count = 0
-    for _ in pairs(cards) do
-        count = count + 1
-    end
-    local cap = self:card_check_count(kind)
-    local prefix = kind == "weapon" and "Weapon Card " or "Enemy Card "
-    for i = 1, math.min(count, cap) do
-        self:check(prefix .. i)
+    local location = self.card_location[category][card]
+    if location then
+        self:check(location)
+    else
+        self:log_once("no_card_check_" .. tostring(card), "The card " .. tostring(card) .. " has no check")
     end
 end
 
@@ -1740,71 +1734,26 @@ function Logic:on_boss_card(card)
     end
 end
 
--- A Weapon Card or Enemy Card from Archipelago: a random card the compendium is missing, never a boss's
--- card (those are the boss checks' drops). Wrenches when every card is unlocked.
-function Logic:apply_card(name)
+-- A "<name> Card" item: unlocks that card, with the game's card notification, and sends its check.
+function Logic:apply_card(name, card)
     local game = self.game
-    local category = name == "Weapon Card" and self.names.COMPENDIUM.Weapons or self.names.COMPENDIUM.Enemies
-    local missing = game.missing_cards(category)
-    if missing == nil or #missing == 0 then
-        -- Test 20: the game once answered with no missing cards at a data log pickup while cards were
-        -- still missing, and the card became Wrenches. Test 21: at a run's start it answered empty for
-        -- 11 s, test 24 a minute: the list seems to hold only enemies already met. Asked again later
-        -- (apply_pending_filler); Wrenches only after that gives up.
-        return false
+    local owned = game.card_owned and game.card_owned(card.row, card.category)
+    if owned then
+        self:log(name .. ": " .. card.row .. " is already unlocked")
+        self:record_card(card.row, card.category)
+        self:notify("Archipelago: " .. name)
+        return true
     end
-    local candidates = {}
-    for _, row in ipairs(missing) do
-        if not self.names.BOSS_CARD[row] then
-            candidates[#candidates + 1] = row
-        end
-    end
-    if #candidates == 0 then
-        self:log("Every " .. name .. " is unlocked; giving Wrenches instead")
-        return self:apply_filler("Wrench")
-    end
-    -- A received card can't be found any more: keep enough missing cards for the card checks still open.
-    -- The apworld caps the card items so this should rarely hold one back (the enemy list may be short at
-    -- first, test 24); it waits and is retried, Wrenches only after the long wait.
-    if self:option("card_checks", 0) ~= 0 then
-        local kind = category == self.names.COMPENDIUM.Weapons and "weapon" or "enemy"
-        local needed = self:card_check_count(kind) - self:found_card_count(kind)
-        if #missing - 1 < needed then
-            self:log_once("card_reserve_" .. kind, ("%s held back: %d missing cards, %d still needed for the checks")
-                :format(name, #missing, needed))
-            return false
-        end
-    end
-    table.sort(candidates)
-    local row = candidates[self.random(#candidates)]
-    if category == self.names.COMPENDIUM.Weapons then
-        -- Recorded before the grant: the weapon widget's listener and the save scan must not take it
-        -- for a card the player earned.
-        local received = self.rqap.get("received_weapon_cards") or {}
-        received[row] = true
-        self.rqap.set("received_weapon_cards", received)
-    end
-    if self:grant(function() return game.grant_card(row, category) end) then
-        self.card_failures = 0
+    if self:grant(function() return game.grant_card(card.row, card.category) end) then
         local shown, why = true, nil
         if game.splash_ready then
             shown, why = game.splash_ready("card")
         end
-        self:log("Received " .. name .. " unlocks " .. row .. " (not counted for the card checks); card notification "
+        self:log(name .. " unlocks " .. card.row .. "; card notification "
             .. (shown and "can show" or ("may not show: " .. tostring(why))))
+        self:record_card(card.row, card.category)
         self:notify("Archipelago: " .. name)
         return true
-    end
-    if category == self.names.COMPENDIUM.Weapons then
-        local received = self.rqap.get("received_weapon_cards") or {}
-        received[row] = nil
-        self.rqap.set("received_weapon_cards", received)
-    end
-    self.card_failures = (self.card_failures or 0) + 1
-    if self.card_failures >= Logic.ITEM_GIVE_UP_TRIES then
-        self.card_failures = 0
-        self:log("Could not unlock a " .. name .. "; giving Wrenches instead")
-        return self:apply_filler("Wrench")
     end
     return false
 end

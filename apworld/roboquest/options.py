@@ -85,8 +85,8 @@ class RandomItemFiller(DefaultOnToggle):
 
 class DataLogFiller(DefaultOnToggle):
     """
-    Data Logs are filler items. Each unlocks a data log you don't have yet; its pickup stays in the world
-    while it is still a check.
+    Data Logs are filler items, each a named log ("Data Log: The Punisher") that is in the pool at most once.
+    Receiving one unlocks that log; its pickup stays in the world while it is still a check.
     """
 
     display_name = "Data Log Filler"
@@ -196,7 +196,7 @@ class GrindAchievements(Toggle):
 
 
 class DataLogChecks(Toggle):
-    """Finding data logs is a check (counted, in any order)."""
+    """Picking up each data log is a check, named by the log's title ("Data Log: The Punisher")."""
 
     display_name = "Data Log Checks"
     default = 1
@@ -204,8 +204,9 @@ class DataLogChecks(Toggle):
 
 class CardChecks(Toggle):
     """
-    Finding weapon and enemy compendium cards in the game is a check (counted, in any order): 80 Weapon Card
-    and 60 Enemy Card checks, or 40 of each with Card Filler on. Cards received from Card Filler don't count.
+    Every compendium card is a check, named after its weapon or enemy ("Hornet Bow Card", "Scout Pawn Card"):
+    83 weapon cards (Buddy Bot's can't be earned) and 95 enemy cards. A weapon's card is earned by kills with
+    it, so weapons that only drop from Act 2 on are Act 2 checks; an enemy's card needs a stage it appears in.
     """
 
     display_name = "Card Checks"
@@ -295,11 +296,10 @@ class CardMultiplier(Range):
 
 class CardFiller(Toggle):
     """
-    Weapon Cards and Enemy Cards are filler items. Each one unlocks a
-    compendium card you don't have yet (never a boss's card: those drop in the boss fights). Cards come faster
-    in the game as set by Card Multiplier. Only cards found in the game count for the card checks, and a
-    received card can't be found any more, so with Card Checks on there are 40 Weapon Card and 40 Enemy
-    Card checks instead of 80 and 60, and only as many card items as leave enough cards to find.
+    Compendium cards are filler items, each a named card ("Hornet Bow Card", "Scout Pawn Card") that is in the
+    pool at most once, never a boss's card (those drop in the boss fights). Receiving one unlocks that card; with
+    Card Checks on it also sends that card's check, since the card can't be found any more. Cards come faster in
+    the game as set by Card Multiplier.
     """
 
     display_name = "Card Filler"

@@ -205,7 +205,16 @@ function fakes.game()
         for row in pairs(game.granted_cards[category] or {}) do owned[row] = true end
         return owned
     end
+    function game.card_owned(row, category)
+        if game.cards_unknown then
+            return nil
+        end
+        return game.cards[row] == true
+    end
     function game.grant_card(row, category)
+        if game.cards_unknown then
+            return false
+        end
         game.card_category = category
         game.cards[row] = true
         game.granted_cards[category][row] = true

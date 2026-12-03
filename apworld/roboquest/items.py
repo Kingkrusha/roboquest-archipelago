@@ -14,7 +14,12 @@ ITEM_NAME_TO_ID = data.ITEM_NAME_TO_ID
 PROGRESSION_ITEMS = {
     data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS, *data.QUEST_ITEMS,
 }
-FILLER_ITEMS = set(data.COMPENDIUM_FILLER) | set(data.PICKUP_FILLER)
+WEAPON_CARD_ITEMS = tuple(data.weapon_card_name(row) for row in data.WEAPONS)
+ENEMY_CARD_ITEMS = tuple(data.enemy_card_name(row) for row in data.ENEMY_CARD_ITEM_ROWS)
+DATA_LOG_ITEMS = tuple(data.data_log_item_name(row) for row in data.DATA_LOG_ROWS)
+# What each filler kind that stands for many named items becomes (each name at most once per seed).
+NAMED_FILLER = {"Data Log": DATA_LOG_ITEMS, "Weapon Card": WEAPON_CARD_ITEMS, "Enemy Card": ENEMY_CARD_ITEMS}
+FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS) | set(DATA_LOG_ITEMS)
 
 ITEM_NAME_GROUPS = {
     "Power Crystals": {data.POWER_CRYSTAL},
@@ -26,6 +31,9 @@ ITEM_NAME_GROUPS = {
     "Special Weapons": set(data.SPECIAL_WEAPONS),
     "Quest Items": set(data.QUEST_ITEMS),
     "Traps": set(data.TRAPS),
+    "Weapon Cards": set(WEAPON_CARD_ITEMS),
+    "Enemy Cards": set(ENEMY_CARD_ITEMS),
+    "Data Logs": set(DATA_LOG_ITEMS),
 }
 
 
@@ -74,6 +82,9 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if name in {needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs}:
         # A quest item's pickup is behind it (Buddy Bot: the Swim Trunks).
         return ItemClassification.progression | ItemClassification.useful
+    if name in data.SPECIAL_WEAPON_CARD_NEEDS.values() and world.options.card_checks:
+        # The weapon's card is earned by kills with it.
+        return ItemClassification.progression | ItemClassification.useful
     if name == "Buddy Bot" and world.options.misc_achievements:
         # "Finish with Buddybot" needs it.
         return ItemClassification.progression | ItemClassification.useful
@@ -103,31 +114,16 @@ def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
     return pool or ("Wrench",)  # every filler type off: Wrenches
 
 
-def card_item_caps(world: RoboquestWorld) -> dict[str, int]:
-    # A received card can't be found any more, so the card items leave enough cards to find for every
-    # card check (and never more than the game has to give).
-    weapon_checks = enemy_checks = 0
-    if world.options.card_checks:
-        from .locations import card_check_counts
-
-        weapon_checks, enemy_checks = card_check_counts(world)
-    return {
-        "Weapon Card": max(0, data.WEAPON_CARD_TOTAL - weapon_checks),
-        "Enemy Card": max(0, data.ENEMY_CARD_TOTAL - data.BOSS_CARD_COUNT - enemy_checks),
-    }
-
-
-def cap_card_items(world: RoboquestWorld, names: list[str]) -> list[str]:
-    caps = card_item_caps(world)
-    others = [name for name in filler_pool(world) if name not in data.CARD_FILLER] or ["Wrench"]
-    counts = {name: 0 for name in caps}
+def named_filler(world: RoboquestWorld, kinds: list[str]) -> list[str]:
+    # Each Data Log and card kind becomes a named item not used yet; once a kind runs out, another
+    # filler kind takes its place.
+    left = {kind: world.random.sample(names, len(names)) for kind, names in NAMED_FILLER.items()}
+    others = [kind for kind in filler_pool(world) if kind not in NAMED_FILLER] or ["Wrench"]
     result = []
-    for name in names:
-        if name in caps:
-            counts[name] += 1
-            if counts[name] > caps[name]:
-                name = world.random.choice(others)
-        result.append(name)
+    for kind in kinds:
+        if kind in left:
+            kind = left[kind].pop() if left[kind] else world.random.choice(others)
+        result.append(kind)
     return result
 
 
@@ -151,7 +147,14 @@ def trap_names(world: RoboquestWorld, filler_count: int) -> list[str]:
 
 
 def get_random_filler_item_name(world: RoboquestWorld) -> str:
+    # A kind, which create_all_items turns into a named item where it stands for many.
     return world.random.choice(filler_pool(world))
+
+
+def extra_filler_item_name(world: RoboquestWorld) -> str:
+    # For filler asked for outside create_all_items: one that can repeat.
+    kinds = [kind for kind in filler_pool(world) if kind not in NAMED_FILLER]
+    return world.random.choice(kinds) if kinds else world.random.choice(DATA_LOG_ITEMS + WEAPON_CARD_ITEMS)
 
 
 def create_all_items(world: RoboquestWorld) -> None:
@@ -182,7 +185,7 @@ def create_all_items(world: RoboquestWorld) -> None:
     filler_count = unfilled - len(itempool)
     traps = trap_names(world, filler_count)
     itempool += [world.create_item(name) for name in traps]
-    filler = cap_card_items(world, [world.get_filler_item_name() for _ in range(filler_count - len(traps))])
+    filler = named_filler(world, [get_random_filler_item_name(world) for _ in range(filler_count - len(traps))])
     itempool += [world.create_item(name) for name in filler]
 
     world.multiworld.itempool += itempool

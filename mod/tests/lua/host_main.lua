@@ -75,7 +75,7 @@ assert(RQAP.get("seen").rewards["8"], "save snapshot kept in the profile")
 
 -- Story unlocks pass an FName.
 hooks["/Script/RoboQuest.APlayerController:UnlockStory"](nil, param(FName("Slim_Ruins_01")))
-assert(RQAP.is_checked(ids.LOCATIONS["Data Log: Slim (Ruins 1)"]), "data log check recorded")
+assert(RQAP.is_checked(ids.LOCATIONS["Data Log: Genius Investment"]), "data log check recorded")
 
 -- Console: set the connection; config.json is written by the native side.
 commands.ap_connect("ap_connect localhost:1 Tester", { "localhost:1", "Tester" }, nil)

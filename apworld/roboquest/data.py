@@ -17,6 +17,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
+try:
+    from .compendium import DATA_LOG_TITLES, ENEMIES, WEAPONS
+except ImportError:  # loaded on its own (mod/tools/gen_lua_data.py)
+    from compendium import DATA_LOG_TITLES, ENEMIES, WEAPONS
+
 GAME_NAME = "Roboquest"
 BASE_ID = 0x5251_0000  # "RQ"
 
@@ -249,6 +254,8 @@ LATE_LOCATIONS = (
     "Quest: Dead Cell Collector",
 )
 
+# Filler kinds that stand for one of many named items (Dominic, 2026-12-02: every card and Data Log is its
+# own item): "Data Log" becomes a "Data Log: <title>" not in the pool yet, the cards a "<name> Card".
 CARD_FILLER = ("Weapon Card", "Enemy Card")
 COMPENDIUM_FILLER = ("Data Log",) + CARD_FILLER
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
@@ -340,8 +347,12 @@ _DATA_LOG_PLACE_TO_REGION = {
 
 
 def data_log_location_name(row: str) -> str:
-    speaker, place, number = row.split("_")
-    return f"Data Log: {speaker} ({place} {int(number)})"
+    # The title the compendium shows (Dominic, 2026-12-02). The item has the same name.
+    return f"Data Log: {DATA_LOG_TITLES[row]}"
+
+
+def data_log_item_name(row: str) -> str:
+    return data_log_location_name(row)
 
 
 def data_log_region(row: str) -> str:
@@ -431,19 +442,47 @@ ENDLESS_ACHIEVEMENTS = (
 )
 # ENDLESS_UNLOCK is not a check: it would fire when the Endless Mode item arrives.
 
-# Count-based card checks: "Weapon Card 3" is the third weapon card found, in any order (like RoR2's
-# item pickups). The game has about 95 weapons and 60 enemy types plus elites and bosses; the caps stay
-# safely below those totals.
-WEAPON_CARD_COUNT = 80
-ENEMY_CARD_COUNT = 60
-# Cards in the game (DT_Weapons bIsInCompendium, DT_Enemy bInCompendium; 10 of the enemies are bosses,
-# whose cards are never filler). A received card is one that can't be found any more and doesn't count
-# for the card checks (Dominic, 2026-11-30), so with Card Filler on there are fewer card checks and fewer
-# card items, leaving enough cards to find for every check.
-WEAPON_CARD_TOTAL = 84
-ENEMY_CARD_TOTAL = 95
-BOSS_CARD_COUNT = 10
-CARD_CHECKS_WITH_FILLER = 40
+# Compendium cards (Dominic, 2026-12-02): every card is its own item and its own check, both named
+# "<name> Card". A card received before it is found can't be found any more, so the mod sends its check
+# when it arrives.
+def weapon_card_name(row: str) -> str:
+    return f"{WEAPONS[row][0]} Card"
+
+
+def enemy_card_name(row: str) -> str:
+    return f"{ENEMIES[row][0]} Card"
+
+
+# Buddy Bot's weapon card can't be earned: picking him up swaps him for another weapon (Dominic's rule).
+WEAPON_CARD_CHECK_ROWS = tuple(row for row in WEAPONS if row != "BuddyBot")
+# Weapons the game never drops, and the item each one needs (every class but Superbot starts with HandGun).
+SPECIAL_WEAPON_CARD_NEEDS = {"Shovel": "Shovel", "LaserSword": "Captain Mc Slice"}
+# A boss's card drops the first time it is beaten, which is the boss check; boss cards are never items.
+ENEMY_CARD_ITEM_ROWS = tuple(row for row, (_, boss, _) in ENEMIES.items() if not boss)
+# DT_Levels rows in the enemy lists -> stages of the world. Road_1 is the level the mod reports for the
+# Road (test 5), though the enemy lists never name the Ruins: UNCONFIRMED which of the two it is, so an
+# enemy listed there needs both.
+ENEMY_STAGE_ROWS = {
+    "Canyon": ("Canyon",),
+    "Canyon_Corrupt": ("Canyon Corrupted",),
+    "Oasis": ("Oasis",),
+    "Road_1": ("Road", "Ruins"),
+    "Mines": ("Quarry",),
+    "Quarry_Corrupt": ("Quarry Corrupted",),
+    "Ruins_Corrupt": ("Ruins Corrupted",),
+    "Fields": ("Fields",),
+    "Fields_Corrupt": ("Fields Corrupted",),
+    "Purification_Water_0": ("Water",),
+    "Purification_Water_1": ("Water",),
+    "Purification_Water_Corrupted": ("Water Corrupted",),
+    "Energy_Electrical": ("Electrical",),
+    "Electrical_Corrupt": ("Electrical Corrupted",),
+    "City": ("City",),
+    "BuggedCity": ("Bugged City",),
+    "Nasa": ("Nasa",),
+    "Moon": ("Moon",),
+}
+FINAL_BOSS_CARD = "Iris2"  # drops when the goal is beaten
 
 
 # ---------------------------------------------------------------------------
@@ -471,8 +510,12 @@ _items.block(500, [f"Basecamp: {n}" for n in BASECAMP_NPCS])
 _items.block(600, [ENDLESS_MODE])
 _items.block(700, list(SPECIAL_WEAPONS))
 _items.block(800, list(QUEST_ITEMS))
-_items.block(900, list(COMPENDIUM_FILLER) + list(PICKUP_FILLER))
+# 900-902 were the unnamed Data Log, Weapon Card and Enemy Card (before 2026-12-03).
+_items.block(903, list(PICKUP_FILLER))
 _items.block(1000, list(TRAPS))
+_items.block(1100, [weapon_card_name(row) for row in WEAPONS])
+_items.block(1200, [enemy_card_name(row) for row in ENEMIES])  # boss cards reserved, never items
+_items.block(1300, [data_log_item_name(row) for row in DATA_LOG_ROWS])
 ITEM_NAME_TO_ID = _items.table
 
 
@@ -529,9 +572,10 @@ _locations.block(1200, [a.name for a in MISC_ACHIEVEMENTS])
 _locations.block(1300, [a.name for a in GRIND_ACHIEVEMENTS])
 _locations.block(1400, [a.name for a in ENDLESS_ACHIEVEMENTS])
 _locations.block(2000, [data_log_location_name(row) for row in DATA_LOG_ROWS])
-_locations.block(2100, [f"Weapon Card {i + 1}" for i in range(WEAPON_CARD_COUNT)])
-_locations.block(2200, [f"Enemy Card {i + 1}" for i in range(ENEMY_CARD_COUNT)])
+# 2100-2299 were the counted card checks ("Weapon Card 1" ...) before 2026-12-03.
 _locations.block(2300, [f"Find {item}" for item in QUEST_ITEMS])
+_locations.block(2400, [weapon_card_name(row) for row in WEAPONS])  # BuddyBot's slot unused
+_locations.block(2500, [enemy_card_name(row) for row in ENEMIES])
 LOCATION_NAME_TO_ID = _locations.table
 
 # UNCONFIRMED: which level each key is found in (needs DT_Levels row values). Each key is placed in

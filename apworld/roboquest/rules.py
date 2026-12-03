@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rule_builder.rules import Has, HasAll, HasAllCounts, HasFromListUnique, Rule, True_
+from rule_builder.rules import And, CanReachRegion, Has, HasAll, HasAllCounts, HasFromListUnique, Or, Rule, True_
 
 from . import data
 from .items import class_item_name, classes_goal, crystals_goal, starting_class_name
@@ -63,6 +63,16 @@ def late_game_rule(world: RoboquestWorld) -> Rule:
     )
 
 
+def enemy_card_rule(stage_rows: tuple[str, ...]) -> Rule:
+    # Any one stage the enemy appears in (a DT_Levels row that may be one of two stages needs both).
+    options = []
+    for stage_row in stage_rows:
+        stages = data.ENEMY_STAGE_ROWS[stage_row]
+        reach = [CanReachRegion(stage) for stage in stages]
+        options.append(reach[0] if len(reach) == 1 else And(*reach))
+    return options[0] if len(options) == 1 else Or(*options)
+
+
 def set_all_location_rules(world: RoboquestWorld) -> None:
     can_beat_game = goal_rule(world)
     for achievement in enabled_achievements(world):
@@ -80,6 +90,15 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
         world.set_rule(world.get_location(f"Quest: {quest}"), Has(item))
         if item in data.QUEST_ITEM_REQUIRES:
             world.set_rule(world.get_location(f"Find {item}"), HasAll(*data.QUEST_ITEM_REQUIRES[item]))
+
+    if world.options.card_checks:
+        for row, item in data.SPECIAL_WEAPON_CARD_NEEDS.items():
+            world.set_rule(world.get_location(data.weapon_card_name(row)), Has(item))
+        for row, (_, _, stage_rows) in data.ENEMIES.items():
+            rule = enemy_card_rule(stage_rows)
+            if row == data.FINAL_BOSS_CARD:
+                rule = rule & can_beat_game
+            world.set_rule(world.get_location(data.enemy_card_name(row)), rule)
 
     if world.options.late_game_logic:
         for name in data.LATE_LOCATIONS:

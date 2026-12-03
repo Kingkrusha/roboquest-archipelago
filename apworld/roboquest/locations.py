@@ -20,6 +20,8 @@ LOCATION_NAME_GROUPS = {
     "Quest Items": {f"Find {item}" for item in data.QUEST_ITEMS},
     "Basecamp": set(data.AVAILABLE_PURCHASE_LOCATIONS),
     "Data Logs": {data.data_log_location_name(row) for row in data.DATA_LOG_ROWS},
+    "Weapon Cards": {data.weapon_card_name(row) for row in data.WEAPON_CARD_CHECK_ROWS},
+    "Enemy Cards": {data.enemy_card_name(row) for row in data.ENEMIES},
     "Achievements": {
         a.name
         for group in (
@@ -106,17 +108,12 @@ def create_optional_locations(world: RoboquestWorld) -> None:
             _add(world, data.data_log_region(row), [data.data_log_location_name(row)])
 
     if options.card_checks:
-        weapon_checks, enemy_checks = card_check_counts(world)
-        _add(world, "Canyon", [f"Weapon Card {i + 1}" for i in range(weapon_checks)])
-        _add(world, "Canyon", [f"Enemy Card {i + 1}" for i in range(enemy_checks)])
-
-
-def card_check_counts(world: RoboquestWorld) -> tuple[int, int]:
-    # Only cards found in the game count. With Card Filler on, received cards can't be found any more,
-    # so fewer checks (and items.py caps the card items).
-    if world.options.card_filler:
-        return data.CARD_CHECKS_WITH_FILLER, data.CARD_CHECKS_WITH_FILLER
-    return data.WEAPON_CARD_COUNT, data.ENEMY_CARD_COUNT
+        # A weapon's card is earned by kills with it, so it is where the weapon drops: LootLevel 2 weapons
+        # only from Act 2 on. An enemy's card needs one of the stages it appears in (rules.py).
+        for row in data.WEAPON_CARD_CHECK_ROWS:
+            region = data.ACT_2_START if data.WEAPONS[row][1] >= 2 else "Canyon"
+            _add(world, region, [data.weapon_card_name(row)])
+        _add(world, data.BASECAMP, [data.enemy_card_name(row) for row in data.ENEMIES])
 
 
 def create_events(world: RoboquestWorld) -> None:

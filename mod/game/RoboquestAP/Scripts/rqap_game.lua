@@ -707,6 +707,9 @@ local function card_owned(row, category)
     return has == true
 end
 
+-- Whether the player has a compendium card (nil when the game can't be asked).
+A.card_owned = card_owned
+
 -- Unlocks one compendium card the way a card pickup does, with the card's notification.
 -- OnLootCompendiumCard broadcasts the card notification itself, as for a pickup. Test 26: it may only
 -- work for enemy cards (weapon cards are never picked up), so for a weapon card that is still missing

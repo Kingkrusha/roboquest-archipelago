@@ -1,4 +1,5 @@
 from .. import data
+from ..items import FILLER_ITEMS
 from .bases import RoboquestTestBase
 
 
@@ -231,7 +232,7 @@ class TestAllFillerTraps(RoboquestTestBase):
         traps = [item for item in pool if item.name in data.TRAPS]
         self.assertTrue(traps)
         self.assertTrue(all(item.trap for item in traps))
-        self.assertFalse([item for item in pool if item.name in data.COMPENDIUM_FILLER + data.PICKUP_FILLER])
+        self.assertFalse([item for item in pool if item.name in FILLER_ITEMS])
         self.assertEqual(len(self.get_items_by_name("Blind Trap")), 0)
         # Nothing but filler was replaced.
         self.assertEqual(len(self.get_items_by_name(data.POWER_CRYSTAL)), data.POWER_CRYSTAL_COUNT)
@@ -243,7 +244,7 @@ class TestHalfFillerTraps(RoboquestTestBase):
     def test_half_of_the_filler(self) -> None:
         pool = [item for item in self.multiworld.itempool if item.player == self.player]
         traps = len([item for item in pool if item.name in data.TRAPS])
-        filler = len([item for item in pool if item.name in data.COMPENDIUM_FILLER + data.PICKUP_FILLER])
+        filler = len([item for item in pool if item.name in FILLER_ITEMS])
         self.assertEqual(traps, (traps + filler) // 2)
 
 

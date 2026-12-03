@@ -48,7 +48,7 @@ class RoboquestWorld(World):
         return items.create_item_with_correct_classification(self, name)
 
     def get_filler_item_name(self) -> str:
-        return items.get_random_filler_item_name(self)
+        return items.extra_filler_item_name(self)
 
     def fill_slot_data(self) -> Mapping[str, Any]:
         slot_data = self.options.as_dict(
@@ -88,8 +88,6 @@ class RoboquestWorld(World):
         }
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
-        # How many card checks the seed has (fewer with Card Filler on).
-        slot_data["weapon_card_checks"], slot_data["enemy_card_checks"] = locations.card_check_counts(self)
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

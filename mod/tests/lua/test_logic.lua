@@ -189,37 +189,18 @@ test("the starting class's spot is checked at the start", function()
     check(sent_names(rqap)["Class Unlock Spot: Commando"], "Commando spot")
 end)
 
-test("an empty answer for the missing cards is asked again, not taken for every card unlocked", function()
+test("a card the game can't give now is tried again, and becomes Wrenches after the long wait", function()
     local logic, rqap, game = setup({ card_filler = 1 })
-    local real = game.missing[1]
-    game.missing[1] = {}
-    receive(logic, rqap, { "Enemy Card" })
-    check_eq(game.wrenches or 0, 0, "no Wrenches yet")
-    game.missing[1] = real
+    game.cards_unknown = true
+    receive(logic, rqap, { "Scout Pawn Card" })
+    check(not game.cards.GunPawn, "not yet")
+    game.cards_unknown = false
     logic:tick(10)
-    check(game.cards.Drone, "the card once the game answers")
-end)
-
-test("an empty missing-card answer at a run's start (test 21: 11 s) doesn't turn the card into Wrenches", function()
-    local logic, rqap, game = setup({ card_filler = 1 })
-    local real = game.missing[1]
-    game.missing[1] = {}
-    receive(logic, rqap, { "Enemy Card", "Data Log" })
-    for t = 1, 60 do
-        logic:tick(10 + t * Logic.PENDING_RETRY_SECONDS)
-    end
-    check_eq(game.wrenches or 0, 0, "no Wrenches after five minutes")
-    game.missing[1] = real
-    logic:tick(1000)
-    check(game.cards.Drone, "the card once the game answers")
-end)
-
-test("a card the game can never give becomes Wrenches after the long wait", function()
-    local logic, rqap, game = setup({ card_filler = 1 })
-    game.missing[1] = {}
-    receive(logic, rqap, { "Enemy Card" })
+    check(game.cards.GunPawn, "given once the game can")
+    game.cards_unknown = true
+    receive(logic, rqap, { "Scout Pawn Card", "Hornet Bow Card" }, 20)
     for t = 1, Logic.PENDING_GIVE_UP_TRIES + 1 do
-        logic:tick(10 + t * Logic.PENDING_RETRY_SECONDS)
+        logic:tick(20 + t * Logic.PENDING_RETRY_SECONDS)
     end
     check(game.wrenches > 0, "Wrenches in the end")
     check_eq(#logic.pending_filler, 0, "not pending any more")
@@ -313,7 +294,7 @@ test("stage entry, boss, crystal, data log and quest checks", function()
     check(sent["Enter Quarry"], "stage entry")
     check(sent["Defeat the Quarry Boss"], "boss")
     check(sent["Quarry Corrupted Power Crystal"], "crystal")
-    check(sent["Data Log: Slim (Ruins 1)"], "data log")
+    check(sent["Data Log: Genius Investment"], "data log")
     check(sent["Quest: Snapshot Sam"], "quest")
     check_eq(#rqap.sent, 5, "nothing else")
 end)
@@ -442,16 +423,16 @@ test("achievements map through slot_data", function()
     check_eq(#rqap.sent, 1, "only enabled achievements")
 end)
 
-test("cards count up", function()
+test("every card is its own check", function()
     local logic, rqap = setup({ card_checks = 1 })
-    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
-    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
-    logic:on_card("Shotgun", names.COMPENDIUM.Weapons)
-    logic:on_card("Drone", names.COMPENDIUM.Enemies)
+    logic:on_card("LongBow", names.COMPENDIUM.Weapons)
+    logic:on_card("LongBow", names.COMPENDIUM.Weapons)
+    logic:on_card("GunPawn", names.COMPENDIUM.Enemies)
+    logic:on_card("BuddyBot", names.COMPENDIUM.Weapons)
     local sent = sent_names(rqap)
-    check(sent["Weapon Card 1"] and sent["Weapon Card 2"], "weapon cards")
-    check(not sent["Weapon Card 3"], "duplicates don't count")
-    check(sent["Enemy Card 1"], "enemy card")
+    check(sent["Hornet Bow Card"], "weapon card")
+    check(sent["Scout Pawn Card"], "enemy card")
+    check_eq(#rqap.sent, 2, "once each; Buddy Bot's card has no check")
 end)
 
 test("goal needs the required crystals", function()
@@ -649,11 +630,11 @@ test("one-shot items apply once, in a run", function()
     check_eq(game.item_rarities[1], 3, "the top roll is the highest rarity")
 end)
 
-test("data log filler unlocks a log; its pickup stays a check", function()
+test("a Data Log item unlocks that log; its pickup stays a check", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
-    receive(logic, rqap, { "Data Log" })
-    local row = next(game.stories)
-    check(row ~= nil, "a log is unlocked")
+    receive(logic, rqap, { "Data Log: The Punisher" })
+    local row = "Superbot_Canyon_01"
+    check(game.stories[row], "that log is unlocked")
     check_eq(#rqap.sent, 0, "awarding a log is not a check")
     -- The game replays unlocked logs at the basecamp.
     game.running = false
@@ -664,15 +645,15 @@ test("data log filler unlocks a log; its pickup stays a check", function()
     game.running = true
     logic:on_stage_start(false)
     logic:on_story(row)
-    check_eq(#rqap.sent, 1, "finding the pickup counts")
-    -- With every log unlocked the filler becomes Wrenches.
-    for log_row in pairs(ids.DATA_LOG) do
-        game.stories[log_row] = true
-    end
-    local wrenches = game.wrenches
-    receive(logic, rqap, { "Data Log", "Data Log" })
-    check(game.wrenches > wrenches, "wrenches instead")
+    check(sent_names(rqap)["Data Log: The Punisher"], "finding the pickup counts")
+    -- A log that is already unlocked gives nothing more.
+    game.stories.Slim_Ruins_01 = true
+    local wrenches = game.wrenches or 0
+    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" })
+    check_eq(game.wrenches or 0, wrenches, "nothing instead")
+    check(logic.awarded_logs.Slim_Ruins_01, "remembered as awarded")
 end)
+
 test("a data log pickup is a check and the log is taken back at the basecamp unless it was awarded", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     logic.settle_ticks = 0
@@ -682,7 +663,7 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     check_eq(logic:on_story("Slim_Ruins_01"), "block", "the game's unlock is stopped")
     logic:story_block_failed("Slim_Ruins_01") -- ... and when that did not work, the log is taken back
     logic:tick(0)
-    check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is a check")
+    check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is a check")
     check(game.stories["Slim_Ruins_01"], "not reset during the stage (test 10 crashed 18 s after a reset)")
     check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its splash is hidden")
     -- Logs unlocked again by the reset don't show their splashes.
@@ -695,7 +676,7 @@ test("a data log pickup is a check and the log is taken back at the basecamp unl
     -- An awarded log stays through a reset.
     game.running = true
     logic:on_stage_start(true)
-    receive(logic, rqap, { "Data Log" })
+    receive(logic, rqap, { "Data Log: The Punisher" })
     local row = next(game.stories)
     check(row, "the log was awarded")
     game.stories["Slim_Ruins_01"] = true
@@ -749,9 +730,9 @@ test("a data log pickup's unlock is stopped in a run only, and not for a log tha
     logic:on_stage_start(false)
     check_eq(logic:on_story("Slim_Ruins_01"), "block", "stopped in a run")
     logic:tick(0)
-    check(sent_names(rqap)["Data Log: Slim (Ruins 1)"], "the pickup is still a check")
+    check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is still a check")
     check(not logic.revoke_stories["Slim_Ruins_01"], "nothing to take back when it was stopped")
-    receive(logic, rqap, { "Data Log" })
+    receive(logic, rqap, { "Data Log: The Punisher" })
     local row
     for story in pairs(game.stories) do
         row = story
@@ -765,14 +746,6 @@ test("a data log pickup's unlock is stopped in a run only, and not for a log tha
     local logic3 = setup({ data_log_checks = 0 })
     logic3.game.running = true
     check(logic3:on_story("Slim_Ruins_01") ~= "block", "left alone when data log checks are off")
-end)
-
-test("a Data Log item can be pointed at a row for testing", function()
-    local logic, rqap, game = setup({ data_log_checks = 1 })
-    game.preferred_log_rows = function() return { "Not_A_Log", "Superbot_Canyon_01" } end
-    receive(logic, rqap, { "Data Log" })
-    check(game.stories["Superbot_Canyon_01"], "the wanted log was unlocked")
-    check(logic.awarded_logs["Superbot_Canyon_01"], "and remembered as awarded")
 end)
 
 test("a stopped data log unlock hides its splash, which carries the row None", function()
@@ -792,7 +765,7 @@ test("a data log pickup goes once its check is done, unless the log was sent fro
     check(logic:story_pickup_unwanted("Slim_Ruins_01"), "gone after the pickup")
     check(not logic:story_pickup_unwanted("Not_A_Log"), "unknown rows are left alone")
     -- A log sent from Archipelago keeps its pickup until the pickup is found.
-    receive(logic, rqap, { "Data Log" })
+    receive(logic, rqap, { "Data Log: The Punisher" })
     local row
     for story in pairs(game.stories) do
         if story ~= "Slim_Ruins_01" then
@@ -1080,84 +1053,61 @@ end)
 
 test("a found card's notification is hidden only while it is a check", function()
     local logic = setup({ card_checks = 1 })
-    check_eq(logic:on_card("Pistol", names.COMPENDIUM.Weapons), "hide", "found card with card checks on")
+    check_eq(logic:on_card("LongBow", names.COMPENDIUM.Weapons), "hide", "found card with card checks on")
     local plain = setup()
-    check_eq(plain:on_card("Pistol", names.COMPENDIUM.Weapons), "show", "card checks off")
+    check_eq(plain:on_card("LongBow", names.COMPENDIUM.Weapons), "show", "card checks off")
     logic.granting = true
-    check_eq(logic:on_card("Shotgun", names.COMPENDIUM.Weapons), "show", "a card the mod gives")
+    check_eq(logic:on_card("Foil", names.COMPENDIUM.Weapons), "show", "a card the mod gives")
 end)
 
 test("card checks are not sent while they are off", function()
-    local logic, rqap = setup()
-    logic:on_card("Pistol", names.COMPENDIUM.Weapons)
-    check(not sent_names(rqap)["Weapon Card 1"], "not sent")
-end)
-
-test("a received card unlocks a missing card, never a boss's, and doesn't count for the card checks", function()
-    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, enemy_card_checks = 1 })
-    receive(logic, rqap, { "Enemy Card" })
-    check(game.cards.Drone, "the missing enemy card")
-    check(not game.cards.Mole, "not the boss card")
-    check(not sent_names(rqap)["Enemy Card 1"], "received cards don't count (Dominic, 2026-11-30)")
-    logic:on_card("Mole", names.COMPENDIUM.Enemies)
-    check(sent_names(rqap)["Enemy Card 1"], "a found one does")
-    receive(logic, rqap, { "Enemy Card", "Enemy Card" })
-    check(game.wrenches > 0, "Wrenches once every other card is unlocked")
-end)
-
-test("a received card keeps enough missing cards for the card checks still open", function()
-    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, enemy_card_checks = 2 })
-    receive(logic, rqap, { "Enemy Card" })
-    check(not game.cards.Drone, "held back: both missing cards are needed for the checks")
-    check_eq(#logic.pending_filler, 1, "waits")
-end)
-
-test("a received card waits while the game can't be asked", function()
     local logic, rqap, game = setup({ card_filler = 1 })
-    game.cards_unknown = true
-    receive(logic, rqap, { "Weapon Card" })
-    check(not next(game.cards), "nothing yet")
-    game.cards_unknown = false
-    logic:tick(10)
-    check(game.cards.Pistol or game.cards.Shotgun, "given later")
+    logic:on_card("LongBow", names.COMPENDIUM.Weapons)
+    receive(logic, rqap, { "Scout Pawn Card" })
+    check(game.cards.GunPawn, "the received card is given")
+    check_eq(#rqap.sent, 0, "not sent")
+end)
+
+test("a received card unlocks that card and sends its check, since it can't be found any more", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
+    receive(logic, rqap, { "Scout Pawn Card", "Hornet Bow Card" })
+    check(game.cards.GunPawn and game.cards.LongBow, "both cards unlocked")
+    check_eq(game.card_category, names.COMPENDIUM.Weapons, "the weapon card as a weapon card")
+    local sent = sent_names(rqap)
+    check(sent["Scout Pawn Card"] and sent["Hornet Bow Card"], "their checks are sent")
+end)
+
+test("a received card the player already has sends its check and gives nothing", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
+    game.cards.GunPawn = true
+    game.granted_cards[1].GunPawn = nil
+    receive(logic, rqap, { "Scout Pawn Card" })
+    check(not game.granted_cards[1].GunPawn, "not given again")
+    check(sent_names(rqap)["Scout Pawn Card"], "check sent")
 end)
 
 test("a weapon card earned by kills is a check, found by the save scan (test 26)", function()
-    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, weapon_card_checks = 40 }, function(g)
-        g.earned[0].Shotgun = true -- the save starts with it
+    local logic, rqap, game = setup({ card_checks = 1 }, function(g)
+        g.earned[0].Foil = true -- the save starts with it
     end)
     logic:scan()
-    check(not sent_names(rqap)["Weapon Card 1"], "the save's starting cards are the baseline")
-    game.earned[0].Pistol = true
+    check(not sent_names(rqap)["Rapier Card"], "the save's starting cards are the baseline")
+    game.earned[0].LongBow = true
     logic:scan()
-    check(sent_names(rqap)["Weapon Card 1"], "the earned card is a check")
-    check(not sent_names(rqap)["Weapon Card 2"], "only one")
+    check(sent_names(rqap)["Hornet Bow Card"], "the earned card is a check")
+    check_eq(#rqap.sent, 1, "only one")
     logic:scan()
-    check(not sent_names(rqap)["Weapon Card 2"], "not again")
+    check_eq(#rqap.sent, 1, "not again")
 end)
 
 test("a weapon card seen by the weapon widget is sent once, and the scan doesn't count it again", function()
     local logic, rqap, game = setup({ card_checks = 1 })
     logic:scan()
-    logic:on_weapon_card("Pistol")
-    check(sent_names(rqap)["Weapon Card 1"], "sent at once")
-    game.earned[0].Pistol = true
+    logic:on_weapon_card("LongBow")
+    check(sent_names(rqap)["Hornet Bow Card"], "sent at once")
+    game.earned[0].LongBow = true
     logic:scan()
-    check(not sent_names(rqap)["Weapon Card 2"], "not counted twice")
-end)
-
-test("a received weapon card counts neither through the weapon widget nor through the scan", function()
-    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, weapon_card_checks = 1 })
-    logic:scan()
-    game.on_card_granted = function(row, category)
-        if category == 0 then logic:on_weapon_card(row) end -- the listener fires inside the grant
-    end
-    game.missing[0] = { "Pistol", "Shotgun", "Kunai" }
-    receive(logic, rqap, { "Weapon Card" })
-    check(next(game.granted_cards[0]) ~= nil, "given")
-    logic.granting = false
-    logic:scan()
-    check(not sent_names(rqap)["Weapon Card 1"], "received cards don't count")
+    check_eq(#rqap.sent, 1, "not sent twice")
 end)
 
 test("many new weapon cards at once are a new baseline, not checks", function()
@@ -1167,10 +1117,10 @@ test("many new weapon cards at once are a new baseline, not checks", function()
         game.earned[0]["W" .. i] = true
     end
     logic:scan()
-    check(not sent_names(rqap)["Weapon Card 1"], "no checks")
-    game.earned[0].Pistol = true
+    check_eq(#rqap.sent, 0, "no checks")
+    game.earned[0].LongBow = true
     logic:scan()
-    check(sent_names(rqap)["Weapon Card 1"], "a card after that counts")
+    check(sent_names(rqap)["Hornet Bow Card"], "a card after that counts")
 end)
 
 test("a boss's card is the boss check of the stage it drops in", function()
@@ -1200,21 +1150,14 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
     logic.settle_ticks = 0
     local ready = false
     game.splash_ready = function() return ready, "not on screen" end
-    local before = 0
-    for _ in pairs(game.stories) do before = before + 1 end
-    receive(logic, rqap, { "Data Log", "Power Cells", "Enemy Card" }, 1)
+    receive(logic, rqap, { "Data Log: The Punisher", "Power Cells", "Scout Pawn Card" }, 1)
     logic:tick(2)
-    local count = 0
-    for _ in pairs(game.stories) do count = count + 1 end
-    check_eq(count, before, "waits while the splash can't show")
+    check(not game.stories.Superbot_Canyon_01, "waits while the splash can't show")
     ready = true
     logic:tick(3)
-    count = 0
-    for _ in pairs(game.stories) do count = count + 1 end
-    check_eq(count, before + 1, "the log is given at the basecamp")
-    check(not game.cards.Drone, "the card waits behind the Power Cells, which need a run")
+    check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
+    check(not game.cards.GunPawn, "the card waits behind the Power Cells, which need a run")
 end)
-
 
 test("a trap received at the basecamp is ignored; one received in a stage fires at once (test 27)", function()
     local logic, rqap, game = setup({ required_power_crystals = 6, trap_duration = 7 })

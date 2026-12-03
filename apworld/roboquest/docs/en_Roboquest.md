@@ -49,10 +49,11 @@ the filler is Wrenches.
   data logs, compendium cards, and Endless Mode achievements. A boss check is sent when the boss's enemy card
   drops (the first time it is beaten) or when it dies.
 
-With Card Filler on (off by default), Weapon Cards and Enemy Cards are filler items too: each unlocks a card
-you are missing (never a boss's card). Card Multiplier makes cards come faster in the game. Only cards found in
-the game count for the card checks; with both Card Filler and Card Checks on there are 40 checks of each kind and
-fewer card items, so enough cards are left to find.
+Every card and Data Log is its own item and its own check, named the way the game names it: "Hornet Bow Card",
+"Scout Pawn Card", "Data Log: The Punisher". With Card Filler on (off by default), cards are filler items too
+(never a boss's card); receiving a card you haven't found also sends its check, since it can't be found any more.
+Card Multiplier makes cards come faster in the game. Weapon cards of weapons that only drop from Act 2 on are Act
+2 checks, and an enemy's card is in logic once a stage it appears in can be reached.
 
 Traps (off by default): Trap Percentage turns that share of the filler into traps. A Stun, Blind or Hack Trap puts
 that status on you for Trap Duration seconds; a Corrupted Item Trap puts a corrupted item you don't have into your
