@@ -16,6 +16,12 @@ N.PERMANENT_REWARD = {
     PapyPawn = 24, Slim = 25, LilBot = 26, SnapshotSam = 27, FieldCorruptedDoor = 28, Alfred = 29,
     WaterCorruptedDoor = 30, SuperbotCave = 31, Leonardo = 32, RandyNose = 33, Randy = 34, JohnnyWaterfall = 35,
     LeonardoBrush = 36, WaterCorruptedKey = 37, AlfredInteract = 38,
+    -- Zones: only logged. UNCONFIRMED whether entering an area records its zone (Cinema, Art Gallery and
+    -- Stadium could become entry checks again if it does).
+    CinemaZone = 39, MuseumZone = 40, StadiumZone = 41, WaterallZone = 42, MineCodeZone = 43,
+    ElectricalCodeZone = 44, MineZone = 45, RoadZone = 46, FieldCorruptedDoorZone = 47, WaterCorruptedZone = 48,
+    SuperBotCaveZone = 49, OasisTimeZone = 50, WaterSecretZone = 51, MoonSasZone = 52, MineSecretPathZone = 53,
+    ElectricalSasZone = 54, FieldSasZone = 55, MoonPit = 56,
     Map = 57, Magus = 58, Sentinel = 59, Fireboots = 60, Grapple = 61, ShootingRange = 62, AlfredCore = 63,
     AlfredRebooted = 64, SuperbotCore = 65, Superbot = 66, Sword = 67, SuperbotAlive = 68, DeadCellCollector = 69,
     InfiniteRun = 70,
@@ -24,7 +30,7 @@ N.PERMANENT_REWARD_NAME = {}
 for name, value in pairs(N.PERMANENT_REWARD) do
     N.PERMANENT_REWARD_NAME[value] = name
 end
--- 39-56 are the Zones, 71-73 the Snakes; not used by the mod.
+-- 71-73 are the Snakes; not used by the mod.
 N.PERMANENT_REWARD_MAX = 73
 
 local R = N.PERMANENT_REWARD
@@ -188,8 +194,7 @@ N.DIFFICULTY = {
 -- starting_class option value (0-6) -> class name.
 N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Ranger", "Elementalist", "Superbot" }
 
--- DT_Levels row -> stage. UNCONFIRMED: Museum, Stadium and Cinema are City zones and may report the
--- City's row; they are matched by these guessed row names until a play session shows the real ones.
+-- DT_Levels row -> stage. The Art Gallery, Stadium and Cinema are areas inside Haven City, not levels.
 N.LEVEL = {
     Canyon = "Canyon",
     Road_1 = "Ruins", -- shown as "Ruins" in the game; there is no separate Road level
@@ -208,9 +213,6 @@ N.LEVEL = {
     Purification_Water_Corrupted = "Water Corrupted",
     Electrical_Corrupt = "Electrical Corrupted",
     City = "City",
-    Museum = "Museum",
-    Stadium = "Stadium",
-    Cinema = "Cinema",
     BuggedCity = "Bugged City",
     Nasa = "Nasa",
     Moon = "Moon",

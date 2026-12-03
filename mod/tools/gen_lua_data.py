@@ -92,7 +92,7 @@ def build() -> str:
         "TRAPS": list(data.TRAPS),
         "ENDLESS_MODE": data.ENDLESS_MODE,
         # Location names by what the game reports.
-        "STAGE_ENTRY": {s.name: data.stage_entry_name(s.name) for s in data.STAGES},
+        "STAGE_ENTRY": {s: data.stage_entry_name(s) for s in data.ENTRY_STAGES},
         "BOSS_BY_STAGE": {stage: data.boss_location_name(boss) for boss, stage in data.BOSSES},
         "CRYSTAL_BY_STAGE": {stage: data.crystal_location_name(stage) for stage in data.POWER_CRYSTAL_STAGES},
         "POWER_CRYSTAL_STAGES": list(data.POWER_CRYSTAL_STAGES),

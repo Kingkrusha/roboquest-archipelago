@@ -16,8 +16,9 @@ class TestDefaults(RoboquestTestBase):
 
     def test_locked_stages_need_their_unlock(self) -> None:
         for stage in data.STAGES:
-            if stage.unlock is not None:
+            if stage.unlock is not None and stage.name in data.ENTRY_STAGES:
                 self.assertAccessDependency([data.stage_entry_name(stage.name)], [[stage.unlock]], only_check_listed=True)
+        self.assertAccessDependency(["Quest: Randy"], [["Cinema Ticket"]], only_check_listed=True)
 
     def test_open_stages_need_no_unlock(self) -> None:
         for region in ("Oasis", "Oasis Corrupted", "Fields", "Electrical", "City", "Bugged City", "Nasa", "Moon"):
@@ -36,7 +37,8 @@ class TestDefaults(RoboquestTestBase):
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         self.assertTrue({"Enter Aqua Station", "The Pit Power Crystal", "Defeat the District XIII Boss",
                          "Find Ruins Key", "Find Gadget: Explorer Slippers"} <= names)
-        self.assertFalse({"Enter Road", "Enter Canyon Corrupted", "Find Road Key"} & names)
+        self.assertFalse({"Enter Road", "Enter Hidden Gulch", "Find Road Key", "Enter Art Gallery", "Enter Stadium",
+                          "Enter Cinema"} & names)
 
     def test_special_weapons(self) -> None:
         for weapon in data.SPECIAL_WEAPONS:

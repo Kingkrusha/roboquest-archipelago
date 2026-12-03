@@ -82,7 +82,8 @@ STAGES: tuple[Stage, ...] = (
     # the _0 variant (STAGE_REQUIRES). A Fields Special tile also leads there, under unknown conditions.
     Stage("Water Corrupted", 2, "Fusion Core Key", ("City",), ends_act=True),
     Stage("Electrical Corrupted", 2, None, ("City",), ends_act=True),
-    # Act 3. Museum, Stadium and Cinema are districts behind ticket doors in Haven City's walls. Haven City
+    # Act 3. Museum, Stadium and Cinema are areas behind ticket doors in Haven City's walls, not levels of their
+    # own (Dominic, 2026-12-03), so they have no entry check (CITY_AREAS). Haven City
     # has no boss; it ends in District XIII, and Harmony Square is its secret side path.
     Stage("City", 3, None, ("Museum", "Stadium", "Cinema", "Bugged City", "Nasa")),
     Stage("Museum", 3, "Art Gallery Ticket"),
@@ -122,15 +123,20 @@ STAGE_DISPLAY_NAMES = {
     "Nasa": "Harmony Square",
     "Moon": "The Moon",
 }
-# Stage entry location IDs, in their old order. None: retired (Road, which is the Ruins; Hidden Gulch).
+CITY_AREAS = ("Museum", "Stadium", "Cinema")
+# The stages that are levels, each with an entry check.
+ENTRY_STAGES = tuple(stage.name for stage in STAGES if stage.name not in CITY_AREAS)
+# Stage entry location IDs, in their old order. None: retired (Road, which is the Ruins; Hidden Gulch; the
+# three Haven City areas).
 STAGE_ID_SLOTS = (
     "Canyon", None, "Oasis", "Quarry", "Ruins", None, "Oasis Corrupted", "Quarry Corrupted",
     "Ruins Corrupted", "Fields", "Water", "Electrical", "Fields Corrupted", "Water Corrupted",
-    "Electrical Corrupted", "City", "Museum", "Stadium", "Cinema", "Bugged City", "Nasa", "Moon",
+    "Electrical Corrupted", "City", None, None, None, "Bugged City", "Nasa", "Moon",
 )
 
 STAGES_BY_NAME = {stage.name: stage for stage in STAGES}
-assert set(STAGE_DISPLAY_NAMES) == set(STAGES_BY_NAME) == {s for s in STAGE_ID_SLOTS if s}
+assert set(STAGE_DISPLAY_NAMES) == set(STAGES_BY_NAME)
+assert set(ENTRY_STAGES) == {s for s in STAGE_ID_SLOTS if s}
 FIRST_STAGE = "Canyon"
 
 # Boss checks, one per stage with a boss tile (the boss is drawn from the act's pool, except El'Moustiko in

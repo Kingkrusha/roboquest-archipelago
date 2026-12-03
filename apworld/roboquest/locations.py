@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 LOCATION_NAME_TO_ID = data.LOCATION_NAME_TO_ID
 
 LOCATION_NAME_GROUPS = {
-    "Stage Entries": {data.stage_entry_name(s.name) for s in data.STAGES},
+    "Stage Entries": {data.stage_entry_name(s) for s in data.ENTRY_STAGES},
     "Bosses": {data.boss_location_name(b) for b, _ in data.BOSSES},
     "Power Crystals": {data.crystal_location_name(s) for s in data.POWER_CRYSTAL_STAGES},
     "Gadgets": {f"Find Gadget: {g}" for g in data.LEVEL_GADGETS},
@@ -94,8 +94,8 @@ def create_optional_locations(world: RoboquestWorld) -> None:
     options = world.options
 
     if options.stage_entry_checks:
-        for stage in data.STAGES:
-            _add(world, stage.name, [data.stage_entry_name(stage.name)])
+        for stage in data.ENTRY_STAGES:
+            _add(world, stage, [data.stage_entry_name(stage)])
 
     if options.boss_checks:
         for boss, stage in data.BOSSES:
