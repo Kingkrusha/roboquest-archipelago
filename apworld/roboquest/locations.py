@@ -19,7 +19,7 @@ LOCATION_NAME_GROUPS = {
     "Gadgets": {f"Find Gadget: {g}" for g in data.LEVEL_GADGETS},
     "Quest Items": {f"Find {item}" for item in data.QUEST_ITEMS},
     "Basecamp": set(data.AVAILABLE_PURCHASE_LOCATIONS),
-    "Data Logs": {data.data_log_location_name(row) for row in data.DATA_LOG_ROWS},
+    "Data Logs": {data.data_log_location_name(row) for row in data.DATA_LOG_CHECK_ROWS},
     "Weapon Cards": {data.weapon_card_name(row) for row in data.WEAPON_CARD_CHECK_ROWS},
     "Enemy Cards": {data.enemy_card_name(row) for row in data.ENEMIES},
     "Achievements": {
@@ -76,10 +76,13 @@ def create_vanilla_item_spots(world: RoboquestWorld) -> None:
 
     # UNCONFIRMED region: level gadgets, class unlocks and quests are placed in sphere-1 regions until
     # the level data says where they really are.
-    _add(world, "Canyon", [f"Find Gadget: {g}" for g in data.LEVEL_GADGETS])
+    _add(world, "City", [f"Find Gadget: {data.GRAPPLING_HOOK}"])  # Haven City
+    _add(world, "Canyon", ["Find Gadget: Fire Boots"])
     for key, region in data.KEY_SPOT_REGIONS.items():
         _add(world, region, [f"Find {key}"])
-    _add(world, "Canyon", [f"Class Unlock Spot: {c}" for c in data.UNLOCKABLE_CLASSES])
+    class_regions = {"Ranger": "Oasis", "Superbot": "Moon"}  # Ranger: the Hidden Sanctuary next to Johnny
+    for c in data.UNLOCKABLE_CLASSES:
+        _add(world, class_regions.get(c, "Canyon"), [f"Class Unlock Spot: {c}"])
     for item, (_, region) in data.QUEST_ITEMS.items():
         _add(world, region, [f"Find {item}"])
     for quest in data.NPC_QUESTS:
@@ -103,8 +106,8 @@ def create_optional_locations(world: RoboquestWorld) -> None:
         if achievement.excluded:
             location.progress_type = LocationProgressType.EXCLUDED
 
-    if options.data_log_checks:
-        for row in data.DATA_LOG_ROWS:
+    if data_logs_randomized(world):
+        for row in data.DATA_LOG_CHECK_ROWS:
             _add(world, data.data_log_region(row), [data.data_log_location_name(row)])
 
     if options.card_checks:
@@ -114,6 +117,11 @@ def create_optional_locations(world: RoboquestWorld) -> None:
             region = data.ACT_2_START if data.WEAPONS[row][1] >= 2 else "Canyon"
             _add(world, region, [data.weapon_card_name(row)])
         _add(world, data.BASECAMP, [data.enemy_card_name(row) for row in data.ENEMIES])
+
+
+def data_logs_randomized(world: RoboquestWorld) -> bool:
+    # Dominic (2026-12-03): with Data Log Filler off the logs stay where they are, and so do their checks.
+    return bool(world.options.data_log_checks and world.options.data_log_filler)
 
 
 def create_events(world: RoboquestWorld) -> None:

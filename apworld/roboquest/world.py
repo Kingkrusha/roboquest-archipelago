@@ -88,6 +88,8 @@ class RoboquestWorld(World):
         }
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
+        # The logs stay vanilla unless Data Log Filler is on too (Dominic, 2026-12-03).
+        slot_data["data_log_checks"] = int(locations.data_logs_randomized(self))
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

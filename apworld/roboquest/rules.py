@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rule_builder.rules import And, CanReachRegion, Has, HasAll, HasAllCounts, HasFromListUnique, Or, Rule, True_
+from rule_builder.rules import (
+    And, CanReachRegion, Has, HasAll, HasAllCounts, HasAny, HasFromListUnique, Or, Rule, True_,
+)
 
 from . import data
 from .items import class_item_name, classes_goal, crystals_goal, starting_class_name
-from .locations import enabled_achievements
+from .locations import data_logs_randomized, enabled_achievements
 from .regions import all_connections, entrance_name
 
 if TYPE_CHECKING:
@@ -79,8 +81,8 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
         rule = requirement_rule(world, achievement.requires)
         if achievement.game_id == "BASECAMP_FULL":
             rule = HasAllCounts({f"Basecamp: {u}": levels for u, levels in data.AVAILABLE_UPGRADES})
-        if achievement.after_goal:
-            rule = rule & can_beat_game
+        # after_goal: beating the final boss, which needs only the Moon (its region); the Power Crystals only
+        # make the fight easier (Dominic, 2026-12-03).
         world.set_rule(world.get_location(achievement.name), rule)
 
     world.set_rule(world.get_location(data.FINAL_BOSS_EVENT), can_beat_game)
@@ -96,9 +98,33 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
             world.set_rule(world.get_location(data.weapon_card_name(row)), Has(item))
         for row, (_, _, stage_rows) in data.ENEMIES.items():
             rule = enemy_card_rule(stage_rows)
-            if row == data.FINAL_BOSS_CARD:
-                rule = rule & can_beat_game
             world.set_rule(world.get_location(data.enemy_card_name(row)), rule)
+
+    for quest, needs in data.QUEST_REQUIRES.items():
+        world.set_rule(world.get_location(f"Quest: {quest}"), HasAll(*needs))
+    for gadget, needs in data.GADGET_FIND_REQUIRES.items():
+        world.set_rule(world.get_location(f"Find Gadget: {gadget}"), HasAll(*needs))
+    superbot = (
+        HasAll(*data.SUPERBOT_NEEDS)
+        & HasAny(*data.SUPERBOT_NEEDS_ONE_OF)
+        & Has(data.POWER_CRYSTAL, count=data.POWER_CRYSTAL_COUNT)
+    )
+    for name in data.SUPERBOT_LOCATIONS:
+        world.set_rule(world.get_location(name), superbot)
+
+    if data_logs_randomized(world):
+        for row, needs in data.DATA_LOG_REQUIRES.items():
+            world.set_rule(world.get_location(data.data_log_location_name(row)), HasAll(*needs))
+    from .items import DATA_LOG_ITEMS
+
+    for quest, count in data.PAPY_PAWN_LOGS.items():
+        if data_logs_randomized(world):
+            rule = HasFromListUnique(*DATA_LOG_ITEMS, count=count)
+        else:
+            # The logs are in their normal spots: every stage that holds logs (strict, but always enough).
+            regions = sorted({data.data_log_region(row) for row in data.DATA_LOG_CHECK_ROWS})
+            rule = True_() if count <= 5 else And(*(CanReachRegion(region) for region in regions))
+        world.set_rule(world.get_location(f"Quest: {quest}"), rule)
 
     if world.options.late_game_logic:
         for name in data.LATE_LOCATIONS:

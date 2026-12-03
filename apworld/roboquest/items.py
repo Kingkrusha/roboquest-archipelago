@@ -16,10 +16,17 @@ PROGRESSION_ITEMS = {
 }
 WEAPON_CARD_ITEMS = tuple(data.weapon_card_name(row) for row in data.WEAPONS)
 ENEMY_CARD_ITEMS = tuple(data.enemy_card_name(row) for row in data.ENEMY_CARD_ITEM_ROWS)
-DATA_LOG_ITEMS = tuple(data.data_log_item_name(row) for row in data.DATA_LOG_ROWS)
+DATA_LOG_ITEMS = tuple(data.data_log_item_name(row) for row in data.DATA_LOG_CHECK_ROWS)
 # What each filler kind that stands for many named items becomes (each name at most once per seed).
-NAMED_FILLER = {"Data Log": DATA_LOG_ITEMS, "Weapon Card": WEAPON_CARD_ITEMS, "Enemy Card": ENEMY_CARD_ITEMS}
-FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS) | set(DATA_LOG_ITEMS)
+NAMED_FILLER = {"Weapon Card": WEAPON_CARD_ITEMS, "Enemy Card": ENEMY_CARD_ITEMS}
+# Useful items that gate checks in every seed (Dominic, 2026-12-03): the Shovel (logs, the Explorer
+# Slippers), Buddy Bot (logs, Smithing Ted, the Swim Trunks), the Hero Cape (Superbot), Bazaar Bob (the Brush).
+ALWAYS_PROGRESSION = {
+    "Shovel", "Buddy Bot", *data.SUPERBOT_NEEDS, *data.SUPERBOT_NEEDS_ONE_OF,
+    *(needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs),
+    *(needed for needs in data.QUEST_REQUIRES.values() for needed in needs),
+}
+FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)
 
 ITEM_NAME_GROUPS = {
     "Power Crystals": {data.POWER_CRYSTAL},
@@ -60,7 +67,8 @@ def crystals_goal(world: RoboquestWorld) -> bool:
 def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if name == data.POWER_CRYSTAL:
         if not crystals_goal(world):
-            return ItemClassification.useful
+            # Superbot's spot and quest need all six (rules.py), but nothing else does.
+            return ItemClassification.progression_skip_balancing | ItemClassification.useful
         if world.options.required_power_crystals < data.POWER_CRYSTAL_COUNT:
             # Not every crystal is needed, so don't let progression balancing push them early.
             return ItemClassification.progression_skip_balancing
@@ -72,6 +80,9 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if world.options.late_game_logic and (name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS):
         # The late game puzzles need them (rules.py late_game_rule).
         return ItemClassification.progression | ItemClassification.useful
+    if name in DATA_LOG_ITEMS:
+        # Papy Pawn counts the logs in the collection (rules.py).
+        return ItemClassification.progression_skip_balancing
     if name in data.TRAPS:
         return ItemClassification.trap
     if name in FILLER_ITEMS:
@@ -81,6 +92,8 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
         return ItemClassification.progression | ItemClassification.useful
     if name in {needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs}:
         # A quest item's pickup is behind it (Buddy Bot: the Swim Trunks).
+        return ItemClassification.progression | ItemClassification.useful
+    if name in ALWAYS_PROGRESSION:
         return ItemClassification.progression | ItemClassification.useful
     if name in data.SPECIAL_WEAPON_CARD_NEEDS.values() and world.options.card_checks:
         # The weapon's card is earned by kills with it.
@@ -107,8 +120,6 @@ def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
         pool += ("Power Cells",)
     if options.random_item_filler:
         pool += ("Random Item",)
-    if options.data_log_filler:
-        pool += ("Data Log",)
     if options.card_filler:
         pool += data.CARD_FILLER
     return pool or ("Wrench",)  # every filler type off: Wrenches
@@ -154,7 +165,7 @@ def get_random_filler_item_name(world: RoboquestWorld) -> str:
 def extra_filler_item_name(world: RoboquestWorld) -> str:
     # For filler asked for outside create_all_items: one that can repeat.
     kinds = [kind for kind in filler_pool(world) if kind not in NAMED_FILLER]
-    return world.random.choice(kinds) if kinds else world.random.choice(DATA_LOG_ITEMS + WEAPON_CARD_ITEMS)
+    return world.random.choice(kinds) if kinds else world.random.choice(WEAPON_CARD_ITEMS)
 
 
 def create_all_items(world: RoboquestWorld) -> None:
@@ -175,6 +186,10 @@ def create_all_items(world: RoboquestWorld) -> None:
     names += [f"Basecamp: {n}" for n in data.BASECAMP_NPCS]
     names += data.SPECIAL_WEAPONS
     names += list(data.QUEST_ITEMS)
+    from .locations import data_logs_randomized
+
+    if data_logs_randomized(world):
+        names += DATA_LOG_ITEMS  # every log is its own item (Dominic, 2026-12-03)
     if world.options.endless_mode:
         names.append(data.ENDLESS_MODE)
 

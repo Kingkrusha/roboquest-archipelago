@@ -29,14 +29,17 @@ class TestDefaultFiller(RoboquestTestBase):
         from ..items import DATA_LOG_ITEMS, WEAPON_CARD_ITEMS
         pool = [item.name for item in self.multiworld.itempool if item.player == self.player]
         logs = [name for name in pool if name in DATA_LOG_ITEMS]
-        self.assertTrue(logs, "named Data Log items")
-        self.assertEqual(len(logs), len(set(logs)), "each Data Log at most once")
+        self.assertEqual(sorted(logs), sorted(DATA_LOG_ITEMS), "every Data Log placed once")
+        self.assertEqual(len(DATA_LOG_ITEMS), len(data.DATA_LOG_CHECK_ROWS))
         self.assertNotIn("Data Log", pool)
         self.assertTrue({"Wrench", "Power Cells", "Random Item"} <= set(pool))
         self.assertFalse(set(pool) & set(WEAPON_CARD_ITEMS))
         self.assertEqual(self.world.fill_slot_data()["data_log_checks"], 1)
         names = {location.name for location in self.multiworld.get_locations(self.player)}
-        self.assertIn(data.data_log_location_name(data.DATA_LOG_ROWS[0]), names)
+        self.assertIn(data.data_log_location_name(data.DATA_LOG_CHECK_ROWS[0]), names)
+        for row in data.UNUSED_DATA_LOG_ROWS:
+            self.assertNotIn(data.data_log_location_name(row), names)
+            self.assertNotIn(data.data_log_item_name(row), pool)
 
 
 class TestEverythingOff(RoboquestTestBase):
@@ -52,7 +55,7 @@ class TestEverythingOff(RoboquestTestBase):
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         self.assertNotIn(data.stage_entry_name("Canyon"), names)
         self.assertNotIn(data.boss_location_name("the Oasis Boss"), names)
-        self.assertNotIn(data.data_log_location_name(data.DATA_LOG_ROWS[0]), names)
+        self.assertNotIn(data.data_log_location_name(data.DATA_LOG_CHECK_ROWS[0]), names)
         self.assertIn(data.crystal_location_name("Oasis Corrupted"), names)
 
     def test_no_endless_mode(self) -> None:

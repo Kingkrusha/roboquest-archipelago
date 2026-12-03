@@ -85,8 +85,9 @@ class RandomItemFiller(DefaultOnToggle):
 
 class DataLogFiller(DefaultOnToggle):
     """
-    Data Logs are filler items, each a named log ("Data Log: The Punisher") that is in the pool at most once.
-    Receiving one unlocks that log; its pickup stays in the world while it is still a check.
+    With Data Log Checks also on, all 51 data logs are randomized: each is an item named after its log
+    ("Data Log: The Punisher") and receiving one unlocks that log. Papy Pawn counts the logs you have received.
+    With this off, the data logs stay vanilla and Data Log Checks has no effect.
     """
 
     display_name = "Data Log Filler"
@@ -196,7 +197,10 @@ class GrindAchievements(Toggle):
 
 
 class DataLogChecks(Toggle):
-    """Picking up each data log is a check, named by the log's title ("Data Log: The Punisher")."""
+    """
+    Picking up each of the 51 data logs is a check, named by the log's title ("Data Log: The Punisher").
+    These checks only exist when Data Log Filler is also on; with Data Log Filler off, the logs stay vanilla.
+    """
 
     display_name = "Data Log Checks"
     default = 1

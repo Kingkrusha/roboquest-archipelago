@@ -72,10 +72,12 @@ STAGES: tuple[Stage, ...] = (
     Stage("Quarry Corrupted", 1, None, ends_act=True),
     Stage("Ruins Corrupted", 1, None, ends_act=True),
     # Act 2. Water leads to Electrical (End_WaterToElec / End_WaterToElecCorrupt).
-    Stage("Fields", 2, "Fields Key", ends_act=True),
+    # Fields is open (Dominic, 2026-12-03); the Fields Key opens Doom Gardens (Fields Corrupted, which holds a
+    # crystal), a special room and the Protective Mother log.
+    Stage("Fields", 2, None, ends_act=True),
     Stage("Water", 2, None, ("Electrical", "Electrical Corrupted", "Water Corrupted")),
     Stage("Electrical", 2, "Electrical Key", ends_act=True),
-    Stage("Fields Corrupted", 2, None, ends_act=True),
+    Stage("Fields Corrupted", 2, "Fields Key", ends_act=True),
     Stage("Water Corrupted", 2, "Secret Water Key", ("Electrical", "Electrical Corrupted")),
     Stage("Electrical Corrupted", 2, None, ends_act=True),
     # Act 3. Museum, Stadium and Cinema are districts behind walls in the City (Wall_City_* tiles).
@@ -126,7 +128,12 @@ POWER_CRYSTAL_STAGES = (
 # Items
 # ---------------------------------------------------------------------------
 
-STAGE_UNLOCK_ITEMS = tuple(stage.unlock for stage in STAGES if stage.unlock)
+# In ID order (fixed: the Fields Key moved from Fields to Fields Corrupted).
+STAGE_UNLOCK_ITEMS = (
+    "Road Key", "Quarry Key", "Ruins Key", "Fields Key", "Electrical Key", "Secret Water Key",
+    "Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket",
+)
+assert set(STAGE_UNLOCK_ITEMS) == {stage.unlock for stage in STAGES if stage.unlock}
 
 # DT_PlayerClasses, by their names in the game. The game's files call the Ranger "Sentinel" and the
 # Elementalist "Magus" (row names and achievement IDs); the mod maps them.
@@ -247,12 +254,15 @@ BASECAMP_NPCS = ("Collector", "Burger Bill")
 # the Grappling Hook, the Jetpack and most gadgets, so nothing early can sit behind them.
 EARLY_UNLOCK_ITEMS = ("Basecamp: Smithing Joe", "Basecamp: Bazaar Bob", "Basecamp: Chef Paul")
 LATE_LOCATIONS = (
-    "Class Unlock Spot: Elementalist",
-    "Class Unlock Spot: Superbot",
-    "Quest: Superbot",
     "Quest: Burger Bill",
     "Quest: Dead Cell Collector",
 )
+# Superbot (Dominic, 2026-12-03): the Grappling Hook or the Jetpack for the Bowtie, the Hero Cape and all six
+# Power Crystals; then the Heroic Core from Alfred (Water) goes to the Moon and Superbot waits at the Basecamp.
+# No other class spot needs anything.
+SUPERBOT_LOCATIONS = ("Class Unlock Spot: Superbot", "Quest: Superbot")
+SUPERBOT_NEEDS = ("Hero Landing",)  # the Hero Cape
+SUPERBOT_NEEDS_ONE_OF = (GRAPPLING_HOOK, JETPACK)
 
 # Filler kinds that stand for one of many named items (Dominic, 2026-12-02: every card and Data Log is its
 # own item): "Data Log" becomes a "Data Log: <title>" not in the pool yet, the cards a "<name> Card".
@@ -274,7 +284,7 @@ NPC_QUESTS = (
     "Dead Cell Collector",
     "Johnny",
     "Leonardo",
-    "Papy Pawn",
+    "Papy Pawn (5 Data Logs)",  # the Roller
     "Randy",
     "Slim",
     "Smithing Ted",
@@ -285,20 +295,35 @@ NPC_QUESTS = (
     "Lil Bot",
     "Shovel",
     "Captain Mc Slice",
+    "Papy Pawn (35 Data Logs)",  # the Metal Detector
 )
+# Papy Pawn counts the data logs in the player's collection.
+PAPY_PAWN_LOGS = {"Papy Pawn (5 Data Logs)": 5, "Papy Pawn (35 Data Logs)": 35}
 # Where a quest is found, from DT_Levels (Shovel in the Mines, the Sword in Nasa) and the LOOT_BUDDYBOT
 # achievement (Canyon). UNCONFIRMED for the rest: they stay in the Basecamp region until the level data
 # says where they are.
 QUEST_REGIONS = {
     "Buddy Bot": "Canyon",
-    "Shovel": "Quarry",
-    "Captain Mc Slice": "Nasa",
-    # DT_Levels NPC quests (read 2026-11-28).
+    "Shovel": "Quarry",  # behind the Quarry unlock (Dominic)
+    "Captain Mc Slice": "City",  # Harmony Square, which needs nothing (Dominic)
     "Johnny": "Oasis",
-    "Randy": "City",
-    "Leonardo": "City",
-    # Alfred stands in Water, but his quest needs the Battery Bowtie from Nasa.
-    "Alfred": "Nasa",
+    # Dominic and the wiki (2026-12-03).
+    "Smithing Ted": "Oasis",  # behind the Buddy Bot door
+    "Papy Pawn (5 Data Logs)": "Canyon",
+    "Papy Pawn (35 Data Logs)": "Canyon",
+    "Slim": "Ruins",
+    "Lil Bot": "Quarry",
+    "Snapshot Sam": "Fields",
+    "Alfred": "Water",  # melt his ice with burn damage, for the Hero Cape
+    "Leonardo": "Museum",  # the Art Gallery
+    "Randy": "Cinema",
+    "Burger Bill": "Bugged City",  # District XIII
+    "Dead Cell Collector": "Moon",  # the Lunar Cache
+    "Superbot": "Moon",
+}
+# Items a quest needs besides its region and its quest item.
+QUEST_REQUIRES: dict[str, tuple[str, ...]] = {
+    "Smithing Ted": ("Buddy Bot",),
 }
 
 # Quest items (DT_Collectables QuestItems rows; names from the game). Each NPC's quest Blueprint asks
@@ -309,11 +334,12 @@ QUEST_REGIONS = {
 QUEST_ITEMS: dict[str, tuple[str, str]] = {
     "Swim Trunks": ("Johnny", "Oasis"),
     "Randy's Nose": ("Randy", "Electrical Corrupted"),
-    "Brush": ("Leonardo", "City"),
+    "Brush": ("Leonardo", BASECAMP),  # sold by Bazaar Bob for 8 power cells
 }
 # Items a quest item's pickup is behind (Dominic, test 22: the Swim Trunks in Oasis are behind Buddy Bot).
 QUEST_ITEM_REQUIRES: dict[str, tuple[str, ...]] = {
     "Swim Trunks": ("Buddy Bot",),
+    "Brush": ("Basecamp: Bazaar Bob",),
 }
 
 # DT_StoryCapsule: all 54 data logs, named <speaker>_<place>_<n>.
@@ -353,6 +379,21 @@ def data_log_location_name(row: str) -> str:
 
 def data_log_item_name(row: str) -> str:
     return data_log_location_name(row)
+
+
+# The three Harmony Square logs aren't in the game as far as anyone knows (Dominic, 2026-12-03): neither
+# items nor checks; their IDs stay reserved.
+UNUSED_DATA_LOG_ROWS = ("Alfred_HarmonySquare_01", "Captain_HarmonySquare_01", "Superbot_HarmonySquare_01")
+DATA_LOG_CHECK_ROWS = tuple(row for row in DATA_LOG_ROWS if row not in UNUSED_DATA_LOG_ROWS)
+# Logs behind something (Dominic, 2026-12-03).
+DATA_LOG_REQUIRES: dict[str, tuple[str, ...]] = {
+    "Citizen_Canyon_01": ("Shovel",),  # Kicked Out
+    "Alliance_Oasis_01": ("Shovel",),  # We Got This
+    "Johnny_Oasis_01": ("Buddy Bot",),  # Spring Break
+    "IRIS_Fields_03": ("Fields Key",),  # Protective Mother
+}
+# The Explorer Slippers (Fire Boots) are dug up with the Shovel.
+GADGET_FIND_REQUIRES: dict[str, tuple[str, ...]] = {"Fire Boots": ("Shovel",)}
 
 
 def data_log_region(row: str) -> str:
@@ -581,12 +622,12 @@ LOCATION_NAME_TO_ID = _locations.table
 # UNCONFIRMED: which level each key is found in (needs DT_Levels row values). Each key is placed in
 # the act's open stage before the one it opens.
 KEY_SPOT_REGIONS = {
-    "Road Key": "Canyon",
-    "Quarry Key": "Canyon",
+    "Road Key": "Oasis",  # test 9 log; Dominic: the "Ruins Key" in Oasis
+    "Quarry Key": "Fields",  # test 9 log
     "Ruins Key": "Canyon",
-    "Fields Key": ACT_2_START,
+    "Fields Key": "Road",  # logged in Road_1 (test 9)
     "Electrical Key": "Water",
-    "Secret Water Key": "Water",
+    "Secret Water Key": "Electrical",  # test 8 log
     "Art Gallery Ticket": "Electrical",  # Energy_Electrical in DT_Levels and the test logs
     "Stadium Ticket": "City",
     "Cinema Ticket": "City",

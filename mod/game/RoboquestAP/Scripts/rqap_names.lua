@@ -133,7 +133,7 @@ N.QUEST_REWARD = {
     [R.ShootingRange] = "Burger Bill",
     [R.JohnnyWaterfall] = "Johnny",
     [R.Leonardo] = "Leonardo", -- not LeonardoBrush, which is his quest item (read from his quest Blueprint)
-    [R.PapyPawn] = "Papy Pawn",
+    [R.PapyPawn] = "Papy Pawn (5 Data Logs)", -- UNCONFIRMED: which of his two rewards this marks
     [R.Randy] = "Randy",
     [R.Slim] = "Slim",
     [R.SnapshotSam] = "Snapshot Sam",
@@ -142,6 +142,14 @@ N.QUEST_REWARD = {
     [R.KeyBot] = "Buddy Bot",
     [R.Shovel] = "Shovel",
     [R.Sword] = "Captain Mc Slice",
+}
+
+-- Papy Pawn's two rewards are gadgets (the wiki, Dominic 2026-12-03): the Roller for 5 data logs and the
+-- Metal Detector for 35. A gadget the game hands out that Archipelago hasn't sent is his reward.
+-- UNCONFIRMED: whether he still marks the reward done when the gadget was already received.
+N.ARTEFACT_QUEST = {
+    RideSpeedFirerate = "Papy Pawn (5 Data Logs)",
+    StoryDetector = "Papy Pawn (35 Data Logs)",
 }
 
 -- DT_Artefacts row -> gadget item.

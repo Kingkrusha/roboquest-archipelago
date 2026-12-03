@@ -398,3 +398,12 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - Level row names for Museum, Stadium and Cinema; the Iron Maiden achievement ID and the tier format of
   counter achievements.
 - Random-item rarity ranges, and wrench / power cell amounts.
+
+### Logic review answers (Dominic, 2026-12-03)
+
+- Data logs: the 3 Harmony Square logs are out of logic. With Data Log Filler and Data Log Checks both on, all 51
+  logs are items and checks; with either off they stay vanilla. Papy Pawn has two quests (5 and 35 logs), sent
+  when the game hands out his gadget (the Roller, the Metal Detector) before Archipelago sent it.
+- Quest regions, stage keys, Superbot (Hero Cape, Grappling Hook or Jetpack, all six Power Crystals), the Shovel
+  and Buddy Bot gates follow the logic map review. Still to confirm in the level data: the Road/Ruins key door,
+  the Electrical chain, gadget on-screen names, basecamp parent upgrades.

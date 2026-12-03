@@ -37,8 +37,12 @@ Required Difficulty sets the lowest difficulty a win counts on (Standard by defa
 ## What are the filler items?
 
 Each type has its own toggle: Wrenches, Power Cells (both 3 to 6 by default, set with the Minimum and Maximum
-options), Random Items (within the pickup rarity range) and Data Logs are on by default. If every type is off,
-the filler is Wrenches.
+options) and Random Items (within the pickup rarity range) are on by default. If every type is off, the filler
+is Wrenches.
+
+With Data Log Filler and Data Log Checks both on (the default), all 51 data logs are randomized: every log is an
+item and every log pickup is a check. Papy Pawn counts the logs you have received (5 for his first reward, 35 for
+the Metal Detector). With either option off, the data logs stay vanilla and are not checks.
 
 ## What are the checks?
 

@@ -108,10 +108,10 @@ def build() -> str:
         "BASECAMP_PURCHASE": {
             name: data.basecamp_purchase_names(name, levels) for name, levels in data.AVAILABLE_UPGRADES
         },
-        "DATA_LOG": {row: data.data_log_location_name(row) for row in data.DATA_LOG_ROWS},
+        "DATA_LOG": {row: data.data_log_location_name(row) for row in data.DATA_LOG_CHECK_ROWS},
         # Named items (Dominic, 2026-12-02): each card and Data Log is its own item; a card is also its own
         # check, with the same name.
-        "DATA_LOG_ITEM": {row: data.data_log_item_name(row) for row in data.DATA_LOG_ROWS},
+        "DATA_LOG_ITEM": {row: data.data_log_item_name(row) for row in data.DATA_LOG_CHECK_ROWS},
         "WEAPON_CARD": {row: data.weapon_card_name(row) for row in data.WEAPONS},
         "ENEMY_CARD": {row: data.enemy_card_name(row) for row in data.ENEMIES},
         "WEAPON_CARD_CHECK_ROWS": list(data.WEAPON_CARD_CHECK_ROWS),

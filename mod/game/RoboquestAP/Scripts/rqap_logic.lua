@@ -1442,6 +1442,7 @@ function Logic:process_artefact(row)
     end
     self:check(self.ids.GADGET_FIND[gadget])
     if not self:owns(gadget) then
+        self:check(self.ids.QUEST[self.names.ARTEFACT_QUEST[row]])
         self.revoke_artefacts = true
     end
 end

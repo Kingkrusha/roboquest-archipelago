@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "card_multiplier", "card_filler", "trap_duration", "death_link", "achievement_ids", "class_locations" },
+    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "card_multiplier", "card_filler", "trap_duration", "death_link", "achievement_ids", "class_locations", "data_log_checks" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,
@@ -383,7 +383,7 @@ return {
         ["Quest: Dead Cell Collector"] = 1381040729,
         ["Quest: Johnny"] = 1381040730,
         ["Quest: Leonardo"] = 1381040731,
-        ["Quest: Papy Pawn"] = 1381040732,
+        ["Quest: Papy Pawn (5 Data Logs)"] = 1381040732,
         ["Quest: Randy"] = 1381040733,
         ["Quest: Slim"] = 1381040734,
         ["Quest: Smithing Ted"] = 1381040735,
@@ -394,6 +394,7 @@ return {
         ["Quest: Lil Bot"] = 1381040740,
         ["Quest: Shovel"] = 1381040741,
         ["Quest: Captain Mc Slice"] = 1381040742,
+        ["Quest: Papy Pawn (35 Data Logs)"] = 1381040743,
         ["Basecamp Purchase: Add Max Health"] = 1381040828,
         ["Basecamp Purchase: Affix Elite Luck 1"] = 1381040829,
         ["Basecamp Purchase: Affix Elite Luck 2"] = 1381040830,
@@ -850,7 +851,7 @@ return {
         ["Dead Cell Collector"] = "Quest: Dead Cell Collector",
         Johnny = "Quest: Johnny",
         Leonardo = "Quest: Leonardo",
-        ["Papy Pawn"] = "Quest: Papy Pawn",
+        ["Papy Pawn (5 Data Logs)"] = "Quest: Papy Pawn (5 Data Logs)",
         Randy = "Quest: Randy",
         Slim = "Quest: Slim",
         ["Smithing Ted"] = "Quest: Smithing Ted",
@@ -861,6 +862,7 @@ return {
         ["Lil Bot"] = "Quest: Lil Bot",
         Shovel = "Quest: Shovel",
         ["Captain Mc Slice"] = "Quest: Captain Mc Slice",
+        ["Papy Pawn (35 Data Logs)"] = "Quest: Papy Pawn (35 Data Logs)",
     },
     BASECAMP_UPGRADES = {
         {
@@ -1052,13 +1054,11 @@ return {
         ["Weapon Upgrade Merchant Reroll"] = { "Basecamp Purchase: Weapon Upgrade Merchant Reroll" },
     },
     DATA_LOG = {
-        Alfred_HarmonySquare_01 = "Data Log: Secret Weapon",
         Alfred_Water_01 = "Data Log: Super Butler",
         Alliance_Oasis_01 = "Data Log: We Got This",
         Alliance_Quarry_01 = "Data Log: The Last Resort",
         Alliance_Ruins_01 = "Data Log: Dying Planet",
         BuddyBot_Canyon_01 = "Data Log: Friendly Letter",
-        Captain_HarmonySquare_01 = "Data Log: The Challenger",
         Citizen_Canyon_01 = "Data Log: Kicked Out",
         Citizen_City_01 = "Data Log: Absent-Minded",
         Citizen_City_02 = "Data Log: The Dream",
@@ -1105,16 +1105,13 @@ return {
         Superbot_Canyon_01 = "Data Log: The Punisher",
         Superbot_City_01 = "Data Log: The Final Fight",
         Superbot_City_02 = "Data Log: The Hero",
-        Superbot_HarmonySquare_01 = "Data Log: Brothers in Arms",
     },
     DATA_LOG_ITEM = {
-        Alfred_HarmonySquare_01 = "Data Log: Secret Weapon",
         Alfred_Water_01 = "Data Log: Super Butler",
         Alliance_Oasis_01 = "Data Log: We Got This",
         Alliance_Quarry_01 = "Data Log: The Last Resort",
         Alliance_Ruins_01 = "Data Log: Dying Planet",
         BuddyBot_Canyon_01 = "Data Log: Friendly Letter",
-        Captain_HarmonySquare_01 = "Data Log: The Challenger",
         Citizen_Canyon_01 = "Data Log: Kicked Out",
         Citizen_City_01 = "Data Log: Absent-Minded",
         Citizen_City_02 = "Data Log: The Dream",
@@ -1161,7 +1158,6 @@ return {
         Superbot_Canyon_01 = "Data Log: The Punisher",
         Superbot_City_01 = "Data Log: The Final Fight",
         Superbot_City_02 = "Data Log: The Hero",
-        Superbot_HarmonySquare_01 = "Data Log: Brothers in Arms",
     },
     WEAPON_CARD = {
         HandGun = "Fox Gun Card",

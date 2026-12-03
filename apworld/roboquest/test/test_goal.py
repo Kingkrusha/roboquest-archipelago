@@ -28,7 +28,7 @@ class TestDefaults(RoboquestTestBase):
         for weapon in data.SPECIAL_WEAPONS:
             self.assertEqual(len(self.get_items_by_name(weapon)), 1)
         self.assertEqual(self.multiworld.get_location("Quest: Shovel", self.player).parent_region.name, "Quarry")
-        self.assertEqual(self.multiworld.get_location("Quest: Captain Mc Slice", self.player).parent_region.name, "Nasa")
+        self.assertEqual(self.multiworld.get_location("Quest: Captain Mc Slice", self.player).parent_region.name, "City")
 
     def test_quest_items(self) -> None:
         for item, (quest, region) in data.QUEST_ITEMS.items():
@@ -157,8 +157,9 @@ class TestClassesGoal(RoboquestTestBase):
     options = {"goal": "classes", "required_classes": 3, "starting_class": "recon"}
 
     def test_classes_are_progression_crystals_useful(self) -> None:
+        # The crystals stay in logic for Superbot's spot and quest, but don't get balanced early.
         crystal = self.get_items_by_name(data.POWER_CRYSTAL)[0]
-        self.assertFalse(crystal.advancement)
+        self.assertTrue(crystal.skip_in_prog_balancing)
         self.assertTrue(crystal.useful)
         self.assertTrue(self.get_items_by_name("Class: Commando")[0].advancement)
 
