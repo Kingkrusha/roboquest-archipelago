@@ -56,61 +56,95 @@ class Stage(NamedTuple):
     ends_act: bool = False
 
 
-# The keys are DT_Collectables rows; each key's name matches the stage it opens (Act 3's are tickets).
-# UNCONFIRMED (needs DT_Levels row values, which weren't exported): the NextLevel / SidePaths /
-# CorruptedLevelPaths links between stages, and whether corrupted stages have an unlock condition.
-# Corrupted stages are treated as open, per the rule that only stages with a vanilla lock are gated.
+# The stage graph is DT_Levels EndTile.NextLevel, SidePaths and CorruptedLevelPaths (logic_verify level_graph,
+# 2026-12-03). Act transitions are in leads_to like any other link; ends_act also opens the next act's hub,
+# which holds checks that only need the act reached. Hidden Gulch (Canyon_Corrupt) is linked from no level
+# (Endless only), so it isn't a stage.
 STAGES: tuple[Stage, ...] = (
-    # Act 1. Canyon branches via End_CanyonToOasis / ToQuarry / ToRuins.
-    Stage("Canyon", 1, None, ("Road", "Oasis", "Quarry", "Ruins", "Canyon Corrupted")),
-    Stage("Road", 1, "Road Key"),
-    Stage("Oasis", 1, None, ends_act=True),
-    Stage("Quarry", 1, "Quarry Key", ends_act=True),
-    Stage("Ruins", 1, "Ruins Key", ends_act=True),
-    Stage("Canyon Corrupted", 1, None, ("Oasis Corrupted", "Quarry Corrupted", "Ruins Corrupted")),
-    Stage("Oasis Corrupted", 1, None, ends_act=True),
-    Stage("Quarry Corrupted", 1, None, ends_act=True),
-    Stage("Ruins Corrupted", 1, None, ends_act=True),
-    # Act 2. Water leads to Electrical (End_WaterToElec / End_WaterToElecCorrupt).
-    # Fields is open (Dominic, 2026-12-03); the Fields Key opens Doom Gardens (Fields Corrupted, which holds a
-    # crystal), a special room and the Protective Mother log.
-    Stage("Fields", 2, None, ends_act=True),
+    # Act 1. The Ruins are DT_Levels row Road_1 (shown as "Ruins"), behind the Canyon door the Ruins Key
+    # opens. There is no separate Road stage.
+    Stage("Canyon", 1, None, ("Oasis", "Quarry", "Ruins")),
+    Stage("Oasis", 1, None, ("Fields", "Oasis Corrupted"), ends_act=True),  # the Rift: a timed door
+    Stage("Quarry", 1, "Quarry Key", ("Water", "Quarry Corrupted"), ends_act=True),
+    Stage("Ruins", 1, "Ruins Key", ("Fields", "Ruins Corrupted"), ends_act=True),
+    Stage("Oasis Corrupted", 1, None, ("Fields",), ends_act=True),
+    Stage("Quarry Corrupted", 1, None, ("Water",), ends_act=True),
+    Stage("Ruins Corrupted", 1, None, ("Fields",), ends_act=True),
+    # Act 2. Aqua Station has two variants: _0 after the Quarry or the Pit, _1 after Doom Gardens.
+    Stage("Fields", 2, None, ("Electrical", "Fields Corrupted")),
     Stage("Water", 2, None, ("Electrical", "Electrical Corrupted", "Water Corrupted")),
-    Stage("Electrical", 2, "Electrical Key", ends_act=True),
-    Stage("Fields Corrupted", 2, "Fields Key", ends_act=True),
-    Stage("Water Corrupted", 2, "Secret Water Key", ("Electrical", "Electrical Corrupted")),
-    Stage("Electrical Corrupted", 2, None, ends_act=True),
-    # Act 3. Museum, Stadium and Cinema are districts behind walls in the City (Wall_City_* tiles).
-    Stage("City", 3, None, ("Museum", "Stadium", "Cinema", "Bugged City", "Nasa", "Moon")),
-    # Their keys are tickets in the game (DST_Secrets): Art Gallery (blue), Stadium (green), Cinema (red).
+    # Energy Center needs no key; the Tech Lab Key opens the Tech Lab, a room inside it.
+    Stage("Electrical", 2, None, ("City",), ends_act=True),
+    # The Tech Room Key (row FieldsKey) opens Doom Gardens, the Tech Room and the Protective Mother log
+    # (Dominic). The level data shows no key on the Doom Gardens door, so this may be stricter than the game.
+    Stage("Fields Corrupted", 2, "Tech Room Key", ("Water",)),
+    # The Aqua Station door to Waste Station takes WaterCorruptedKey, the "Fusion Core Key", and is only in
+    # the _0 variant (STAGE_REQUIRES). A Fields Special tile also leads there, under unknown conditions.
+    Stage("Water Corrupted", 2, "Fusion Core Key", ("City",), ends_act=True),
+    Stage("Electrical Corrupted", 2, None, ("City",), ends_act=True),
+    # Act 3. Museum, Stadium and Cinema are districts behind ticket doors in Haven City's walls. Haven City
+    # has no boss; it ends in District XIII, and Harmony Square is its secret side path.
+    Stage("City", 3, None, ("Museum", "Stadium", "Cinema", "Bugged City", "Nasa")),
     Stage("Museum", 3, "Art Gallery Ticket"),
     Stage("Stadium", 3, "Stadium Ticket"),
     Stage("Cinema", 3, "Cinema Ticket"),
-    Stage("Bugged City", 3, None),
-    Stage("Nasa", 3, None),
+    Stage("Bugged City", 3, None, ("Moon",), ends_act=True),
+    Stage("Nasa", 3, None, ("Moon",), ends_act=True),
     # Act 4.
     Stage("Moon", 4, None),
 )
 # Left out: Purification_Air (a DT_Levels row with no tiles in the game, likely cut content).
 
-STAGES_BY_NAME = {stage.name: stage for stage in STAGES}
-ACT_ENTRY_STAGES = {
-    1: ("Canyon",),
-    2: ("Fields", "Water", "Fields Corrupted"),
-    3: ("City",),
-}
+# Items a stage needs on every way in, besides its unlock: Waste Station's door is only in the Aqua Station
+# reached through the Quarry or the Pit.
+STAGE_REQUIRES: dict[str, tuple[str, ...]] = {"Water Corrupted": ("Quarry Key",)}
 
-# First-kill checks per boss tile (Boss_* folders). Which of the 10 story bosses (Beetle, Billy Boom,
-# Caterpillar, Disco Ball, Duke, Iris, Mole, Moskito, Printer, Tower) appears is drawn from each
-# level's boss pool, so checks are per boss stage. Iris (two phases on the Moon) is the goal.
+# The names the game shows, used in location names (internal stage names stay the region names).
+STAGE_DISPLAY_NAMES = {
+    "Canyon": "Canyons",
+    "Oasis": "Oasis",
+    "Quarry": "Quarry",
+    "Ruins": "Ruins",
+    "Oasis Corrupted": "The Rift",
+    "Quarry Corrupted": "The Pit",
+    "Ruins Corrupted": "Scrapyard",
+    "Fields": "Fields",
+    "Water": "Aqua Station",
+    "Electrical": "Energy Center",
+    "Fields Corrupted": "Doom Gardens",
+    "Water Corrupted": "Waste Station",
+    "Electrical Corrupted": "Fusion Core",
+    "City": "Haven City",
+    "Museum": "Art Gallery",
+    "Stadium": "Stadium",
+    "Cinema": "Cinema",
+    "Bugged City": "District XIII",
+    "Nasa": "Harmony Square",
+    "Moon": "The Moon",
+}
+# Stage entry location IDs, in their old order. None: retired (Road, which is the Ruins; Hidden Gulch).
+STAGE_ID_SLOTS = (
+    "Canyon", None, "Oasis", "Quarry", "Ruins", None, "Oasis Corrupted", "Quarry Corrupted",
+    "Ruins Corrupted", "Fields", "Water", "Electrical", "Fields Corrupted", "Water Corrupted",
+    "Electrical Corrupted", "City", "Museum", "Stadium", "Cinema", "Bugged City", "Nasa", "Moon",
+)
+
+STAGES_BY_NAME = {stage.name: stage for stage in STAGES}
+assert set(STAGE_DISPLAY_NAMES) == set(STAGES_BY_NAME) == {s for s in STAGE_ID_SLOTS if s}
+FIRST_STAGE = "Canyon"
+
+# Boss checks, one per stage with a boss tile (the boss is drawn from the act's pool, except El'Moustiko in
+# the Pit and Duke Nuker in Fusion Core). Iris (two phases on the Moon) is the goal. The old "City Boss" ID
+# is District XIII's; Harmony Square's boss is new.
 BOSSES: tuple[tuple[str, str], ...] = (
     ("the Oasis Boss", "Oasis"),
     ("the Quarry Boss", "Quarry"),
-    ("the Quarry Corrupted Boss", "Quarry Corrupted"),
+    ("the Pit Boss", "Quarry Corrupted"),
     ("the Ruins Boss", "Ruins"),
-    ("the Electrical Boss", "Electrical"),
-    ("the Electrical Corrupted Boss", "Electrical Corrupted"),
-    ("the City Boss", "City"),
+    ("the Energy Center Boss", "Electrical"),
+    ("the Fusion Core Boss", "Electrical Corrupted"),
+    ("the District XIII Boss", "Bugged City"),
+    ("the Harmony Square Boss", "Nasa"),
 )
 
 # DT_Crystals: Blue, Violet, Red, Yellow, Green, Cyan, one per corrupted stage.
@@ -128,12 +162,17 @@ POWER_CRYSTAL_STAGES = (
 # Items
 # ---------------------------------------------------------------------------
 
-# In ID order (fixed: the Fields Key moved from Fields to Fields Corrupted).
-STAGE_UNLOCK_ITEMS = (
-    "Road Key", "Quarry Key", "Ruins Key", "Fields Key", "Electrical Key", "Secret Water Key",
+# Keys and tickets, named as the game shows them (DST_Secrets), in ID order. None is a retired ID: the old
+# "Ruins Key" (SecretRuinsKey), which no pickup or door in the game uses; the real Ruins Key (row RuinsKey)
+# keeps the old "Road Key" ID. Fields Key = Tech Room Key, Electrical Key = Tech Lab Key, Secret Water Key
+# = Fusion Core Key.
+KEY_ID_SLOTS = (
+    "Ruins Key", "Quarry Key", None, "Tech Room Key", "Tech Lab Key", "Fusion Core Key",
     "Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket",
 )
-assert set(STAGE_UNLOCK_ITEMS) == {stage.unlock for stage in STAGES if stage.unlock}
+KEY_ITEMS = tuple(key for key in KEY_ID_SLOTS if key)
+TECH_LAB_KEY = "Tech Lab Key"  # opens the Tech Lab room in Energy Center, which holds the Fusion Core Key
+assert {stage.unlock for stage in STAGES if stage.unlock} | {TECH_LAB_KEY} == set(KEY_ITEMS)
 
 # DT_PlayerClasses, by their names in the game. The game's files call the Ranger "Sentinel" and the
 # Elementalist "Magus" (row names and achievement IDs); the mod maps them.
@@ -156,19 +195,19 @@ GADGETS = (
     GRAPPLING_HOOK,
     JETPACK,
     "Fanny Pack",  # row BackPack: unused in the game (after the "UNUSED" divider), an extra weapon slot
-    "Bunny Crouch",
-    "Collier",
-    "Fire Boots",
-    "Glass Canon",
-    "Hero Landing",
+    "Pogo Stick",  # row BunnyCrouch
+    "Business Briefcase",  # row Collier
+    "Explorer Slippers",  # row FireBoots
+    "Sunglasses",  # row GlassCanon
+    "Hero Cape",  # row HeroLanding
     "Battery Burger",  # row Powercellhealth, from Johnny's quest
-    "Free Affix Reroll",
-    "Ride Speed Firerate",
-    "Story Detector",
+    "Cooking Gloves",  # row RerollAffixFree
+    "Roller",  # row RideSpeedFirerate
+    "Metal Detector",  # row StoryDetector
 )
 # DT_Levels lists these two as found inside levels; the rest are only items (the Gadget Bundle
 # upgrades that once gave them are off the basecamp board).
-LEVEL_GADGETS = (GRAPPLING_HOOK, "Fire Boots")
+LEVEL_GADGETS = (GRAPPLING_HOOK, "Explorer Slippers")
 
 # DT_MetaRewards rows (plus the board-only AddMaxHealth, BazaarBob and ChefPaul), as
 # (name, number of levels). An upgrade with several levels is a progressive item.
@@ -261,7 +300,7 @@ LATE_LOCATIONS = (
 # Power Crystals; then the Heroic Core from Alfred (Water) goes to the Moon and Superbot waits at the Basecamp.
 # No other class spot needs anything.
 SUPERBOT_LOCATIONS = ("Class Unlock Spot: Superbot", "Quest: Superbot")
-SUPERBOT_NEEDS = ("Hero Landing",)  # the Hero Cape
+SUPERBOT_NEEDS = ("Hero Cape",)
 SUPERBOT_NEEDS_ONE_OF = (GRAPPLING_HOOK, JETPACK)
 
 # Filler kinds that stand for one of many named items (Dominic, 2026-12-02: every card and Data Log is its
@@ -390,10 +429,10 @@ DATA_LOG_REQUIRES: dict[str, tuple[str, ...]] = {
     "Citizen_Canyon_01": ("Shovel",),  # Kicked Out
     "Alliance_Oasis_01": ("Shovel",),  # We Got This
     "Johnny_Oasis_01": ("Buddy Bot",),  # Spring Break
-    "IRIS_Fields_03": ("Fields Key",),  # Protective Mother
+    "IRIS_Fields_03": ("Tech Room Key",),  # Protective Mother
 }
 # The Explorer Slippers (Fire Boots) are dug up with the Shovel.
-GADGET_FIND_REQUIRES: dict[str, tuple[str, ...]] = {"Fire Boots": ("Shovel",)}
+GADGET_FIND_REQUIRES: dict[str, tuple[str, ...]] = {"Explorer Slippers": ("Shovel",)}
 
 
 def data_log_region(row: str) -> str:
@@ -505,9 +544,9 @@ ENEMY_CARD_ITEM_ROWS = tuple(row for row, (_, boss, _) in ENEMIES.items() if not
 # enemy listed there needs both.
 ENEMY_STAGE_ROWS = {
     "Canyon": ("Canyon",),
-    "Canyon_Corrupt": ("Canyon Corrupted",),
+    "Canyon_Corrupt": (),  # Hidden Gulch: Endless only
     "Oasis": ("Oasis",),
-    "Road_1": ("Road", "Ruins"),
+    "Road_1": ("Ruins",),
     "Mines": ("Quarry",),
     "Quarry_Corrupt": ("Quarry Corrupted",),
     "Ruins_Corrupt": ("Ruins Corrupted",),
@@ -537,6 +576,8 @@ class _IdAllocator:
 
     def block(self, offset: int, names: tuple[str, ...] | list[str]) -> None:
         for index, name in enumerate(names):
+            if name is None:  # a retired ID
+                continue
             assert name not in self.table, f"duplicate name {name}"
             self.table[name] = self.base + offset + index
 
@@ -544,7 +585,7 @@ class _IdAllocator:
 _items = _IdAllocator(BASE_ID)
 _items.block(0, [POWER_CRYSTAL])
 _items.block(100, list(GADGETS))
-_items.block(200, list(STAGE_UNLOCK_ITEMS))
+_items.block(200, list(KEY_ID_SLOTS))
 _items.block(300, [f"Class: {c}" for c in CLASSES])
 _items.block(400, [f"Basecamp: {u}" for u, _ in BASECAMP_UPGRADES])
 _items.block(500, [f"Basecamp: {n}" for n in BASECAMP_NPCS])
@@ -561,7 +602,7 @@ ITEM_NAME_TO_ID = _items.table
 
 
 def stage_entry_name(stage: str) -> str:
-    return f"Enter {stage}"
+    return f"Enter {STAGE_DISPLAY_NAMES[stage]}"
 
 
 def boss_location_name(boss: str) -> str:
@@ -569,7 +610,7 @@ def boss_location_name(boss: str) -> str:
 
 
 def crystal_location_name(stage: str) -> str:
-    return f"{stage} Power Crystal"
+    return f"{STAGE_DISPLAY_NAMES[stage]} Power Crystal"
 
 
 def basecamp_purchase_names(upgrade: str, levels: int) -> list[str]:
@@ -599,11 +640,11 @@ AVAILABLE_PURCHASE_LOCATIONS = [
 
 
 _locations = _IdAllocator(BASE_ID)
-_locations.block(0, [stage_entry_name(s.name) for s in STAGES])
+_locations.block(0, [s and stage_entry_name(s) for s in STAGE_ID_SLOTS])
 _locations.block(100, [boss_location_name(b) for b, _ in BOSSES])
 _locations.block(200, [crystal_location_name(s) for s in POWER_CRYSTAL_STAGES])
 _locations.block(300, [f"Find Gadget: {g}" for g in LEVEL_GADGETS])
-_locations.block(400, [f"Find {key}" for key in STAGE_UNLOCK_ITEMS])
+_locations.block(400, [key and f"Find {key}" for key in KEY_ID_SLOTS])
 _locations.block(500, [f"Class Unlock Spot: {c}" for c in UNLOCKABLE_CLASSES])
 _locations.block(600, [f"Quest: {q}" for q in NPC_QUESTS])
 _locations.block(700, BASECAMP_PURCHASE_LOCATIONS)
@@ -619,16 +660,19 @@ _locations.block(2400, [weapon_card_name(row) for row in WEAPONS])  # BuddyBot's
 _locations.block(2500, [enemy_card_name(row) for row in ENEMIES])
 LOCATION_NAME_TO_ID = _locations.table
 
-# UNCONFIRMED: which level each key is found in (needs DT_Levels row values). Each key is placed in
-# the act's open stage before the one it opens.
+# Where each key is picked up (logic_verify, 2026-12-03: DT_LootBundles, level tiles, test logs).
 KEY_SPOT_REGIONS = {
-    "Road Key": "Oasis",  # test 9 log; Dominic: the "Ruins Key" in Oasis
-    "Quarry Key": "Fields",  # test 9 log
-    "Ruins Key": "Canyon",
-    "Fields Key": "Road",  # logged in Road_1 (test 9)
-    "Electrical Key": "Water",
-    "Secret Water Key": "Electrical",  # test 8 log
-    "Art Gallery Ticket": "Electrical",  # Energy_Electrical in DT_Levels and the test logs
-    "Stadium Ticket": "City",
-    "Cinema Ticket": "City",
+    "Ruins Key": "Oasis",  # DT_LootBundles SasOasis, test logs
+    "Quarry Key": "Fields",  # Fields SAS (SasField), test logs
+    "Tech Room Key": "Ruins",  # Road_1 secret side tile (RoadCasse), test logs
+    "Tech Lab Key": "Water",  # Aqua Station start (StartWater); Dominic: only when entered from Doom Gardens
+    "Fusion Core Key": "Electrical",  # inside the Tech Lab (test logs: picked up in Energy_Electrical)
+    "Art Gallery Ticket": "Electrical",  # Energy Center start tile (StartElectrical)
+    "Stadium Ticket": "Water Corrupted",  # Waste Station start tile (StartWaterCorrupted)
+    "Cinema Ticket": "Quarry Corrupted",  # the Pit, after its boss (BossQuarryCorrupted)
+}
+# Items a key's pickup needs besides its region.
+KEY_FIND_REQUIRES: dict[str, tuple[str, ...]] = {
+    "Tech Lab Key": ("Tech Room Key",),  # Aqua Station entered from Doom Gardens
+    "Fusion Core Key": (TECH_LAB_KEY,),
 }

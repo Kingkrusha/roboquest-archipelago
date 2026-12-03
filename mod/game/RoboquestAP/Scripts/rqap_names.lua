@@ -30,13 +30,14 @@ N.PERMANENT_REWARD_MAX = 73
 local R = N.PERMANENT_REWARD
 
 -- Keys: the item that opens a stage <-> the reward the game records when the key is picked up.
+-- Names as the game shows them (logic_verify, 2026-12-03): the Ruins Key is DT_Collectables row RuinsKey
+-- (reward RoadKey); SecretRuinsKey/SecretRuinsDoor are used by nothing in the game.
 N.KEY_REWARD = {
-    ["Road Key"] = R.RoadKey,
+    ["Ruins Key"] = R.RoadKey,
     ["Quarry Key"] = R.MineKey,
-    ["Ruins Key"] = R.SecretRuinsKey,
-    ["Fields Key"] = R.FieldsKey,
-    ["Electrical Key"] = R.ElectricalKey,
-    ["Secret Water Key"] = R.WaterCorruptedKey,
+    ["Tech Room Key"] = R.FieldsKey,
+    ["Tech Lab Key"] = R.ElectricalKey,
+    ["Fusion Core Key"] = R.WaterCorruptedKey,
     ["Art Gallery Ticket"] = R.MuseumKey,
     ["Stadium Ticket"] = R.StadiumKey,
     ["Cinema Ticket"] = R.CinemaKey,
@@ -45,14 +46,13 @@ N.KEY_REWARD = {
 -- Key item -> the door reward the mod grants for it. Test 5: once the key reward itself is in the
 -- save, the game stops spawning the key's pickup, so its check could not be reached. The mod gives
 -- the door instead and keeps the key reward out of the save. UNCONFIRMED: that each door reward opens
--- the way its key would (Fields Key -> FieldsSasDoor is a guess).
+-- the way its key would (Tech Room Key -> FieldsSasDoor is a guess).
 N.KEY_DOOR = {
-    ["Road Key"] = R.RoadDoor,
+    ["Ruins Key"] = R.RoadDoor,
     ["Quarry Key"] = R.MineDoor,
-    ["Ruins Key"] = R.SecretRuinsDoor,
-    ["Fields Key"] = R.FieldsSasDoor,
-    ["Electrical Key"] = R.ElectricalDoor,
-    ["Secret Water Key"] = R.WaterCorruptedDoor,
+    ["Tech Room Key"] = R.FieldsSasDoor,
+    ["Tech Lab Key"] = R.ElectricalDoor,
+    ["Fusion Core Key"] = R.WaterCorruptedDoor,
     ["Art Gallery Ticket"] = R.MuseumDoor,
     ["Stadium Ticket"] = R.StadiumDoor,
     ["Cinema Ticket"] = R.CinemaDoor,
@@ -67,13 +67,13 @@ N.KEY_COLLECTABLE = {
     SecretWaterKey = true, MuseumKey = true, StadiumKey = true, CinemaKey = true,
 }
 
--- Key item -> its DT_Collectables row (the Ruins Key's pickup has no row; the Road key's row is RuinsKey).
+-- Key item -> its DT_Collectables row.
 N.KEY_ROW = {
-    ["Road Key"] = "RuinsKey",
+    ["Ruins Key"] = "RuinsKey",
     ["Quarry Key"] = "QuarryKey",
-    ["Fields Key"] = "FieldsKey",
-    ["Electrical Key"] = "ElectricalKey",
-    ["Secret Water Key"] = "SecretWaterKey",
+    ["Tech Room Key"] = "FieldsKey",
+    ["Tech Lab Key"] = "ElectricalKey",
+    ["Fusion Core Key"] = "SecretWaterKey",
     ["Art Gallery Ticket"] = "MuseumKey",
     ["Stadium Ticket"] = "StadiumKey",
     ["Cinema Ticket"] = "CinemaKey",
@@ -81,11 +81,11 @@ N.KEY_ROW = {
 
 -- Key pickup actor class (/Game/Blueprint/Interactive/Reward/Collectable) -> the key item it gives.
 N.KEY_PICKUP = {
-    BP_Interactive_RoadKey_C = "Road Key",
+    BP_Interactive_RoadKey_C = "Ruins Key",
     BP_Interactive_MineKey_C = "Quarry Key",
-    BP_Interactive_FieldsKey_C = "Fields Key",
-    BP_Interactive_ElectricalKey_C = "Electrical Key",
-    BP_Interactive_SecretWaterKey_C = "Secret Water Key",
+    BP_Interactive_FieldsKey_C = "Tech Room Key",
+    BP_Interactive_ElectricalKey_C = "Tech Lab Key",
+    BP_Interactive_SecretWaterKey_C = "Fusion Core Key",
     BP_Interactive_MuseumKey_C = "Art Gallery Ticket",
     BP_Interactive_StadiumKey_C = "Stadium Ticket",
     BP_Interactive_CinemaKey_C = "Cinema Ticket",
@@ -94,7 +94,7 @@ N.KEY_PICKUP = {
 -- Rewards that are other AP items (granted by the mod, so the game's own unlock is held back).
 N.ITEM_REWARD = {
     ["Grappling Hook"] = R.Grapple,
-    ["Fire Boots"] = R.Fireboots,
+    ["Explorer Slippers"] = R.Fireboots,
     ["Collector"] = R.DeadCellCollector,
     -- Burger Bill's quest Blueprint (BP_BurgerBill) holds EPermanentReward::ShootingRange (read from its
     -- package, 2026-11-27); the basecamp shooting range is his.
@@ -155,17 +155,17 @@ N.ARTEFACT_QUEST = {
 -- DT_Artefacts row -> gadget item.
 N.ARTEFACT = {
     BackPack = "Fanny Pack", -- unused in the game: an extra weapon slot
-    BunnyCrouch = "Bunny Crouch",
-    Collier = "Collier",
-    FireBoots = "Fire Boots",
-    GlassCanon = "Glass Canon",
+    BunnyCrouch = "Pogo Stick",
+    Collier = "Business Briefcase",
+    FireBoots = "Explorer Slippers",
+    GlassCanon = "Sunglasses",
     Grapple = "Grappling Hook",
-    HeroLanding = "Hero Landing",
+    HeroLanding = "Hero Cape",
     Jetpack = "Jetpack",
     Powercellhealth = "Battery Burger",
-    RerollAffixFree = "Free Affix Reroll",
-    RideSpeedFirerate = "Ride Speed Firerate",
-    StoryDetector = "Story Detector",
+    RerollAffixFree = "Cooking Gloves",
+    RideSpeedFirerate = "Roller",
+    StoryDetector = "Metal Detector",
 }
 
 -- DT_PlayerClasses row -> class name (the game's files call the Ranger Sentinel and the Elementalist Magus).
@@ -192,17 +192,17 @@ N.STARTING_CLASS = { [0] = "Guardian", "Commando", "Recon", "Engineer", "Ranger"
 -- City's row; they are matched by these guessed row names until a play session shows the real ones.
 N.LEVEL = {
     Canyon = "Canyon",
-    Road = "Road",
-    Road_1 = "Road", -- the level name test 5 reported for the Road
+    Road_1 = "Ruins", -- shown as "Ruins" in the game; there is no separate Road level
     Oasis = "Oasis",
     Mines = "Quarry",
-    Ruins = "Ruins",
-    Canyon_Corrupt = "Canyon Corrupted",
+    -- Canyon_Corrupt (Hidden Gulch) is linked from no level in story runs (Endless only): not a stage.
     Oasis_Corrupt = "Oasis Corrupted",
     Quarry_Corrupt = "Quarry Corrupted",
     Ruins_Corrupt = "Ruins Corrupted",
     Fields = "Fields",
     Purification_Water = "Water",
+    Purification_Water_0 = "Water", -- after the Quarry or the Pit
+    Purification_Water_1 = "Water", -- after Doom Gardens
     Energy_Electrical = "Electrical",
     Fields_Corrupt = "Fields Corrupted",
     Purification_Water_Corrupted = "Water Corrupted",

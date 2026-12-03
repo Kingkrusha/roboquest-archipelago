@@ -24,8 +24,11 @@ def set_all_entrance_rules(world: RoboquestWorld) -> None:
     # A stage with a vanilla unlock condition needs its unlock item; every other stage is open.
     for from_name, to_name in all_connections(world):
         stage = data.STAGES_BY_NAME.get(to_name)
-        if stage is not None and stage.unlock is not None:
-            world.set_rule(world.get_entrance(entrance_name(from_name, to_name)), Has(stage.unlock))
+        if stage is None:
+            continue
+        needs = ((stage.unlock,) if stage.unlock else ()) + data.STAGE_REQUIRES.get(to_name, ())
+        if needs:
+            world.set_rule(world.get_entrance(entrance_name(from_name, to_name)), HasAll(*needs))
 
     if world.options.endless_mode:
         world.set_rule(world.get_entrance(entrance_name(data.BASECAMP, data.ENDLESS)), Has(data.ENDLESS_MODE))
@@ -102,6 +105,8 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
 
     for quest, needs in data.QUEST_REQUIRES.items():
         world.set_rule(world.get_location(f"Quest: {quest}"), HasAll(*needs))
+    for key, needs in data.KEY_FIND_REQUIRES.items():
+        world.set_rule(world.get_location(f"Find {key}"), HasAll(*needs))
     for gadget, needs in data.GADGET_FIND_REQUIRES.items():
         world.set_rule(world.get_location(f"Find Gadget: {gadget}"), HasAll(*needs))
     superbot = (

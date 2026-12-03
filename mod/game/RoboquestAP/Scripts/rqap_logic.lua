@@ -843,7 +843,7 @@ function Logic:sync_grants()
         end
     end
 
-    for _, key in ipairs(self.ids.STAGE_UNLOCK_ITEMS) do
+    for _, key in ipairs(self.ids.KEY_ITEMS) do
         if self:owns(key) then
             -- The door, not the key: a key in the save stops its pickup from spawning (test 5).
             -- The splash still shows the key.

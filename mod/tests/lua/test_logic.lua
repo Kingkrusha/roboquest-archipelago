@@ -60,7 +60,7 @@ end)
 
 test("received items are granted once", function()
     local logic, rqap, game = setup()
-    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
+    receive(logic, rqap, { "Ruins Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
     check(game.rewards[R.RoadDoor], "road key opens its door")
     check(not game.rewards[R.RoadKey], "the key reward itself stays out of the save")
     check(game.artefacts.Jetpack, "jetpack")
@@ -72,7 +72,7 @@ test("received items are granted once", function()
     check_eq(#rqap.sent, 0, "the mod's own grants are not checks")
 
     local calls = #game.calls
-    receive(logic, rqap, { "Road Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
+    receive(logic, rqap, { "Ruins Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Basecamp: Collector" })
     check_eq(#game.calls, calls, "nothing granted twice")
 end)
 
@@ -233,10 +233,10 @@ end)
 
 test("a key picked up after it was received is still a check, and its door stays open", function()
     local logic, rqap, game = setup()
-    receive(logic, rqap, { "Road Key" })
+    receive(logic, rqap, { "Ruins Key" })
     game.unlock_permanent_reward(R.RoadKey) -- the pickup is still in the level
     logic:tick(0)
-    check(sent_names(rqap)["Find Road Key"], "check sent")
+    check(sent_names(rqap)["Find Ruins Key"], "check sent")
     check(not game.rewards[R.RoadKey], "key reward taken back")
     check(game.rewards[R.RoadDoor], "door still open")
 end)
@@ -254,7 +254,7 @@ test("a key pickup whose check is done is unwanted; its row keeps its door list"
     check(not logic:key_pickup_unwanted("BP_Interactive_RoadKey_C"), "not found yet")
     game.unlock_permanent_reward(R.RoadKey) -- picking up the key
     logic:tick(0)
-    check(sent_names(rqap)["Find Road Key"], "check sent")
+    check(sent_names(rqap)["Find Ruins Key"], "check sent")
     check(logic:key_pickup_unwanted("BP_Interactive_RoadKey_C"), "found, so the next run's pickup goes")
     check(not logic:key_pickup_unwanted("BP_Interactive_FieldsKey_C"), "other keys unaffected")
     check(not logic:key_pickup_unwanted("BP_SomethingElse_C"), "not a key")
@@ -283,7 +283,7 @@ end)
 
 test("Papy Pawn's gadgets send his two quest checks and wait for Archipelago", function()
     local logic, rqap, game = setup()
-    receive(logic, rqap, { "Story Detector" })
+    receive(logic, rqap, { "Metal Detector" })
     logic:tick(0)
     game.unlock_artefact("RideSpeedFirerate")
     logic:tick(1)
@@ -305,7 +305,7 @@ test("stage entry, boss, crystal, data log and quest checks", function()
     local sent = sent_names(rqap)
     check(sent["Enter Quarry"], "stage entry")
     check(sent["Defeat the Quarry Boss"], "boss")
-    check(sent["Quarry Corrupted Power Crystal"], "crystal")
+    check(sent["The Pit Power Crystal"], "crystal")
     check(sent["Data Log: Genius Investment"], "data log")
     check(sent["Quest: Snapshot Sam"], "quest")
     check_eq(#rqap.sent, 5, "nothing else")
@@ -326,7 +326,7 @@ test("unlocks the save already had are not checks, even when the game replays th
     check(game.rewards[R.MineKey], "nothing taken back from the starting save")
 
     -- A granted key replayed on the next load is not a check either.
-    receive(logic, rqap, { "Road Key" })
+    receive(logic, rqap, { "Ruins Key" })
     logic:on_permanent_reward(R.RoadKey)
     logic:tick(0)
     check_eq(#rqap.sent, 0, "granted key replay")
@@ -363,7 +363,7 @@ test("unlocks are found by scanning even without a hook", function()
     for _ = 1, Logic.SCAN_EVERY_TICKS do
         logic:tick(0)
     end
-    check(sent_names(rqap)["Find Fields Key"], "found by the periodic scan")
+    check(sent_names(rqap)["Find Tech Room Key"], "found by the periodic scan")
     check(not game.rewards[R.FieldsKey], "taken back from the save")
     local calls = table.concat(game.calls, ",")
     check(calls:find("remove_player_reward:" .. R.FieldsKey, 1, true), "and from the player in the level")
@@ -626,7 +626,7 @@ test("one-shot items apply once, in a run", function()
         rolls[#rolls + 1] = { a, b }
         return b or a -- the top of the range
     end
-    receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench" })
+    receive(logic, rqap, { "Wrench", "Ruins Key", "Power Cells", "Wrench" })
     check_eq(game.wrenches, 0, "waits for a run")
     game.running = true
     logic:tick(0)
@@ -637,7 +637,7 @@ test("one-shot items apply once, in a run", function()
     check_eq(game.power_cells, Logic.FILLER_MAX, "power cells")
     check_eq(rolls[1][1], Logic.FILLER_MIN, "amounts start at the minimum")
     -- The server resends the whole list on reconnect.
-    receive(logic, rqap, { "Wrench", "Road Key", "Power Cells", "Wrench", "Random Item" })
+    receive(logic, rqap, { "Wrench", "Ruins Key", "Power Cells", "Wrench", "Random Item" })
     check_eq(game.wrenches, 2 * Logic.FILLER_MAX, "not applied twice")
     check_eq(game.item_rarities[1], 3, "the top roll is the highest rarity")
 end)
@@ -855,7 +855,7 @@ test("crystals the game adds on its own are taken back unless received", functio
     game.add_crystal(second)
     game.add_crystal(first) -- already held: nothing new
     logic:tick(0)
-    check(sent_names(rqap)[ids.POWER_CRYSTAL_STAGES[2] .. " Power Crystal"], "check sent")
+    check(sent_names(rqap)[ids.CRYSTAL_BY_STAGE[ids.POWER_CRYSTAL_STAGES[2]]], "check sent")
     check(not game.crystals[second], "found crystal taken back")
     check(game.crystals[first], "received crystal kept")
     check_eq(logic:crystal_count(), 1, "one crystal")
@@ -919,7 +919,7 @@ end)
 
 test("received gadgets are equipped and go through the player", function()
     local logic, rqap, game = setup()
-    receive(logic, rqap, { "Jetpack", "Road Key", "Power Crystal" })
+    receive(logic, rqap, { "Jetpack", "Ruins Key", "Power Crystal" })
     check(game.equipped.Jetpack, "jetpack equipped")
     local announced = table.concat(game.announced, ",")
     check(announced:find("artefact:Jetpack", 1, true), "gadget announced")

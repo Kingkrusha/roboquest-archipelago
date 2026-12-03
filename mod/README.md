@@ -407,3 +407,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - Quest regions, stage keys, Superbot (Hero Cape, Grappling Hook or Jetpack, all six Power Crystals), the Shovel
   and Buddy Bot gates follow the logic map review. Still to confirm in the level data: the Road/Ruins key door,
   the Electrical chain, gadget on-screen names, basecamp parent upgrades.
+
+### Level data corrections (logic_verify, 2026-12-03)
+
+- One Ruins Key (row RuinsKey, reward RoadKey, keeps the old "Road Key" ID); the old Ruins Key (SecretRuinsKey)
+  and the Road stage are retired. Road_1 is the Ruins. Hidden Gulch (Canyon_Corrupt) is Endless only.
+- Keys and gadgets use their on-screen names (Tech Room, Tech Lab and Fusion Core Keys; Explorer Slippers,
+  Hero Cape, Metal Detector, ...), and stage checks use the stage names the game shows. IDs unchanged.
+- The stage graph follows DT_Levels: Aqua Station needs the Quarry or Doom Gardens; Waste Station needs the
+  Quarry Key and the Fusion Core Key; Energy Center is open; the Tech Lab Key (Aqua Station after Doom Gardens)
+  opens the room holding the Fusion Core Key. Haven City has no boss; District XIII and Harmony Square do.

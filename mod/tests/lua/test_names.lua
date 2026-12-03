@@ -35,7 +35,7 @@ test("every apworld thing has a game name", function()
     for _, gadget in ipairs(ids.GADGETS) do
         check(gadgets[gadget], "gadget " .. gadget)
     end
-    for _, key in ipairs(ids.STAGE_UNLOCK_ITEMS) do
+    for _, key in ipairs(ids.KEY_ITEMS) do
         check(names.KEY_REWARD[key], "key " .. key)
     end
     local stages = {}

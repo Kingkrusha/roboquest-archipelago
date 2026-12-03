@@ -20,9 +20,23 @@ class TestDefaults(RoboquestTestBase):
                 self.assertAccessDependency([data.stage_entry_name(stage.name)], [[stage.unlock]], only_check_listed=True)
 
     def test_open_stages_need_no_unlock(self) -> None:
-        self.assertTrue(self.can_reach_region("Oasis"))
-        self.assertTrue(self.can_reach_region("Water"))
+        for region in ("Oasis", "Oasis Corrupted", "Fields", "Electrical", "City", "Bugged City", "Nasa", "Moon"):
+            self.assertTrue(self.can_reach_region(region), region)
         self.assertFalse(self.can_reach_region("Quarry"))
+
+    def test_aqua_station_comes_after_the_quarry_or_doom_gardens(self) -> None:
+        self.assertFalse(self.can_reach_region("Water"))
+        self.assertAccessDependency(
+            [data.stage_entry_name("Water")], [["Quarry Key"], ["Tech Room Key"]], only_check_listed=True
+        )
+        self.assertAccessDependency(["Find Tech Lab Key"], [["Tech Room Key"]], only_check_listed=True)
+        self.assertAccessDependency(["Find Fusion Core Key"], [["Tech Lab Key"]], only_check_listed=True)
+
+    def test_location_names_are_on_screen_names(self) -> None:
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertTrue({"Enter Aqua Station", "The Pit Power Crystal", "Defeat the District XIII Boss",
+                         "Find Ruins Key", "Find Gadget: Explorer Slippers"} <= names)
+        self.assertFalse({"Enter Road", "Enter Canyon Corrupted", "Find Road Key"} & names)
 
     def test_special_weapons(self) -> None:
         for weapon in data.SPECIAL_WEAPONS:
@@ -144,9 +158,9 @@ class TestFewerCrystals(RoboquestTestBase):
 
 
 class TestCrystalSpots(RoboquestTestBase):
-    def test_water_crystal_needs_secret_water_key(self) -> None:
+    def test_waste_station_crystal_needs_its_keys(self) -> None:
         self.assertAccessDependency(
-            [data.crystal_location_name("Water Corrupted")], [["Secret Water Key"]], only_check_listed=True
+            [data.crystal_location_name("Water Corrupted")], [["Fusion Core Key", "Quarry Key"]], only_check_listed=True
         )
 
     def test_progressive_basecamp_upgrades(self) -> None:

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 ITEM_NAME_TO_ID = data.ITEM_NAME_TO_ID
 
 PROGRESSION_ITEMS = {
-    data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.STAGE_UNLOCK_ITEMS, *data.QUEST_ITEMS,
+    data.GRAPPLING_HOOK, data.JETPACK, data.ENDLESS_MODE, *data.KEY_ITEMS, *data.QUEST_ITEMS,
 }
 WEAPON_CARD_ITEMS = tuple(data.weapon_card_name(row) for row in data.WEAPONS)
 ENEMY_CARD_ITEMS = tuple(data.enemy_card_name(row) for row in data.ENEMY_CARD_ITEM_ROWS)
@@ -31,7 +31,7 @@ FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD
 ITEM_NAME_GROUPS = {
     "Power Crystals": {data.POWER_CRYSTAL},
     "Gadgets": set(data.GADGETS),
-    "Stage Unlocks": set(data.STAGE_UNLOCK_ITEMS),
+    "Stage Unlocks": set(data.KEY_ITEMS),
     "Classes": {f"Class: {c}" for c in data.CLASSES},
     "Basecamp Upgrades": {f"Basecamp: {u}" for u, _ in data.AVAILABLE_UPGRADES},
     "Basecamp NPCs": {f"Basecamp: {n}" for n in data.BASECAMP_NPCS},
@@ -176,7 +176,7 @@ def create_all_items(world: RoboquestWorld) -> None:
 
     names: list[str] = [data.POWER_CRYSTAL] * data.POWER_CRYSTAL_COUNT
     names += data.GADGETS
-    names += data.STAGE_UNLOCK_ITEMS
+    names += data.KEY_ITEMS
     names += [class_item_name(c) for c in data.UNLOCKABLE_CLASSES if c != starting_class]
     if starting_class != data.STARTING_CLASS:
         # Guardian is no longer free, so it joins the pool instead.

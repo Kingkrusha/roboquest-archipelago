@@ -76,8 +76,8 @@ def create_vanilla_item_spots(world: RoboquestWorld) -> None:
 
     # UNCONFIRMED region: level gadgets, class unlocks and quests are placed in sphere-1 regions until
     # the level data says where they really are.
-    _add(world, "City", [f"Find Gadget: {data.GRAPPLING_HOOK}"])  # Haven City
-    _add(world, "Canyon", ["Find Gadget: Fire Boots"])
+    _add(world, "Nasa", [f"Find Gadget: {data.GRAPPLING_HOOK}"])  # Harmony Square's Superbot cave (SuperBotCave)
+    _add(world, "Canyon", ["Find Gadget: Explorer Slippers"])
     for key, region in data.KEY_SPOT_REGIONS.items():
         _add(world, region, [f"Find {key}"])
     class_regions = {"Ranger": "Oasis", "Superbot": "Moon"}  # Ranger: the Hidden Sanctuary next to Johnny
