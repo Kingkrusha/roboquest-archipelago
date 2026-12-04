@@ -45,7 +45,7 @@ assert(RQAP and RQAP.version, "native bridge missing")
 dofile(scripts .. "/main.lua")
 
 -- Hooks get registered on the first tick.
-assert(#loops == 1, "one game loop")
+assert(#loops == 2, "the game loop and the connection screen's")
 loops[1]()
 local expected = {
     "/Game/Blueprint/GameSystem/GameInstance/BP_AGameInstance.BP_AGameInstance_C:UnlockPermanentReward",
@@ -55,7 +55,7 @@ local expected = {
 for _, path in ipairs(expected) do
     if not hooks[path] then fail("hook not registered: " .. path) end
 end
-for _, name in ipairs({ "ap_connect", "ap_status", "ap_disconnect", "ap_say", "ap_resync" }) do
+for _, name in ipairs({ "ap_connect", "ap_status", "ap_disconnect", "ap_say", "ap_resync", "ap_menu" }) do
     if not commands[name] then fail("command missing: " .. name) end
 end
 

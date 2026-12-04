@@ -218,10 +218,10 @@ end
 
 function Logic:start()
     local config = self.rqap.config()
-    if config.auto_connect and config.slot ~= "" then
+    if config.auto_connect and config.slot ~= "" and config.slot ~= "YourSlotName" then
         self:connect()
     else
-        self:notify("Archipelago: not connected. Use the console: ap_connect <server:port> <slot> [password]")
+        self:notify("Archipelago: not connected. Press F7 to enter the server and slot (or the console: ap_connect)")
     end
 end
 

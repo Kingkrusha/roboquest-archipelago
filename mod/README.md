@@ -111,9 +111,10 @@ default, so any win).
 2. Unzip it into `RoboQuest\RoboQuest\Binaries\Win64` of the game install
    (Steam: `C:\Program Files (x86)\Steam\steamapps\common\RoboQuest\RoboQuest\Binaries\Win64`).
    It contains UE4SS itself (`dwmapi.dll` and `ue4ss/`) and the mod; the two must come from the same build.
-3. Copy `ue4ss/Mods/RoboquestAP/config.example.json` to `config.json` next to it and set your slot name
-   and server. Or start the game and use the console (below); the mod writes `config.json` itself.
-4. Start the game. The mod connects on its own when `auto_connect` is on.
+3. Start the game. The connection screen opens on the title screen: type the server address, your slot name
+   and the room's password (if any) and press Connect or Enter. It is saved in `config.json`, and the mod
+   connects on its own the next time (`auto_connect`). Press F7 to open the screen again (to change the slot,
+   or see whether you're connected). The console (below) or editing `config.json` works too.
 
 To uninstall, delete `dwmapi.dll` and the `ue4ss` folder. Your normal save is untouched (see below).
 
@@ -129,6 +130,7 @@ Open the console with `~` (UE4SS enables it).
 | `ap_say <text>` | Chat to the multiworld |
 | `ap_disconnect` | |
 | `ap_resync` | Grants every received item again (e.g. after the save was reset) |
+| `ap_menu` | Opens or closes the connection screen (same as F7) |
 
 The mod logs to `ue4ss/Mods/RoboquestAP/RoboquestAP.log` and the UE4SS console.
 
@@ -455,3 +457,9 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   no Elite affix). The swap sets AffixAmount to 6 on the weapon and pickup and calls RerollRandomAffixes(false)
   unless the color is already Epic (3). UNCONFIRMED that the reroll uses AffixAmount; if not, the fallback is
   SpawnPickupWeapon with AffixAmount 6. Logged as "Swap weapon quality".
+- Connection screen (Dominic, 2026-12-04; rqap_connect.lua): a runtime UMG panel (EditableTextBox fields,
+  Buttons) opened with F7, `ap_menu`, on start when no slot is set and when the server refuses the slot. Lua
+  can't bind button clicks, so the buttons are polled every 40 ms while it is open; Enter also connects.
+  It sets UI-only input with the mouse shown and puts the game's input back when closed. A new seed still
+  needs a new `profile` in config.json (the native part binds a profile to one seed); the screen says so.
+  UNCONFIRMED in game.

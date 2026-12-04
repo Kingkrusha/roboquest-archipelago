@@ -21,8 +21,11 @@ local function now()
     return os.clock()
 end
 
+local Connect = require("rqap_connect")
+
 local logic = Logic.new(RQAP, Game.adapter, ids, names)
 Game.install(logic, now)
+Connect.install(RQAP, logic, now)
 RQAP.log("RoboquestAP " .. RQAP.version .. " loaded")
 
 -- Game-thread loop: registers hooks as their classes load, then polls the server.
@@ -99,6 +102,25 @@ else
 end
 
 logic:start()
+if Connect.needs_setup(RQAP.config()) then
+    Connect.open() -- once there is a player controller (the title screen)
+end
+
+-- The connection screen is polled more often than the rest, so its buttons notice a click.
+local function connect_poll()
+    local ok, err = pcall(Connect.poll)
+    if not ok then
+        RQAP.log("Connection screen poll failed: " .. tostring(err))
+    end
+end
+if LoopInGameThreadWithDelay then
+    LoopInGameThreadWithDelay(Connect.POLL_MS, connect_poll)
+else
+    LoopAsync(Connect.POLL_MS, function()
+        ExecuteInGameThread(connect_poll)
+        return false
+    end)
+end
 
 -- Console commands (open the console with the ~ key) ---------------------------------------------
 
@@ -118,6 +140,12 @@ RegisterConsoleCommandHandler("ap_connect", function(_, params, output)
     end
     reply(output, "Connecting to " .. RQAP.config().server .. " ...")
     logic:connect()
+    return true
+end)
+
+RegisterConsoleCommandHandler("ap_menu", function(_, _, output)
+    ExecuteInGameThread(Connect.toggle)
+    reply(output, "Connection screen toggled (" .. Connect.KEY .. ")")
     return true
 end)
 
