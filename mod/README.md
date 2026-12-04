@@ -417,3 +417,13 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - The stage graph follows DT_Levels: Aqua Station needs the Quarry or Doom Gardens; Waste Station needs the
   Quarry Key and the Fusion Core Key; Energy Center is open; the Tech Lab Key (Aqua Station after Doom Gardens)
   opens the room holding the Fusion Core Key. Haven City has no boss; District XIII and Harmony Square do.
+
+### After test 29 (2026-12-04)
+
+- A trap that arrives before the first run since the game started (the start inventory, at the connect) is
+  ignored like one received at the basecamp; before, it fired when the run began.
+- Filler that has to wait for a stage at the basecamp (cards, Power Cells, ...) goes to its own list instead
+  of holding up every item behind it; a Data Log behind a card is now given at the basecamp if its popup can
+  show there. Cards still wait: the basecamp card displayer the mod creates doesn't listen for cards.
+- Map markers: GetMapLocator returned nothing on BP_Interactive_Story_C, so the Metal Detector's markers come
+  from somewhere else (being researched).

@@ -176,6 +176,9 @@ function Logic.new(rqap, game, ids, names)
     self.filler_failures = {} -- item index -> failed tries to give it
     self.pending_traps = rqap.get("pending_traps") or {} -- traps received, waiting for their moment
     self.pending_filler = rqap.get("pending_filler") or {} -- { name =, tries = }: filler to give again
+    -- Filler received at the basecamp that has to wait for the next stage (its popup can't show there).
+    -- Test 29: it used to hold up every item behind it, so a Data Log waited behind a card.
+    self.camp_waiting = rqap.get("camp_waiting") or {}
     self.grant_errors = {}    -- error message -> times it was logged
     self.verify_grants = false
     self.deathlink_pending_until = nil
@@ -315,6 +318,7 @@ function Logic:tick(now)
             self:apply_upgrades()
             self:apply_weapon_swaps()
             self.was_in_run = true
+            self.run_seen = true
         else
             self.stage_upgrades = nil
             if self.was_in_run then
@@ -608,8 +612,11 @@ function Logic:set_items(item_ids)
         self.items[index] = name
         self.counts[name] = (self.counts[name] or 0) + 1
     end
-    -- A trap that arrives while the player is at the basecamp is ignored (Dominic, test 27).
-    if self.trap and self.game.at_basecamp and self.game.at_basecamp() then
+    -- A trap that arrives while the player is at the basecamp is ignored (Dominic, test 27). So is one that
+    -- arrives before the first run since the game started (test 29: the start inventory's Stun Trap came
+    -- at the connect, before the basecamp had loaded, and fired when the run began).
+    local before_runs = not self.run_seen and not self.game.in_run()
+    if self.trap and (before_runs or (self.game.at_basecamp and self.game.at_basecamp())) then
         local ignored = self.rqap.get("ignored_traps") or {}
         local changed = false
         for index = known + 1, #self.items do
@@ -1030,23 +1037,33 @@ function Logic:apply_one_shot_items()
     if not in_stage and not at_camp then
         return
     end
+    if #self.camp_waiting > 0 then
+        -- In a stage everything waiting is given; at the basecamp, what can show its popup by now.
+        local kept = {}
+        for _, name in ipairs(self.camp_waiting) do
+            if in_stage or self:camp_splash_ready(name) then
+                self:give_filler(name)
+            else
+                kept[#kept + 1] = name
+            end
+        end
+        if #kept ~= #self.camp_waiting then
+            self.camp_waiting = kept
+            self.rqap.set("camp_waiting", kept)
+        end
+    end
     local applied = self.rqap.get("items_applied") or 0
     local start = applied
     while applied < #self.items do
         local name = self.items[applied + 1]
+        local wait = false
         if at_camp and self.filler[name] then
-            local named = self.named[name]
-            local kind = named and Logic.CAMP_FILLER_SPLASH[named.kind]
-            local ready, why = false, "it is given in a run"
-            if kind and self.game.splash_ready then
-                ready, why = self.game.splash_ready(kind)
-            end
+            local ready, why = self:camp_splash_ready(name)
             if not ready then
-                if kind then
-                    self:log_once("camp_splash_" .. kind .. "_" .. tostring(self.camp_visits or 0),
-                        ("%s waits for the run: at the basecamp %s"):format(name, tostring(why)))
-                end
-                break
+                self:log(("%s waits for the next stage: at the basecamp %s"):format(name, tostring(why)))
+                self.camp_waiting[#self.camp_waiting + 1] = name
+                self.rqap.set("camp_waiting", self.camp_waiting)
+                wait = true
             end
         end
         if self.trap[name] then
@@ -1058,21 +1075,35 @@ function Logic:apply_one_shot_items()
                 self.rqap.set("pending_traps", self.pending_traps)
             end
         end
-        if self.filler[name] then
-            if self:apply_filler(name) then
-                self:log("Gave " .. name)
-            else
-                -- Test 24: an Enemy Card the game couldn't give yet (no missing card listed at a run's
-                -- start) held up everything behind it. It is now retried on its own.
-                self:log("Could not give " .. name .. " yet; trying again every " .. Logic.PENDING_RETRY_SECONDS .. " s")
-                self.pending_filler[#self.pending_filler + 1] = { name = name, tries = 1 }
-                self.rqap.set("pending_filler", self.pending_filler)
-            end
+        if self.filler[name] and not wait then
+            self:give_filler(name)
         end
         applied = applied + 1
     end
     if applied ~= start then
         self.rqap.set("items_applied", applied)
+    end
+end
+
+-- Whether a filler item's popup can show at the basecamp now (only Data Logs and cards can).
+function Logic:camp_splash_ready(name)
+    local named = self.named[name]
+    local kind = named and Logic.CAMP_FILLER_SPLASH[named.kind]
+    if not kind or not self.game.splash_ready then
+        return false, "it is given in a run"
+    end
+    return self.game.splash_ready(kind)
+end
+
+function Logic:give_filler(name)
+    if self:apply_filler(name) then
+        self:log("Gave " .. name)
+    else
+        -- Test 24: an Enemy Card the game couldn't give yet (no missing card listed at a run's
+        -- start) held up everything behind it. It is now retried on its own.
+        self:log("Could not give " .. name .. " yet; trying again every " .. Logic.PENDING_RETRY_SECONDS .. " s")
+        self.pending_filler[#self.pending_filler + 1] = { name = name, tries = 1 }
+        self.rqap.set("pending_filler", self.pending_filler)
     end
 end
 

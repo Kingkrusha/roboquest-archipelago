@@ -105,7 +105,7 @@ function fakes.game()
         }
     end
     function game.in_run() return game.running end
-    function game.at_basecamp() return not game.running end
+    function game.at_basecamp() return not game.running and not game.no_player end
     function game.current_level() return game.level end
     function game.tutorial_done() return game.tutorial end
     function game.skip_tutorial() game.tutorial = true; record("skip_tutorial", ""); return true end

@@ -1168,7 +1168,40 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
     ready = true
     logic:tick(3)
     check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
-    check(not game.cards.GunPawn, "the card waits behind the Power Cells, which need a run")
+    check(game.cards.GunPawn, "the card too: the Power Cells (they need a run) no longer hold it up")
+    check_eq(logic.camp_waiting[1], "Power Cells", "the Power Cells wait for the next stage")
+end)
+
+test("filler that must wait for a stage doesn't hold up a Data Log behind it (test 29)", function()
+    local logic, rqap, game = setup({ card_filler = 1 })
+    game.running = false
+    logic.settle_ticks = 0
+    game.splash_ready = function(kind) return kind == "story", "the card displayer doesn't listen" end
+    receive(logic, rqap, { "Hornet Bow Card", "Data Log: The Punisher" }, 1)
+    logic:tick(2)
+    check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
+    check(not game.cards.LongBow, "the card waits")
+    game.running = true
+    logic:on_stage_start(true)
+    logic:tick(3)
+    check(game.cards.LongBow, "the card is given when the stage starts")
+    check_eq(#logic.camp_waiting, 0, "nothing left waiting")
+end)
+
+test("a trap received before the first run (at the connect, no player yet) is ignored (test 29)", function()
+    local logic, rqap, game = setup()
+    game.running = false
+    game.no_player = true
+    logic.run_seen = nil
+    receive(logic, rqap, { "Stun Trap" }, 1)
+    game.no_player = false
+    for t = 2, 20 do logic:tick(t) end
+    game.running = true
+    logic:on_stage_start(true)
+    for t = 21, 40 do logic:tick(t) end
+    check_eq(#game.statuses, 0, "the start inventory's trap never fires")
+    receive(logic, rqap, { "Stun Trap", "Stun Trap" }, 41)
+    check_eq(#game.statuses, 1, "one received in the stage fires")
 end)
 
 test("a trap received at the basecamp is ignored; one received in a stage fires at once (test 27)", function()
