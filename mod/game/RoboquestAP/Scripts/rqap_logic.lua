@@ -310,6 +310,9 @@ function Logic:tick(now)
             end
         end
         self:apply_one_shot_items()
+        if self.game.expire_camp_popups then
+            self.game.expire_camp_popups()
+        end
         self:apply_pending_traps()
         self:apply_pending_filler()
         self:show_pending_splashes()
@@ -1766,28 +1769,38 @@ function Logic:on_boss_card(card)
     end
 end
 
--- A "<name> Card" item: unlocks that card, with the game's card notification, and sends its check.
+-- Dominic (test 29): an item received from Archipelago never counts as a check (received cards were
+-- sending their own card checks, which set off chains). A received card is noted (for the log and the
+-- state file) but not unlocked, see apply_card.
+function Logic:note_received_card(card, category)
+    local kind = category == self.names.COMPENDIUM.Weapons and "weapon" or "enemy"
+    local key = "received_" .. kind .. "_cards"
+    local cards = self.rqap.get(key) or {}
+    if not cards[card] then
+        cards[card] = true
+        self.rqap.set(key, cards)
+    end
+end
+
+-- A "<name> Card" item (Dominic, test 29: "Notify until found"): the game's card notification shows, but the
+-- card is not put in the compendium. The game only drops cards the player doesn't have, so an unlocked card
+-- could never be found again and its check would be out of reach. Found or earned later, it is a check.
 function Logic:apply_card(name, card)
     local game = self.game
     local owned = game.card_owned and game.card_owned(card.row, card.category)
+    self:note_received_card(card.row, card.category)
     if owned then
-        self:log(name .. ": " .. card.row .. " is already unlocked")
-        self:record_card(card.row, card.category)
-        self:notify("Archipelago: " .. name)
-        return true
-    end
-    if self:grant(function() return game.grant_card(card.row, card.category) end) then
-        local shown, why = true, nil
-        if game.splash_ready then
-            shown, why = game.splash_ready("card")
+        self:log(name .. ": " .. card.row .. " is already in the compendium")
+    else
+        local shown, why = false, "no way to show it"
+        if game.show_card_notice then
+            shown, why = game.show_card_notice(card.row, card.category)
         end
-        self:log(name .. " unlocks " .. card.row .. "; card notification "
-            .. (shown and "can show" or ("may not show: " .. tostring(why))))
-        self:record_card(card.row, card.category)
-        self:notify("Archipelago: " .. name)
-        return true
+        self:log(name .. ": notification " .. (shown and "shown" or ("not shown: " .. tostring(why)))
+            .. "; the card joins the compendium once it is found")
     end
-    return false
+    self:notify("Archipelago: " .. name)
+    return true
 end
 
 -- Goal ---------------------------------------------------------------------------------------------
@@ -1934,6 +1947,18 @@ function Logic:apply_revocations()
                 for value in pairs(remove) do
                     game.remove_player_reward(value)
                 end
+            end
+            -- Test 29 (Dominic): a picked-up key also stayed in the run's key display, which only adds
+            -- entries when a reward is unlocked; it is told to read the rewards again.
+            local key_rows = {}
+            for value in pairs(remove) do
+                local key = self.key_by_reward[value]
+                if key and self.names.KEY_ROW[key] then
+                    key_rows[#key_rows + 1] = self.names.KEY_ROW[key]
+                end
+            end
+            if #key_rows > 0 and game.refresh_collectables then
+                game.refresh_collectables(key_rows)
             end
             return true
         end)

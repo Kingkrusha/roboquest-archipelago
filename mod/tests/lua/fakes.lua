@@ -211,6 +211,17 @@ function fakes.game()
         end
         return game.cards[row] == true
     end
+    -- The card notification without the card (notify until found, test 29).
+    game.card_notices = {}
+    function game.show_card_notice(row, category)
+        if game.cards_unknown then
+            return false, "no listeners"
+        end
+        game.card_notices[#game.card_notices + 1] = row
+        game.noticed = game.noticed or {}
+        game.noticed[row] = category
+        return true
+    end
     function game.grant_card(row, category)
         if game.cards_unknown then
             return false

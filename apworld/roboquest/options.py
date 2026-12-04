@@ -301,9 +301,14 @@ class CardMultiplier(Range):
 class CardFiller(Toggle):
     """
     Compendium cards are filler items, each a named card ("Hornet Bow Card", "Scout Pawn Card") that is in the
-    pool at most once, never a boss's card (those drop in the boss fights). Receiving one unlocks that card; with
-    Card Checks on it also sends that card's check, since the card can't be found any more. Cards come faster in
-    the game as set by Card Multiplier.
+    pool at most once, never a boss's card (those drop in the boss fights).
+
+    On: receiving a card shows the game's card notification, but the card only goes into your compendium once
+    you find or earn it yourself. The game only drops cards you don't have yet, so a card added on arrival could
+    never drop again and its check (with Card Checks on) would be out of reach. Received cards never send checks.
+    Off: cards are not items at all; with Card Checks on they are only checks, and the filler is the other types.
+
+    Cards come faster in the game as set by Card Multiplier.
     """
 
     display_name = "Card Filler"

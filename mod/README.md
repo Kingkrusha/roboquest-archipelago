@@ -427,3 +427,14 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   show there. Cards still wait: the basecamp card displayer the mod creates doesn't listen for cards.
 - Map markers: GetMapLocator returned nothing on BP_Interactive_Story_C, so the Metal Detector's markers come
   from somewhere else (being researched).
+- Received items never send checks (Dominic, test 29). A received card shows the game's card notification
+  (the compendium delegate's listeners are called directly, unconfirmed) but is not put in the compendium, so
+  it can still drop or be earned, which is its check ("Notify until found"; Card Filler off = no card items).
+- Map markers: data logs keep their marker in the Blueprint variable BP_AMapLocator (GetMapLocator is null);
+  it is unregistered on every scan, since the pickup registers it again while the Metal Detector is equipped.
+- Keys: after a picked-up key's reward is taken back, the run's key display (WGT_CollectableDisplayer) gets
+  RemoveCollectable(row) and UpdateCollectablePermanentRewards().
+- Buddy Bot swap: the pool's level is stars, not quality (back to 1); Fantastic comes from an Elite affix, so
+  affixes are rerolled (RerollRandomAffixes) while GetBestAffixRarity is Elite. Logged as "Swap weapon quality".
+- Basecamp: no card displayer copy any more (it sat top right and never went away); the other copies are
+  removed after 15 s.

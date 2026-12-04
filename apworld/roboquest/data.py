@@ -529,8 +529,8 @@ ENDLESS_ACHIEVEMENTS = (
 # ENDLESS_UNLOCK is not a check: it would fire when the Endless Mode item arrives.
 
 # Compendium cards (Dominic, 2026-12-02): every card is its own item and its own check, both named
-# "<name> Card". A card received before it is found can't be found any more, so the mod sends its check
-# when it arrives.
+# "<name> Card". A received card is only announced and joins the compendium once found (Dominic, test 29:
+# received items never send checks, and the game only drops cards the player doesn't have).
 def weapon_card_name(row: str) -> str:
     return f"{WEAPONS[row][0]} Card"
 

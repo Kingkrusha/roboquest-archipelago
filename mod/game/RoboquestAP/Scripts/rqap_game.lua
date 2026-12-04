@@ -369,6 +369,30 @@ function A.remove_player_reward(value)
     return ok
 end
 
+-- The run's key display (WGT_CollectableDisplayer) adds an entry when a key's reward is unlocked and
+-- doesn't notice it being taken back: each entry is removed and the display reads the rewards again.
+-- UNCONFIRMED: RemoveCollectable's parameter (taken to be the DT_Collectables row).
+function A.refresh_collectables(rows)
+    local ok, widgets = pcall(FindAllOf, "WGT_CollectableDisplayer_C")
+    if not ok or type(widgets) ~= "table" then
+        log("Key display: none found to refresh")
+        return false
+    end
+    for _, widget in ipairs(widgets) do
+        if valid(widget) then
+            local results = {}
+            for _, row in ipairs(rows) do
+                local removed, err = pcall(function() widget:RemoveCollectable(FName(row)) end)
+                results[#results + 1] = row .. (removed and " removed" or (" not removed: " .. tostring(err)))
+            end
+            local updated, err = pcall(function() widget:UpdateCollectablePermanentRewards() end)
+            log("Key display: " .. table.concat(results, ", ") .. "; rewards read again: "
+                .. (updated and "yes" or tostring(err)))
+        end
+    end
+    return true
+end
+
 function A.remove_class(row)
     return remove_from("UnlockedPlayerClasses", row)
 end
@@ -1030,8 +1054,41 @@ end
 -- onto the new one (read from the game's code), so the Dual Machine Gun that replaced Buddy Bot got his
 -- affix: it never reloaded by itself and its right click jammed it. The swap now does what a weapon
 -- pickup does: a pickup from the game's weapon pool, equipped with EquipWeapon in place of the held one.
-A.SWAP_WEAPON_LEVEL = 3 -- Epic
+-- The pool's level is the weapon's level (its stars), not its quality (test 29 research): back to 1. The
+-- quality comes from the affixes, see tame_quality.
+A.SWAP_WEAPON_LEVEL = 1
+A.SWAP_REROLLS = 12
 local weapon_refresh -- { player =, weapon =, other =, step =, at = }: see refresh_swapped_weapon
+
+-- Dominic (tests 27 and 29): the weapon that replaces Buddy Bot came out Fantastic, which is too strong; it
+-- should be Epic. A weapon's quality comes from its affixes (Fantastic = EWeaponColor::Legendary, with an
+-- Elite affix, EWeaponAffixRarity 2), so the affixes are rolled again while the best one is Elite.
+-- UNCONFIRMED: that no Elite affix means Epic or lower; the quality before and after is logged.
+local function best_affix(weapon)
+    local ok, best = pcall(function() return weapon:GetBestAffixRarity() end)
+    return ok and tonumber(best) or nil
+end
+local function pickup_color(pickup)
+    local ok, color = pcall(function() return pickup.WeaponAffixRarity.Color end)
+    if not ok then
+        ok, color = pcall(function() return pickup.Color end)
+    end
+    return ok and tostring(color) or "?"
+end
+local function tame_quality(weapon, pickup)
+    local before = best_affix(weapon)
+    local color = pickup_color(pickup)
+    local best, rolls = before, 0
+    while best ~= nil and best >= 2 and rolls < A.SWAP_REROLLS do
+        rolls = rolls + 1
+        if not pcall(function() weapon:RerollRandomAffixes() end) then
+            break
+        end
+        best = best_affix(weapon)
+    end
+    log(("Swap weapon quality: best affix %s (pickup color %s), after %d rerolls %s"):format(
+        tostring(before), color, rolls, tostring(best)))
+end
 function A.swap_weapon(match, excluded, random)
     local player = local_player()
     if not valid(player) then
@@ -1074,6 +1131,7 @@ function A.swap_weapon(match, excluded, random)
     end
     if valid(new_weapon) then
         pcall(function() new_weapon:SetWeaponLevel(level) end)
+        tame_quality(new_weapon, pickup)
         -- bSwitchOn, bEraseCurrentWeapon: in the held weapon's place, as OnEquipWeaponFromSpecificPool does.
         equipped = call("EquipWeapon", player, "EquipWeapon", new_weapon, pickup, true, true) == true
     else
@@ -1773,23 +1831,37 @@ local function log_marker_once(key, text)
         log(text)
     end
 end
--- The pickup's map marker (AInteractive:GetMapLocator, a BP_AMapLocator): moved straight up, the pickup
--- kept its spot on the map, so a checked data log still showed with the Story Detector (test 24).
--- UnregisterFromController(true) takes it off the map and compass.
-local function remove_map_marker(actor, id)
-    if map_markers_removed[id] then
-        return
-    end
-    map_markers_removed[id] = true
+-- The pickup's map marker (a BP_AMapLocator): moved straight up, the pickup kept its spot on the map, so a
+-- checked data log still showed with the Metal Detector (test 24). UnregisterFromController(true) takes it
+-- off the map. Test 29: AInteractive:GetMapLocator returns nothing on data logs, whose marker is the Blueprint
+-- component variable BP_AMapLocator; the pickup registers it while the detector is equipped and its log is
+-- locked, so it is unregistered again on every scan.
+local function map_locator(actor)
     local ok, locator = pcall(function() return actor:GetMapLocator() end)
-    if not (ok and valid(locator)) then
-        log_marker_once("map_marker_none", "No map marker on " .. widget_class_name(actor) .. ": " .. tostring(locator))
+    if ok and valid(locator) then
+        return locator
+    end
+    ok, locator = pcall(function() return actor.BP_AMapLocator end)
+    if ok and valid(locator) then
+        return locator
+    end
+    return nil
+end
+
+local function remove_map_marker(actor, id)
+    local locator = map_locator(actor)
+    if not locator then
+        log_marker_once("map_marker_none", "No map marker on " .. widget_class_name(actor))
         return
     end
     local done, err = pcall(function() locator:UnregisterFromController(true) end)
-    pcall(function() locator:SetActorHiddenInGame(true) end)
-    log_marker_once("map_marker_" .. (done and "ok" or "failed"),
-        "Map marker of " .. widget_class_name(actor) .. (done and " removed" or (" not removed: " .. tostring(err))))
+    pcall(function() locator:SetHiddenInGame(true, true) end)
+    pcall(function() locator:SetVisibility(false, true) end)
+    if not map_markers_removed[id] then
+        map_markers_removed[id] = true
+        log_marker_once("map_marker_" .. (done and "ok" or "failed"),
+            "Map marker of " .. widget_class_name(actor) .. (done and " removed" or (" not removed: " .. tostring(err))))
+    end
 end
 
 function Game.put_away(actor)
@@ -2320,6 +2392,29 @@ local function card_bindings()
     return read_bindings(delegate)
 end
 
+-- The game's card notification without the card (Dominic, test 29): the listeners of the compendium's
+-- upgrade delegate are called as the game would call them, with the card's row and category.
+-- UNCONFIRMED that this shows the notification and changes nothing else; the result is logged.
+function A.show_card_notice(row, category)
+    local bindings, why = card_bindings()
+    if not bindings then
+        return false, why
+    end
+    local called = 0
+    for _, binding in ipairs(bindings) do
+        if valid(binding.object) and in_view(binding.object) then
+            local ok = pcall(function() binding.object[binding.name](binding.object, FName(row), category) end)
+            if ok then
+                called = called + 1
+            end
+        end
+    end
+    if called == 0 then
+        return false, ("no card notification on screen (%d listeners)"):format(#bindings)
+    end
+    return true
+end
+
 -- Basecamp popups (Dominic, test 27: Data Logs and cards received at the basecamp waited for the next
 -- run). The basecamp has no in-game screen, so the widgets that show them (the unlock text, the card
 -- displayer and the data log displayer) are not there. The mod creates its own copies there and takes
@@ -2332,6 +2427,10 @@ local CAMP_WIDGETS = {
     story = "/Game/Blueprint/HUD/Player/Story/WGT_StoryDisplayer.WGT_StoryDisplayer_C",
 }
 local camp_host_failed = {} -- key -> true once creating it failed (not tried again)
+local camp_host_born = {} -- key -> when the mod created it
+-- Test 29: a widget the mod created at the basecamp stayed on screen for good, so each one is taken away
+-- again after this long (made again if another popup needs it).
+A.CAMP_POPUP_SECONDS = 15
 
 local function find_class(path)
     local ok, class = pcall(StaticFindObject, path)
@@ -2376,10 +2475,25 @@ local function camp_host(key)
         return nil
     end
     camp_hosts[key] = created
+    camp_host_born[key] = clock()
     local bindings = card_bindings()
     log(("Basecamp popups: created the %s widget (%s); card listeners now: %s"):format(key,
         widget_class_name(created), bindings and describe(bindings) or "?"))
     return created
+end
+
+-- Takes away the basecamp copies that have been up for a while.
+function A.expire_camp_popups()
+    local now = clock()
+    for key, widget in pairs(camp_hosts) do
+        if now - (camp_host_born[key] or now) >= A.CAMP_POPUP_SECONDS then
+            if valid(widget) then
+                pcall(function() widget:RemoveFromParent() end)
+            end
+            camp_hosts[key] = nil
+            camp_host_born[key] = nil
+        end
+    end
 end
 
 -- Takes the basecamp copies away (a run has started: the in-game screen has its own).
@@ -2419,15 +2533,8 @@ function A.splash_ready(kind)
     if text_widget and in_view(text_widget) then
         return true -- the in-game screen is up (the card widgets are inside it)
     end
-    if A.at_basecamp() and camp_host("card") then
-        bindings = card_bindings() or bindings
-        for _, binding in ipairs(bindings) do
-            if valid(binding.object) and in_view(binding.object) then
-                return true
-            end
-        end
-        return nil, ("the basecamp card displayer doesn't listen for cards (%d listeners)"):format(#bindings)
-    end
+    -- Test 29: the card displayer the mod created at the basecamp didn't listen for cards, sat in the top
+    -- right corner and never went away (Dominic), so none is created any more: cards wait for a run.
     return nil, ("no card notification on screen (%d listeners)"):format(#bindings)
 end
 

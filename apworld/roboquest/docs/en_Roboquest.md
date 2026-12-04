@@ -55,7 +55,8 @@ the Metal Detector). With either option off, the data logs stay vanilla and are 
 
 Every card and Data Log is its own item and its own check, named the way the game names it: "Hornet Bow Card",
 "Scout Pawn Card", "Data Log: The Punisher". With Card Filler on (off by default), cards are filler items too
-(never a boss's card); receiving a card you haven't found also sends its check, since it can't be found any more.
+(never a boss's card). A received card shows the game's card notification but only joins your compendium once you
+find or earn it yourself, because the game only drops cards you don't have; received items never send checks.
 Card Multiplier makes cards come faster in the game. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.
 

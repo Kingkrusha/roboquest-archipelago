@@ -512,12 +512,12 @@ test("Buddy Bot is swapped through a pool pickup and EquipWeapon, not the affix-
     local row = Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end)
     check_eq(row, "DualMachineGun", "swapped")
     check_eq(calls[1][1], "pickup", "a pickup from the pool")
-    check_eq(calls[1][3], 3, "at the held weapon's level")
+    check_eq(calls[1][3], 1, "level 1: the level is stars, not quality")
     check_eq(calls[2][1], "EquipWeapon", "equipped like a pickup")
     check(calls[2][2] == new_gun and calls[2][3] == pickup and calls[2][4] == true and calls[2][5] == true,
         "the pickup's weapon, switched to, in the held weapon's place")
     check_eq(#calls, 2, "no pool equip and nothing thrown")
-    check_eq(new_gun.Level, 3, "level set")
+    check_eq(new_gun.Level, 1, "level set")
 
     player.currentWeapon = weapon("BP_Shotgun_C") -- Buddy Bot held, but not in hand: wait
     check_eq(Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end), nil, "not while another weapon is out")

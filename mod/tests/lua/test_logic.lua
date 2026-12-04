@@ -189,21 +189,12 @@ test("the starting class's spot is checked at the start", function()
     check(sent_names(rqap)["Class Unlock Spot: Commando"], "Commando spot")
 end)
 
-test("a card the game can't give now is tried again, and becomes Wrenches after the long wait", function()
+test("a received card whose notification can't show is still done with, not retried", function()
     local logic, rqap, game = setup({ card_filler = 1 })
     game.cards_unknown = true
     receive(logic, rqap, { "Scout Pawn Card" })
-    check(not game.cards.GunPawn, "not yet")
-    game.cards_unknown = false
-    logic:tick(10)
-    check(game.cards.GunPawn, "given once the game can")
-    game.cards_unknown = true
-    receive(logic, rqap, { "Scout Pawn Card", "Hornet Bow Card" }, 20)
-    for t = 1, Logic.PENDING_GIVE_UP_TRIES + 1 do
-        logic:tick(20 + t * Logic.PENDING_RETRY_SECONDS)
-    end
-    check(game.wrenches > 0, "Wrenches in the end")
-    check_eq(#logic.pending_filler, 0, "not pending any more")
+    check(not game.cards.GunPawn, "not put in the compendium")
+    check_eq(#logic.pending_filler, 0, "nothing pending")
 end)
 
 test("a grant the save lost (a crash before it was written) is made again, once", function()
@@ -1076,26 +1067,29 @@ test("card checks are not sent while they are off", function()
     local logic, rqap, game = setup({ card_filler = 1 })
     logic:on_card("LongBow", names.COMPENDIUM.Weapons)
     receive(logic, rqap, { "Scout Pawn Card" })
-    check(game.cards.GunPawn, "the received card is given")
+    check(game.noticed.GunPawn, "the received card is announced")
     check_eq(#rqap.sent, 0, "not sent")
 end)
 
-test("a received card unlocks that card and sends its check, since it can't be found any more", function()
+test("a received card is announced but only joins the compendium when found (Dominic, test 29)", function()
     local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
     receive(logic, rqap, { "Scout Pawn Card", "Hornet Bow Card" })
-    check(game.cards.GunPawn and game.cards.LongBow, "both cards unlocked")
-    check_eq(game.card_category, names.COMPENDIUM.Weapons, "the weapon card as a weapon card")
-    local sent = sent_names(rqap)
-    check(sent["Scout Pawn Card"] and sent["Hornet Bow Card"], "their checks are sent")
+    check(not game.cards.GunPawn and not game.cards.LongBow, "neither card unlocked")
+    check(game.noticed.GunPawn and game.noticed.LongBow, "both announced")
+    check_eq(game.noticed.LongBow, names.COMPENDIUM.Weapons, "the weapon card as a weapon card")
+    check_eq(#rqap.sent, 0, "no checks from received items")
+    game.earned[0].LongBow = true -- earned by kills later
+    logic:scan()
+    check(sent_names(rqap)["Hornet Bow Card"], "earning it yourself is its check")
 end)
 
-test("a received card the player already has sends its check and gives nothing", function()
+test("a received card the player already has gives nothing and sends nothing", function()
     local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
     game.cards.GunPawn = true
     game.granted_cards[1].GunPawn = nil
     receive(logic, rqap, { "Scout Pawn Card" })
     check(not game.granted_cards[1].GunPawn, "not given again")
-    check(sent_names(rqap)["Scout Pawn Card"], "check sent")
+    check_eq(#rqap.sent, 0, "no check")
 end)
 
 test("a weapon card earned by kills is a check, found by the save scan (test 26)", function()
@@ -1168,7 +1162,7 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
     ready = true
     logic:tick(3)
     check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
-    check(game.cards.GunPawn, "the card too: the Power Cells (they need a run) no longer hold it up")
+    check(game.noticed and game.noticed.GunPawn, "the card too: the Power Cells (they need a run) no longer hold it up")
     check_eq(logic.camp_waiting[1], "Power Cells", "the Power Cells wait for the next stage")
 end)
 
@@ -1180,11 +1174,11 @@ test("filler that must wait for a stage doesn't hold up a Data Log behind it (te
     receive(logic, rqap, { "Hornet Bow Card", "Data Log: The Punisher" }, 1)
     logic:tick(2)
     check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
-    check(not game.cards.LongBow, "the card waits")
+    check(not (game.noticed and game.noticed.LongBow), "the card waits")
     game.running = true
     logic:on_stage_start(true)
     logic:tick(3)
-    check(game.cards.LongBow, "the card is given when the stage starts")
+    check(game.noticed and game.noticed.LongBow, "the card is announced when the stage starts")
     check_eq(#logic.camp_waiting, 0, "nothing left waiting")
 end)
 
