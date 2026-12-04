@@ -434,8 +434,8 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   it is unregistered on every scan, since the pickup registers it again while the Metal Detector is equipped.
 - Keys: after a picked-up key's reward is taken back, the run's key display (WGT_CollectableDisplayer) gets
   RemoveCollectable(row) and UpdateCollectablePermanentRewards().
-- Buddy Bot swap: the pool's level is stars, not quality (back to 1); Fantastic comes from an Elite affix, so
-  affixes are rerolled (RerollRandomAffixes) while GetBestAffixRarity is Elite. Logged as "Swap weapon quality".
+- Buddy Bot swap: the pool's level is stars, not quality (back to 1). (Test 29 thought Fantastic came from an
+  Elite affix; wrong, see the test 30 note below.)
 - Basecamp: no card displayer copy any more (it sat top right and never went away); the other copies are
   removed after 15 s.
 - Data logs (Dominic, test 29: "Judged!" vanished): a pickup set up after its log was unlocked hides itself, so
@@ -447,6 +447,11 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   that IsInViewport; IsInViewport alone is false for anything inside the HUD, so received cards found no
   notification on screen. The card listener's own visibility is ignored (it may be collapsed between cards).
   in_view is defined before its first use (the basecamp data log popup called it as a nil global).
-- Test 30 open: RemoveCollectable's name parameter is passed by reference, which UE4SS's Lua won't take as
-  a plain FName ("no table was on the stack"); the key stays in the run display. Buddy Bot's swap weapon was
-  still Fantastic with only Common affixes (best affix 0), so quality isn't the Elite affix (being researched).
+- Key display (test 30): RemoveCollectable takes its row by reference, which UE4SS's Lua won't pass. Its
+  Blueprint only removes the WGT_Collectable_Entry_C (CollectableRowName) from the screen and from WidgetRefs,
+  so the mod finds the entry and calls RemoveFromParent; it stays in WidgetRefs, so it isn't added again.
+- Buddy Bot swap quality (test 30 research): quality is CurrentAffixBundle.Color, the bundle picked from
+  DA_CommonWeaponData.AffixBundleByLevel by AffixAmount (6-9 Epic, 10-11 Fantastic; Fantastic bundles have
+  no Elite affix). The swap sets AffixAmount to 6 on the weapon and pickup and calls RerollRandomAffixes(false)
+  unless the color is already Epic (3). UNCONFIRMED that the reroll uses AffixAmount; if not, the fallback is
+  SpawnPickupWeapon with AffixAmount 6. Logged as "Swap weapon quality".

@@ -577,3 +577,62 @@ test("a received card calls the notification inside the HUD with its row (test 3
     check_eq(#calls, 1, "one call")
     check_eq(calls[1], "ShieldBot/1", "row and category")
 end)
+
+test("a Fantastic swap weapon gets an Epic affix amount and new affixes; an Epic one is kept (test 30)", function()
+    local Game = load_game({})
+    local function weapon(class, amount, color)
+        local w = object({ Level = 3, AffixAmount = amount, CurrentAffixBundle = { Color = color }, rerolls = {},
+            GetClass = function()
+                return { GetFName = function() return { ToString = function() return class end } end }
+            end })
+        function w:SetWeaponLevel(level) self.Level = level end
+        function w:RerollRandomAffixes(keep)
+            self.rerolls[#self.rerolls + 1] = keep
+            self.CurrentAffixBundle = { Color = (self.AffixAmount >= 10 and 4) or (self.AffixAmount >= 6 and 3) or 2 }
+        end
+        return w
+    end
+    local function swap_to(new_gun)
+        local buddy = weapon("BP_BuddyBot_C", 10, 4)
+        local pickup = object({ SpawnedWeapon = new_gun, AffixAmount = new_gun.AffixAmount })
+        local player = object({ currentWeapon = buddy, weaponsList = { buddy } })
+        function player:EquipWeapon(w) self.currentWeapon, self.weaponsList = w, { w } end
+        local gs = object({ GetLocalPlayerRef = function() return player end })
+        function gs:GetWeaponRowNamesForCompendium() return { "BuddyBot", "TommyGun" } end
+        function gs:GetSpecificWeaponPickupFromPool() return pickup end
+        _G.FindFirstOf = function(class)
+            if class == "World" then return object({ GameState = gs }) end
+            return nil
+        end
+        check_eq(Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end), "TommyGun", "swapped")
+        return pickup
+    end
+    local fantastic = weapon("BP_TommyGun_C", 10, 4)
+    local pickup = swap_to(fantastic)
+    check_eq(fantastic.AffixAmount, 6, "Epic affix amount")
+    check_eq(pickup.AffixAmount, 6, "the pickup's too")
+    check_eq(fantastic.rerolls[1], false, "rerolled with a new bundle")
+    check_eq(fantastic.CurrentAffixBundle.Color, 3, "Epic")
+    local epic = weapon("BP_TommyGun_C", 7, 3)
+    swap_to(epic)
+    check_eq(#epic.rerolls, 0, "an Epic weapon is left as it is")
+    check_eq(epic.AffixAmount, 7, "amount kept")
+end)
+
+test("a taken-back key's entry leaves the run's key display; other keys stay (test 30)", function()
+    local Game = load_game({})
+    local function entry(row)
+        local e = object({ CollectableRowName = { ToString = function() return row end }, removed = false })
+        function e:RemoveFromParent() self.removed = true end
+        return e
+    end
+    local ruins, quarry = entry("RuinsKey"), entry("QuarryKey")
+    _G.FindAllOf = function(class)
+        if class == "WGT_Collectable_Entry_C" then return { ruins, quarry } end
+        return nil
+    end
+    check(Game.adapter.refresh_collectables({ "RuinsKey" }), "removed")
+    check(ruins.removed, "the Ruins Key entry")
+    check(not quarry.removed, "the Quarry Key entry stays")
+    check(not Game.adapter.refresh_collectables({ "TechRoomKey" }), "nothing for a key not on display")
+end)

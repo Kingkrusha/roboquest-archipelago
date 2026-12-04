@@ -1961,7 +1961,7 @@ function Logic:apply_revocations()
                 end
             end
             -- Test 29 (Dominic): a picked-up key also stayed in the run's key display, which only adds
-            -- entries when a reward is unlocked; it is told to read the rewards again.
+            -- entries when a reward is unlocked; the key's entry is taken off it (test 30).
             local key_rows = {}
             for value in pairs(remove) do
                 local key = self.key_by_reward[value]

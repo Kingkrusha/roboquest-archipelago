@@ -401,27 +401,35 @@ function A.remove_player_reward(value)
 end
 
 -- The run's key display (WGT_CollectableDisplayer) adds an entry when a key's reward is unlocked and
--- doesn't notice it being taken back: each entry is removed and the display reads the rewards again.
--- UNCONFIRMED: RemoveCollectable's parameter (taken to be the DT_Collectables row).
+-- doesn't notice it being taken back. Test 30: RemoveCollectable takes its row by reference, which UE4SS's Lua
+-- won't pass. Research (its Blueprint): it only finds the entry in WidgetRefs, removes it from the screen and
+-- from the map. So the entry (WGT_Collectable_Entry_C, CollectableRowName) is removed from the screen here; it
+-- stays in WidgetRefs, so AddCollectable doesn't add it again this run.
+local function entry_row(entry)
+    local ok, row = pcall(function() return entry.CollectableRowName:ToString() end)
+    return ok and row or nil
+end
 function A.refresh_collectables(rows)
-    local ok, widgets = pcall(FindAllOf, "WGT_CollectableDisplayer_C")
-    if not ok or type(widgets) ~= "table" then
-        log("Key display: none found to refresh")
+    local wanted = {}
+    for _, row in ipairs(rows) do
+        wanted[row] = true
+    end
+    local ok, entries = pcall(FindAllOf, "WGT_Collectable_Entry_C")
+    if not ok or type(entries) ~= "table" then
+        log("Key display: no entries found for " .. table.concat(rows, ", "))
         return false
     end
-    for _, widget in ipairs(widgets) do
-        if valid(widget) then
-            local results = {}
-            for _, row in ipairs(rows) do
-                local removed, err = pcall(function() widget:RemoveCollectable(FName(row)) end)
-                results[#results + 1] = row .. (removed and " removed" or (" not removed: " .. tostring(err)))
-            end
-            local updated, err = pcall(function() widget:UpdateCollectablePermanentRewards() end)
-            log("Key display: " .. table.concat(results, ", ") .. "; rewards read again: "
-                .. (updated and "yes" or tostring(err)))
+    local results = {}
+    for _, entry in ipairs(entries) do
+        local row = valid(entry) and entry_row(entry)
+        if row and wanted[row] then
+            local removed, err = pcall(function() entry:RemoveFromParent() end)
+            results[#results + 1] = row .. (removed and " removed" or (" not removed: " .. tostring(err)))
         end
     end
-    return true
+    log("Key display: " .. (#results > 0 and table.concat(results, ", ")
+        or ("no entry for " .. table.concat(rows, ", ") .. " among " .. #entries)))
+    return #results > 0
 end
 
 function A.remove_class(row)
@@ -1088,37 +1096,34 @@ end
 -- The pool's level is the weapon's level (its stars), not its quality (test 29 research): back to 1. The
 -- quality comes from the affixes, see tame_quality.
 A.SWAP_WEAPON_LEVEL = 1
-A.SWAP_REROLLS = 12
 local weapon_refresh -- { player =, weapon =, other =, step =, at = }: see refresh_swapped_weapon
 
--- Dominic (tests 27 and 29): the weapon that replaces Buddy Bot came out Fantastic, which is too strong; it
--- should be Epic. A weapon's quality comes from its affixes (Fantastic = EWeaponColor::Legendary, with an
--- Elite affix, EWeaponAffixRarity 2), so the affixes are rolled again while the best one is Elite.
--- UNCONFIRMED: that no Elite affix means Epic or lower; the quality before and after is logged.
-local function best_affix(weapon)
-    local ok, best = pcall(function() return weapon:GetBestAffixRarity() end)
-    return ok and tonumber(best) or nil
-end
-local function pickup_color(pickup)
-    local ok, color = pcall(function() return pickup.WeaponAffixRarity.Color end)
-    if not ok then
-        ok, color = pcall(function() return pickup.Color end)
-    end
-    return ok and tostring(color) or "?"
+-- Dominic (tests 27, 29 and 30): the weapon that replaces Buddy Bot came out Fantastic, which is too strong;
+-- it should be Epic. Test 30 research (game data): a weapon's quality is CurrentAffixBundle.Color
+-- (EWeaponColor, Epic 3, Legendary 4 = Fantastic), the bundle picked from DA_CommonWeaponData's
+-- AffixBundleByLevel by the weapon's AffixAmount: 6-9 is always Epic, 10-11 Fantastic. The pool pickup comes
+-- with a Fantastic amount, so the amount is set to 6 and the affixes rolled again with a new bundle.
+-- UNCONFIRMED that RerollRandomAffixes(false) picks the bundle from AffixAmount; the quality is logged.
+A.SWAP_AFFIX_AMOUNT = 6
+local EPIC = 3
+local function weapon_quality(weapon)
+    local amount, color = "?", nil
+    pcall(function() amount = tostring(weapon.AffixAmount) end)
+    pcall(function() color = tonumber(weapon.CurrentAffixBundle.Color) end)
+    return color, amount
 end
 local function tame_quality(weapon, pickup)
-    local before = best_affix(weapon)
-    local color = pickup_color(pickup)
-    local best, rolls = before, 0
-    while best ~= nil and best >= 2 and rolls < A.SWAP_REROLLS do
-        rolls = rolls + 1
-        if not pcall(function() weapon:RerollRandomAffixes() end) then
-            break
-        end
-        best = best_affix(weapon)
+    local before, amount_before = weapon_quality(weapon)
+    local after, amount_after, how = before, amount_before, "kept"
+    if before ~= EPIC then
+        pcall(function() weapon.AffixAmount = A.SWAP_AFFIX_AMOUNT end)
+        pcall(function() pickup.AffixAmount = A.SWAP_AFFIX_AMOUNT end)
+        local ok, err = pcall(function() weapon:RerollRandomAffixes(false) end)
+        how = ok and "rerolled" or ("reroll failed: " .. tostring(err))
+        after, amount_after = weapon_quality(weapon)
     end
-    log(("Swap weapon quality: best affix %s (pickup color %s), after %d rerolls %s"):format(
-        tostring(before), color, rolls, tostring(best)))
+    log(("Swap weapon quality: color %s (affix amount %s) -> %s, color %s (affix amount %s); Epic is %d"):format(
+        tostring(before), amount_before, how, tostring(after), amount_after, EPIC))
 end
 function A.swap_weapon(match, excluded, random)
     local player = local_player()
