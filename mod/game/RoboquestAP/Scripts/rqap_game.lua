@@ -31,6 +31,36 @@ local function valid(object)
     return object ~= nil and object.IsValid ~= nil and object:IsValid()
 end
 
+-- Whether a widget is on screen: it, or the widget it is part of, was added to the screen, and it isn't
+-- hidden. Test 30: IsInViewport is only true for the top widget (the HUD), so the card notification inside
+-- the HUD read as off screen and received cards showed nothing; a part of a widget has the widget tree,
+-- then the widget, as its outers. (Defined here, before its first use: test 30's basecamp data log popup
+-- called it before the old definition further down and failed.)
+local function in_view(widget, any_own_visibility)
+    local current = widget
+    for depth = 1, 12 do
+        if current == nil or not valid(current) then
+            return false
+        end
+        if depth > 1 or not any_own_visibility then
+            local ok_shown, shown = pcall(function() return current:IsVisible() end)
+            if ok_shown and shown == false then
+                return false
+            end
+        end
+        local ok, top = pcall(function() return current:IsInViewport() end)
+        if ok and top == true then
+            return true
+        end
+        local ok_outer, outer = pcall(function() return current:GetOuter() end)
+        if not ok_outer then
+            return false
+        end
+        current = outer
+    end
+    return false
+end
+
 local function to_text(value)
     local kind = type(value)
     if (kind == "userdata" or kind == "table") and value.ToString then
@@ -143,6 +173,7 @@ end
 
 Game.adapter = {}
 local A = Game.adapter
+A.in_view = in_view
 
 function A.ready()
     return game_instance() ~= nil
@@ -2401,12 +2432,6 @@ local function play_pickup_sound(row)
 end
 
 -- Connects the game's events to the logic. now() returns seconds.
--- Whether a Data Log ("story") or card splash can be seen now (Dominic, test 22: at the basecamp they
--- waited for the next run). nil and why when it can't: then the item waits for the run as before.
-local function in_view(widget)
-    local ok, shown = pcall(function() return widget:IsInViewport() end)
-    return ok and shown == true
-end
 
 local function card_bindings()
     local gi = game_instance()
@@ -2427,7 +2452,8 @@ function A.show_card_notice(row, category)
     end
     local called = 0
     for _, binding in ipairs(bindings) do
-        if valid(binding.object) and in_view(binding.object) then
+        -- Its own visibility doesn't count: the card displayer may be collapsed while no card shows.
+        if valid(binding.object) and in_view(binding.object, true) then
             local ok = pcall(function() binding.object[binding.name](binding.object, FName(row), category) end)
             if ok then
                 called = called + 1
@@ -2550,7 +2576,7 @@ function A.splash_ready(kind)
         return nil, why
     end
     for _, binding in ipairs(bindings) do
-        if valid(binding.object) and in_view(binding.object) then
+        if valid(binding.object) and in_view(binding.object, true) then
             return true
         end
     end

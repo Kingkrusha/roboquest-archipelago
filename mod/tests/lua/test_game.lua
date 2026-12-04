@@ -522,3 +522,58 @@ test("Buddy Bot is swapped through a pool pickup and EquipWeapon, not the affix-
     player.currentWeapon = weapon("BP_Shotgun_C") -- Buddy Bot held, but not in hand: wait
     check_eq(Game.adapter.swap_weapon("BuddyBot", {}, function() return 1 end), nil, "not while another weapon is out")
 end)
+
+-- Test 30: the card notification sits inside the HUD, so its own IsInViewport is false; only the HUD's is.
+local function widget_in(outer, fields)
+    local w = object(fields or {})
+    w.visible = true
+    function w:IsVisible() return self.visible end
+    function w:IsInViewport() return self.top == true end
+    function w:GetOuter() return outer end
+    return w
+end
+
+test("a widget inside the on-screen HUD counts as on screen; a hidden HUD or a widget off screen doesn't (test 30)", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local A = Game.adapter
+    local hud = widget_in(nil)
+    hud.top = true
+    local tree = object({}) -- a widget tree: no IsVisible or IsInViewport
+    function tree:GetOuter() return hud end
+    local card = widget_in(tree)
+    check(A.in_view(card), "part of the HUD")
+    card.visible = false
+    check(not A.in_view(card), "a hidden widget")
+    check(A.in_view(card, true), "its own visibility left out (collapsed between cards)")
+    card.visible = true
+    hud.visible = false
+    check(not A.in_view(card, true), "the HUD itself hidden")
+    hud.visible = true
+    hud.top = false
+    check(not A.in_view(card), "the HUD not on screen")
+end)
+
+test("a received card calls the notification inside the HUD with its row (test 30)", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local hud = widget_in(nil)
+    hud.top = true
+    local calls = {}
+    local displayer = widget_in(hud)
+    displayer.visible = false
+    displayer.OnUpgradeCompendiumEntry = function(_, row, category) calls[#calls + 1] = row .. "/" .. tostring(category) end
+    local off_screen = widget_in(nil)
+    off_screen.OnUpgradeCompendiumEntry = function() calls[#calls + 1] = "off screen" end
+    local cards = fake_delegate({ { displayer, "OnUpgradeCompendiumEntry" }, { off_screen, "OnUpgradeCompendiumEntry" } })
+    local world = FindFirstOf("World")
+    world.OwningGameInstance = object({ DelegateOnUpgradeCompendiumEntry = cards })
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local ok = Game.adapter.show_card_notice("ShieldBot", 1)
+    check(ok, "shown")
+    check_eq(#calls, 1, "one call")
+    check_eq(calls[1], "ShieldBot/1", "row and category")
+end)

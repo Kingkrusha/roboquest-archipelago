@@ -443,3 +443,10 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   check is done. UNCONFIRMED which of these the pickup needs; its state before is logged. If it doesn't work,
   the fallback is to not unlock received logs until found (as with cards).
 - The Weirdos (IRIS_Fields_02) is in a digging hole: needs the Shovel in logic.
+- Test 30: "on screen" checks walk up the widget's outers (widget tree, then the widget it is part of) to one
+  that IsInViewport; IsInViewport alone is false for anything inside the HUD, so received cards found no
+  notification on screen. The card listener's own visibility is ignored (it may be collapsed between cards).
+  in_view is defined before its first use (the basecamp data log popup called it as a nil global).
+- Test 30 open: RemoveCollectable's name parameter is passed by reference, which UE4SS's Lua won't take as
+  a plain FName ("no table was on the stack"); the key stays in the run display. Buddy Bot's swap weapon was
+  still Fantastic with only Common affixes (best affix 0), so quality isn't the Elite affix (being researched).
