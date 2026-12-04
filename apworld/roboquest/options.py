@@ -289,12 +289,13 @@ class BossWrenchBonus(Range):
 class CardMultiplier(Range):
     """
     How much faster compendium cards are earned, in percent: 300 needs a third of the kills, 100 leaves the
-    game as it is. Enemies drop their card more often and each kill with a weapon counts for more.
+    game as it is. Enemies drop their card more often (at most every kill) and each kill with a weapon counts
+    for more.
     """
 
     display_name = "Card Multiplier"
     range_start = 100
-    range_end = 1000
+    range_end = 2000
     default = 300
 
 
