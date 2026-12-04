@@ -1926,10 +1926,19 @@ end
 -- done and the log was not sent from Archipelago (the mod takes picked-up logs back, so the game would
 -- spawn the pickup every run).
 local story_pickups_logged = {}
+local story_rows_here, story_rows_level = {}, nil -- data log pickups seen in the level in progress
+function A.story_pickup_here(row)
+    return story_rows_level ~= nil and story_rows_level == A.current_level() and story_rows_here[row] == true
+end
 function Game.handle_story_pickup(actor, name, why)
     if not name or name == "" or name == "None" then
         return
     end
+    local level = A.current_level()
+    if level ~= story_rows_level then
+        story_rows_here, story_rows_level = {}, level
+    end
+    story_rows_here[name] = true
     local removed = false
     if valid(actor) and logic_ref and logic_ref:story_pickup_unwanted(name) then
         removed = Game.put_away(actor)

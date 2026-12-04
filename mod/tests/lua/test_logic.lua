@@ -189,6 +189,18 @@ test("the starting class's spot is checked at the start", function()
     check(sent_names(rqap)["Class Unlock Spot: Commando"], "Commando spot")
 end)
 
+test("a received log whose pickup is in this stage is unlocked when the next stage starts (test 29)", function()
+    local logic, rqap, game = setup()
+    game.pickups_here.Superbot_Canyon_01 = true
+    receive(logic, rqap, { "Data Log: The Punisher" })
+    check(not game.stories.Superbot_Canyon_01, "held back while its pickup is here")
+    game.pickups_here = {}
+    logic:on_stage_start(false)
+    check(game.stories.Superbot_Canyon_01, "unlocked at the next stage")
+    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" }, 5)
+    check(game.stories.Slim_Ruins_01, "a log whose pickup is elsewhere is unlocked at once")
+end)
+
 test("a received card whose notification can't show is still done with, not retried", function()
     local logic, rqap, game = setup({ card_filler = 1 })
     game.cards_unknown = true

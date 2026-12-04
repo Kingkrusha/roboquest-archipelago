@@ -438,3 +438,5 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   affixes are rerolled (RerollRandomAffixes) while GetBestAffixRarity is Elite. Logged as "Swap weapon quality".
 - Basecamp: no card displayer copy any more (it sat top right and never went away); the other copies are
   removed after 15 s.
+- Data logs (Dominic, test 29: a received log's pickup disappeared): a received log whose pickup is in the stage
+  in progress and not found yet is unlocked at the next stage start (or the basecamp) instead of at once.
