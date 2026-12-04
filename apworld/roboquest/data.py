@@ -436,6 +436,7 @@ DATA_LOG_REQUIRES: dict[str, tuple[str, ...]] = {
     "Alliance_Oasis_01": ("Shovel",),  # We Got This
     "Johnny_Oasis_01": ("Buddy Bot",),  # Spring Break
     "IRIS_Fields_03": ("Tech Room Key",),  # Protective Mother
+    "IRIS_Fields_02": ("Shovel",),  # The Weirdos (Dominic, test 29)
 }
 # The Explorer Slippers (Fire Boots) are dug up with the Shovel.
 GADGET_FIND_REQUIRES: dict[str, tuple[str, ...]] = {"Explorer Slippers": ("Shovel",)}

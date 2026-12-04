@@ -246,8 +246,6 @@ function fakes.game()
     function game.rescan_pickups() game.rescans = (game.rescans or 0) + 1 end
     function game.is_story_unlocked(row) return game.stories[row] == true end
     function game.unlock_story(row) game.stories[row] = true; return true end
-    game.pickups_here = {}
-    function game.story_pickup_here(row) return game.pickups_here[row] == true end
     function game.reset_stories(keep)
         game.stories = {}
         for _, row in ipairs(keep) do game.stories[row] = true end

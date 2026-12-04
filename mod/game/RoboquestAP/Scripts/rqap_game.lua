@@ -1864,6 +1864,28 @@ local function remove_map_marker(actor, id)
     end
 end
 
+-- A pickup that hid itself because its log is unlocked, shown and made usable again (test 29). UNCONFIRMED
+-- how the pickup hides itself (hidden, collision off or deactivated), so all three are undone; what it
+-- looked like before is logged once per log.
+local brought_back_logged = {}
+function Game.bring_back(actor, name)
+    local before = {}
+    for _, prop in ipairs({ "bHidden", "bActorEnableCollision", "bIsActivated", "bActivated" }) do
+        local ok, value = pcall(function() return actor[prop] end)
+        if ok and value ~= nil then
+            before[#before + 1] = prop .. "=" .. tostring(value)
+        end
+    end
+    pcall(function() actor:SetActorHiddenInGame(false) end)
+    pcall(function() actor:SetActorEnableCollision(true) end)
+    local activated = pcall(function() actor:ActivateInteractive() end)
+    if not brought_back_logged[name] then
+        brought_back_logged[name] = true
+        log(("Data log pickup %s kept in play although its log is unlocked (it came from Archipelago): before %s; activated %s")
+            :format(name, table.concat(before, ", "), tostring(activated)))
+    end
+end
+
 function Game.put_away(actor)
     if not valid(actor) then
         return false
@@ -1926,22 +1948,16 @@ end
 -- done and the log was not sent from Archipelago (the mod takes picked-up logs back, so the game would
 -- spawn the pickup every run).
 local story_pickups_logged = {}
-local story_rows_here, story_rows_level = {}, nil -- data log pickups seen in the level in progress
-function A.story_pickup_here(row)
-    return story_rows_level ~= nil and story_rows_level == A.current_level() and story_rows_here[row] == true
-end
 function Game.handle_story_pickup(actor, name, why)
     if not name or name == "" or name == "None" then
         return
     end
-    local level = A.current_level()
-    if level ~= story_rows_level then
-        story_rows_here, story_rows_level = {}, level
-    end
-    story_rows_here[name] = true
     local removed = false
     if valid(actor) and logic_ref and logic_ref:story_pickup_unwanted(name) then
         removed = Game.put_away(actor)
+    elseif valid(actor) and logic_ref and logic_ref.story_pickup_wanted_back
+        and logic_ref:story_pickup_wanted_back(name) then
+        Game.bring_back(actor, name)
     end
     local key = name .. (removed and "!" or "")
     if not story_pickups_logged[key] then

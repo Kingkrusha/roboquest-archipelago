@@ -438,5 +438,8 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   affixes are rerolled (RerollRandomAffixes) while GetBestAffixRarity is Elite. Logged as "Swap weapon quality".
 - Basecamp: no card displayer copy any more (it sat top right and never went away); the other copies are
   removed after 15 s.
-- Data logs (Dominic, test 29: a received log's pickup disappeared): a received log whose pickup is in the stage
-  in progress and not found yet is unlocked at the next stage start (or the basecamp) instead of at once.
+- Data logs (Dominic, test 29: "Judged!" vanished): a pickup set up after its log was unlocked hides itself, so
+  a received log's pickup is shown and activated again (unhidden, collision on, ActivateInteractive) until its
+  check is done. UNCONFIRMED which of these the pickup needs; its state before is logged. If it doesn't work,
+  the fallback is to not unlock received logs until found (as with cards).
+- The Weirdos (IRIS_Fields_02) is in a digging hole: needs the Shovel in logic.

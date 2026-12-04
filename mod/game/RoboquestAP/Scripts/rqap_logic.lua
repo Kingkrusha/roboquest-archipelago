@@ -179,7 +179,6 @@ function Logic.new(rqap, game, ids, names)
     -- Filler received at the basecamp that has to wait for the next stage (its popup can't show there).
     -- Test 29: it used to hold up every item behind it, so a Data Log waited behind a card.
     self.camp_waiting = rqap.get("camp_waiting") or {}
-    self.logs_for_next_stage = rqap.get("logs_for_next_stage") or {} -- row -> item name (apply_data_log)
     self.grant_errors = {}    -- error message -> times it was logged
     self.verify_grants = false
     self.deathlink_pending_until = nil
@@ -948,24 +947,10 @@ end
 -- A stage started. Each stage spawns a new player character, and the game applies the upgrades
 -- bought at the basecamp to it; the ones received from Archipelago are applied the same way.
 -- EXPERIMENTAL: assumes CreateMetaReward(row, false) applies an upgrade the way the board does.
--- The received logs held back while their pickup was in the stage (apply_data_log).
-function Logic:unlock_held_logs(where)
-    for row, name in pairs(self.logs_for_next_stage) do
-        if self.game.is_story_unlocked(row) or self:grant(function() return self.game.unlock_story(row) end) then
-            self:log(name .. " unlocks " .. row .. " (held back until " .. where .. ")")
-        end
-    end
-    if next(self.logs_for_next_stage) then
-        self.logs_for_next_stage = {}
-        self.rqap.set("logs_for_next_stage", self.logs_for_next_stage)
-    end
-end
-
 function Logic:on_stage_start(first_of_run)
     if self.game.remove_camp_popups then
         self.game.remove_camp_popups() -- the in-game screen has its own
     end
-    self:unlock_held_logs("the next stage")
     if first_of_run then
         self:log("Run started")
         self.ranked_levels = {}
@@ -1054,9 +1039,6 @@ function Logic:apply_one_shot_items()
     local at_camp = not in_stage and self.camp_ticks >= self.settle_ticks
     if not in_stage and not at_camp then
         return
-    end
-    if at_camp and next(self.logs_for_next_stage) then
-        self:unlock_held_logs("the basecamp")
     end
     if #self.camp_waiting > 0 then
         -- In a stage everything waiting is given; at the basecamp, what can show its popup by now.
@@ -1274,19 +1256,6 @@ function Logic:apply_data_log(name, row)
     local game = self.game
     self.awarded_logs[row] = true
     self.rqap.set("awarded_logs", self.awarded_logs)
-    -- Dominic (test 29): a received log's pickup disappeared, so its check was out of reach. The pickup
-    -- seems to go away when its log is unlocked while it is in the level (one received before the stage
-    -- loaded was still there), so a log whose pickup is in this stage and not found yet is unlocked when
-    -- the next stage starts.
-    local location = self.ids.LOCATIONS[self.ids.DATA_LOG[row] or ""]
-    if game.in_run() and game.story_pickup_here and game.story_pickup_here(row)
-        and location and not self.rqap.is_checked(location) and not game.is_story_unlocked(row) then
-        self.logs_for_next_stage[row] = name
-        self.rqap.set("logs_for_next_stage", self.logs_for_next_stage)
-        self:log(name .. ": its pickup is in this stage, so " .. row .. " is unlocked when the next stage starts")
-        self:notify("Archipelago: " .. name)
-        return true
-    end
     if game.is_story_unlocked(row) then
         self:log(name .. ": " .. row .. " is already unlocked")
         self:notify("Archipelago: " .. name)
@@ -1601,6 +1570,18 @@ function Logic:story_block_failed(row)
     self:log("The unlock of data log " .. row .. " was not stopped; it will be taken back at the basecamp")
     self.no_story_block = true -- the next ones are taken back the same way
     self.revoke_stories[row] = true
+end
+
+-- A data log pickup that should be in the level although its log is unlocked: the log was received from
+-- Archipelago and its pickup check isn't done (Dominic, test 29: "Judged" was received, so the pickup set up
+-- in the next stage saw its log unlocked and hid itself, and the check was out of reach).
+function Logic:story_pickup_wanted_back(row)
+    local location = self.ids.DATA_LOG[row]
+    if not location or self:option("data_log_checks", 0) == 0 or not self.awarded_logs[row] then
+        return false
+    end
+    local id = self.ids.LOCATIONS[location]
+    return id ~= nil and not self.rqap.is_checked(id)
 end
 
 -- A data log pickup that is in the level: true if it should go. Its check is done and the log was not
