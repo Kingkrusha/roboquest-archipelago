@@ -1679,6 +1679,10 @@ function A.set_card_multiplier(percent)
                         value = spec.cap and math.min(spec.cap, value) or value
                         data[spec.field] = value
                         changed = changed + 1
+                        if not card_sample or card_sample.path == spec.path and card_sample.row == row then
+                            card_sample = { path = spec.path, member = spec.member, field = spec.field, row = row,
+                                value = value }
+                        end
                         if not sample then
                             -- Read again from the table: if FindRow handed out a copy, the write is lost.
                             local again = table_object:FindRow(row)
@@ -1703,6 +1707,28 @@ function A.set_card_multiplier(percent)
         end
     end
     return changed, problem, sample
+end
+
+-- Whether the drop chances the mod wrote are still in the table (test 34: no enemy card dropped in the first
+-- stage of a run, so the game may load the table again with a map). One changed row is read; nil when the
+-- table or row can't be read now.
+local card_sample -- { path =, member =, field =, row =, value = }
+function A.card_rates_intact()
+    if not card_sample then
+        return nil
+    end
+    local table_object = find_table(card_sample.path)
+    if not table_object then
+        return nil
+    end
+    local ok, now = pcall(function()
+        local found = table_object:FindRow(card_sample.row)
+        return found and found[card_sample.member] and found[card_sample.member][card_sample.field]
+    end)
+    if not ok or now == nil then
+        return nil
+    end
+    return now == card_sample.value
 end
 
 -- Each DT_Collectables key row lists its door in OtherRewardsToCheck, and the game spawns no key pickup

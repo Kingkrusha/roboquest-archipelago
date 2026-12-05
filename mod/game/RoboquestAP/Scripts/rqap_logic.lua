@@ -522,7 +522,18 @@ function Logic:apply_class_descriptions()
 end
 
 -- Cards need fewer kills: card_multiplier percent (300 = a third of the kills).
+Logic.CARD_RATE_CHECK_SECONDS = 2
+
 function Logic:apply_card_multiplier()
+    if self.card_multiplier_done and self.game.card_rates_intact and (self.now or 0) >= (self.next_card_rate_check or 0) then
+        -- Test 34: the first stage of a run dropped no enemy cards; the table is checked every few seconds and
+        -- written again as soon as the game has put its own values back.
+        self.next_card_rate_check = (self.now or 0) + Logic.CARD_RATE_CHECK_SECONDS
+        if self.game.card_rates_intact() == false then
+            self.card_multiplier_done = false
+            self:log("Enemy card chances were back to the game's own; writing them again")
+        end
+    end
     if self.card_multiplier_done or not self.game.set_card_multiplier or not self:has_slot_data() then
         return
     end

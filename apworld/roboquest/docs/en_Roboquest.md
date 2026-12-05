@@ -53,10 +53,11 @@ the Metal Detector). With either option off, the data logs stay vanilla and are 
   data logs, compendium cards, and Endless Mode achievements. A boss check is sent when the boss's enemy card
   drops (the first time it is beaten) or when it dies.
 
-Every card and Data Log is its own item and its own check, named the way the game names it: "Hornet Bow Card",
-"Scout Pawn Card", "Data Log: The Punisher". With Card Filler on (off by default), cards are filler items too
-(never a boss's card). A received card shows the game's card notification but only joins your compendium once you
-find or earn it yourself, because the game only drops cards you don't have; received items never send checks.
+Every card and Data Log is its own check, named the way the game names it: "Hornet Bow Card", "Scout Pawn Card",
+"Data Log: The Punisher". Weapon cards are only checks, earned as in the game. With Card Filler on (off by
+default), enemy cards are filler items too (never a boss's card). A received enemy card shows the game's card
+notification but only joins your compendium once you find it yourself, because the game only drops cards you
+don't have; received items never send checks.
 Enemy Card Drop Rate makes enemies drop their card more often (5000 or more: nearly every kill) and Weapon Card
 Progression makes weapon cards fill up in fewer kills. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.

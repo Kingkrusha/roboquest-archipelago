@@ -1331,3 +1331,16 @@ test("the starting class shows no unlock splash, a received class does (test 32)
     check_eq(logic:on_splash("class", start_row), "hide", "the game's own splash for it is hidden while granting")
     logic.granting = false
 end)
+
+test("enemy card chances are written again when the game has put its own back (test 34)", function()
+    local logic, _, game = setup({ enemy_card_drop_rate = 10000 })
+    check_eq(game.card_percent, 10000, "applied")
+    game.card_percent = nil
+    local intact = true
+    function game.card_rates_intact() return intact end
+    logic:tick(5)
+    check_eq(game.card_percent, nil, "left alone while intact")
+    intact = false
+    logic:tick(10)
+    check_eq(game.card_percent, 10000, "written again once reset")
+end)

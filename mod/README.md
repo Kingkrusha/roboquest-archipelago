@@ -480,3 +480,5 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   - `enemy_card_drop_rate` (100-10000%): sets the DT_Enemy chances, each capped at 100.
   - `weapon_card_progression` (100-2000%): drives the weapon widget's progress hook.
   - Older seeds fall back to `card_multiplier`.
+- Weapon cards are checks only (Dominic, test 34). Their item IDs stay reserved and old seeds still apply them. Card Filler now only adds enemy cards.
+- DT_Enemy chances are checked every 2 s (one row read back) and written again when the game has put its own values back ("Enemy card chances were back to the game's own"). In test 34 the first stage of a run dropped no cards.

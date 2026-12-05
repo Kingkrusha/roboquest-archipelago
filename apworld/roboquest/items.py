@@ -18,7 +18,7 @@ WEAPON_CARD_ITEMS = tuple(data.weapon_card_name(row) for row in data.WEAPONS)
 ENEMY_CARD_ITEMS = tuple(data.enemy_card_name(row) for row in data.ENEMY_CARD_ITEM_ROWS)
 DATA_LOG_ITEMS = tuple(data.data_log_item_name(row) for row in data.DATA_LOG_CHECK_ROWS)
 # What each filler kind that stands for many named items becomes (each name at most once per seed).
-NAMED_FILLER = {"Weapon Card": WEAPON_CARD_ITEMS, "Enemy Card": ENEMY_CARD_ITEMS}
+NAMED_FILLER = {"Enemy Card": ENEMY_CARD_ITEMS}
 # Useful items that gate checks in every seed (Dominic, 2026-12-03): the Shovel (logs, the Explorer
 # Slippers), Buddy Bot (logs, Smithing Ted, the Swim Trunks), the Hero Cape (Superbot), Bazaar Bob (the Brush).
 ALWAYS_PROGRESSION = {
@@ -26,7 +26,7 @@ ALWAYS_PROGRESSION = {
     *(needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs),
     *(needed for needs in data.QUEST_REQUIRES.values() for needed in needs),
 }
-FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)
+FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)  # weapon cards: old seeds
 
 ITEM_NAME_GROUPS = {
     "Power Crystals": {data.POWER_CRYSTAL},
@@ -165,7 +165,7 @@ def get_random_filler_item_name(world: RoboquestWorld) -> str:
 def extra_filler_item_name(world: RoboquestWorld) -> str:
     # For filler asked for outside create_all_items: one that can repeat.
     kinds = [kind for kind in filler_pool(world) if kind not in NAMED_FILLER]
-    return world.random.choice(kinds) if kinds else world.random.choice(WEAPON_CARD_ITEMS)
+    return world.random.choice(kinds) if kinds else "Wrench"
 
 
 def create_all_items(world: RoboquestWorld) -> None:

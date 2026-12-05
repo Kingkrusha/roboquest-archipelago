@@ -97,6 +97,7 @@ class TestCardFiller(RoboquestTestBase):
         cards = [name for name in pool if name in WEAPON_CARD_ITEMS or name in ENEMY_CARD_ITEMS]
         self.assertTrue(cards)
         self.assertEqual(len(cards), len(set(cards)), "each card at most once")
+        self.assertFalse(set(pool) & set(WEAPON_CARD_ITEMS), "weapon cards are checks only (test 34)")
         self.assertTrue(set(pool) & set(DATA_LOG_ITEMS))
         self.assertFalse(set(pool) & set(data.COMPENDIUM_FILLER), "no unnamed kinds")
         self.assertFalse(set(pool) & {data.enemy_card_name(r) for r, e in data.ENEMIES.items() if e[1]},
