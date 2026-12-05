@@ -636,3 +636,27 @@ test("a taken-back key's entry leaves the run's key display; other keys stay (te
     check(not quarry.removed, "the Quarry Key entry stays")
     check(not Game.adapter.refresh_collectables({ "TechRoomKey" }), "nothing for a key not on display")
 end)
+
+test("each weapon card increase the widget hears gets the rest of the multiplier, once (test 33)", function()
+    local Game, hooks = load_game({ class = fake_delegate({}) }, { weapon_card_percent = function() return 2000 end })
+    local hook = hooks["/Script/RoboQuest.CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion"]
+    check(hook ~= nil, "hooked")
+    local calls = {}
+    local gi = object({})
+    function gi:IncreaseCompendiumWeaponCompletion(row, amount)
+        calls[#calls + 1] = { row, amount }
+        hook.pre({}, { get = function() return row end }) -- the game tells the widget again
+    end
+    local world = FindFirstOf("World")
+    world.OwningGameInstance = gi
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    hook.pre({}, { get = function() return "LongBow" end })
+    check_eq(#calls, 1, "one extra increase, not a loop")
+    check_eq(calls[1][1], "LongBow", "for that weapon")
+    check_eq(calls[1][2], 19, "19 more at 2000%")
+end)

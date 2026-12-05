@@ -2481,6 +2481,10 @@ end
 -- upgrade delegate are called as the game would call them, with the card's row and category.
 -- UNCONFIRMED that this shows the notification and changes nothing else; the result is logged.
 function A.show_card_notice(row, category)
+    -- Test 33: a card received in the same moment a card was found found the listeners cleared (the found
+    -- card's notification is held back while it is a check), so it showed nothing. That broadcast is over
+    -- by now, so the listeners go back first.
+    restore_delegate("card")
     local bindings, why = card_bindings()
     if not bindings then
         return false, why
@@ -2684,22 +2688,28 @@ function Game.install(logic, now)
             suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
         end
     end, function() restore_delegate_later("card") end)
-    -- Test 32: weapon cards came no faster at 2000% (the table's multiplier is 1 for every weapon and
-    -- changing it did nothing). Each kill adds to a weapon's card through this call, whose Multiplier is
-    -- scaled here. UNCONFIRMED that the game calls it where a hook sees it; the first calls are logged.
-    local completion_calls = 0
-    add_hook(MODULE .. "AGameInstance:IncreaseCompendiumWeaponCompletion", function(_, name, multiplier)
-        local percent = logic.weapon_card_percent and logic:weapon_card_percent() or 100
-        local ok, before = pcall(function() return multiplier:get() end)
-        local after = before
-        if ok and type(before) == "number" and percent ~= 100 then
-            after = math.max(1, math.floor(before * percent / 100 + 0.5))
-            pcall(function() multiplier:set(after) end)
+    -- Test 32/33: weapon cards came no faster at 2000%. The table's multiplier is 1 for every weapon, and
+    -- the game calls IncreaseCompendiumWeaponCompletion natively (a hook on it never fired in test 33). The
+    -- weapon widget hears of each increase through a delegate (a ProcessEvent call a hook sees), so the
+    -- mod adds the rest of the multiplier there: at 2000% each kill counts 19 times more.
+    -- UNCONFIRMED that the widget hears every kill; the first calls are logged.
+    local completion_calls, adding = 0, false
+    add_hook(MODULE .. "CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion", function(_, name)
+        if adding then
+            return -- the mod's own extra increase coming back
         end
+        local percent = logic.weapon_card_percent and logic:weapon_card_percent() or 100
+        local extra = math.floor((percent - 100) / 100 + 0.5)
+        local row = to_text(param(name))
         completion_calls = completion_calls + 1
-        if completion_calls <= 3 then
-            log(("Weapon card progress for %s: multiplier %s -> %s"):format(to_text(param(name)), tostring(before),
-                tostring(after)))
+        if extra < 1 or not row or row == "" or row == "None" then
+            return
+        end
+        adding = true
+        local ok, err = pcall(function() game_instance():IncreaseCompendiumWeaponCompletion(FName(row), extra) end)
+        adding = false
+        if completion_calls <= 3 or not ok then
+            log(("Weapon card progress for %s: %s"):format(row, ok and ("added " .. extra .. " more") or tostring(err)))
         end
     end)
     -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget

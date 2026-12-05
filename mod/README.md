@@ -472,3 +472,7 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   - Splashes that had no widget (title screen, basecamp) now show at the basecamp through the mod's copy of the unlock widget, not only in a run.
   - Card speed: DT_Enemy drop chances are written again at every stage, and one row is read back into the log ("Enemy cards drop ..."). If the read-back shows a copy, AddRow is tried.
   - Weapon cards: the multiplier of IncreaseCompendiumWeaponCompletion is scaled in a hook. The DT_Weapons multiplier is 1 everywhere and is no longer touched. Unconfirmed that the hook fires; the first calls are logged.
+- Test 33:
+  - The IncreaseCompendiumWeaponCompletion hook never fired (the game calls it natively). The weapon widget's CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion is hooked instead, and the mod calls IncreaseCompendiumWeaponCompletion(row, percent/100 - 1) once per increase it hears. A guard stops the call from coming back.
+  - show_card_notice puts the card listeners back first: a received card arriving with a found card had found them cleared.
+  - DT_Enemy reads back 40 (from 2) at 2000%, yet drops felt unchanged; where the game reads the chance is being researched.
