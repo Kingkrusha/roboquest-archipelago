@@ -1389,6 +1389,9 @@ function Logic:on_weapon_card(row, source)
     if (self.rqap.get("weapon_cards") or {})[row] then
         return
     end
+    if self.card_notice == row then
+        return -- the notification of a received card, not a card earned (test 32)
+    end
     self:log(("Weapon card earned: %s (%s)"):format(row, source or "weapon widget"))
     self:record_card(row, self.names.COMPENDIUM.Weapons)
 end
@@ -1806,7 +1809,17 @@ function Logic:apply_card(name, card)
     else
         local shown, why = false, "no way to show it"
         if game.show_card_notice then
-            shown, why = game.show_card_notice(card.row, card.category)
+            -- Test 32: the notification is the compendium delegate's listeners called directly, and one of
+            -- them is the weapon widget the mod watches for earned weapon cards, so each received weapon
+            -- card read as earned and sent its own check (item chains). While it shows, that isn't a card.
+            self.card_notice = card.row
+            local ok, a, b = pcall(game.show_card_notice, card.row, card.category)
+            self.card_notice = nil
+            if ok then
+                shown, why = a, b
+            else
+                why = tostring(a)
+            end
         end
         self:log(name .. ": notification " .. (shown and "shown" or ("not shown: " .. tostring(why)))
             .. "; the card joins the compendium once it is found")

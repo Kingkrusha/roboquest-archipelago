@@ -1283,3 +1283,20 @@ test("a trap fires while the game is paused (a data log's popup, Dominic test 27
     receive(logic, rqap, { "Blind Trap" }, 20)
     check_eq(#game.statuses, 1, "at once")
 end)
+
+test("a received weapon card's notification reaching the weapon widget is not an earned card (test 32)", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1 })
+    local plain = game.show_card_notice
+    function game.show_card_notice(row, category)
+        -- In the game the weapon widget is one of the listeners called, and the mod watches it.
+        if category == names.COMPENDIUM.Weapons then
+            logic:on_weapon_card(row)
+        end
+        return plain(row, category)
+    end
+    receive(logic, rqap, { "Hornet Bow Card" })
+    check(game.noticed.LongBow, "announced")
+    check_eq(#rqap.sent, 0, "no check from the received card")
+    logic:on_weapon_card("LongBow") -- earned by kills later
+    check(sent_names(rqap)["Hornet Bow Card"], "earning it is its check")
+end)

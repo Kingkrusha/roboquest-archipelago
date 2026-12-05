@@ -463,3 +463,6 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   It sets UI-only input with the mouse shown and puts the game's input back when closed. A new seed still
   needs a new `profile` in config.json (the native part binds a profile to one seed); the screen says so.
   UNCONFIRMED in game.
+- Test 32: a received weapon card's notification calls CurrentWeaponWatcher:OnUpgradeCompendiumEntry, which the
+  mod watches for earned weapon cards, so each one sent its own check (chains). While the notification is
+  shown (Logic.card_notice) that row is not taken as earned.
