@@ -765,7 +765,7 @@ return {
     KEY_ITEMS = { "Ruins Key", "Quarry Key", "Tech Room Key", "Tech Lab Key", "Fusion Core Key", "Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket" },
     BASECAMP_NPCS = { "Collector", "Burger Bill" },
     SPECIAL_WEAPONS = { "Buddy Bot", "Shovel", "Captain Mc Slice" },
-    COMPENDIUM_FILLER = { "Data Log", "Weapon Card", "Enemy Card" },
+    COMPENDIUM_FILLER = { "Data Log", "Enemy Card" },
     PICKUP_FILLER = { "Random Item", "Power Cells", "Wrench" },
     TRAPS = { "Stun Trap", "Blind Trap", "Hack Trap", "Corrupted Item Trap" },
     ENDLESS_MODE = "Endless Mode",
