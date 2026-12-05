@@ -286,14 +286,27 @@ class BossWrenchBonus(Range):
     default = 0
 
 
-class CardMultiplier(Range):
+class EnemyCardDropRate(Range):
     """
-    How much faster compendium cards are earned, in percent: 300 needs a third of the kills, 100 leaves the
-    game as it is. Enemies drop their card more often (at most every kill) and each kill with a weapon counts
-    for more.
+    How often enemies drop their compendium card, in percent of the game's chance: 100 leaves the game as it is,
+    300 is three times as often. Each enemy's chance stops at 100% (a card on every kill); the game's chances
+    are a few percent, so 5000 or more makes nearly every enemy drop its card on the first kill. Enemies only
+    drop cards you don't have yet.
     """
 
-    display_name = "Card Multiplier"
+    display_name = "Enemy Card Drop Rate"
+    range_start = 100
+    range_end = 10000
+    default = 300
+
+
+class WeaponCardProgression(Range):
+    """
+    How fast weapon cards fill up from kills with the weapon, in percent: 300 needs a third of the kills, 100
+    leaves the game as it is.
+    """
+
+    display_name = "Weapon Card Progression"
     range_start = 100
     range_end = 2000
     default = 300
@@ -309,7 +322,7 @@ class CardFiller(Toggle):
     never drop again and its check (with Card Checks on) would be out of reach. Received cards never send checks.
     Off: cards are not items at all; with Card Checks on they are only checks, and the filler is the other types.
 
-    Cards come faster in the game as set by Card Multiplier.
+    Cards come faster in the game as set by Enemy Card Drop Rate and Weapon Card Progression.
     """
 
     display_name = "Card Filler"
@@ -436,7 +449,8 @@ class RoboquestOptions(PerGameCommonOptions):
     s_rank_wrenches: SRankWrenches
     a_rank_wrenches: ARankWrenches
     boss_wrench_bonus: BossWrenchBonus
-    card_multiplier: CardMultiplier
+    enemy_card_drop_rate: EnemyCardDropRate
+    weapon_card_progression: WeaponCardProgression
     card_filler: CardFiller
     trap_percentage: TrapPercentage
     stun_trap_weight: StunTrapWeight
@@ -488,5 +502,5 @@ option_groups = [
         [TrapPercentage, StunTrapWeight, BlindTrapWeight, HackTrapWeight, CorruptedItemTrapWeight, TrapDuration],
     ),
     OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
-    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, CardMultiplier]),
+    OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, EnemyCardDropRate, WeaponCardProgression]),
 ]

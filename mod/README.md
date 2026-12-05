@@ -476,3 +476,7 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   - The IncreaseCompendiumWeaponCompletion hook never fired (the game calls it natively). The weapon widget's CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion is hooked instead, and the mod calls IncreaseCompendiumWeaponCompletion(row, percent/100 - 1) once per increase it hears. A guard stops the call from coming back.
   - show_card_notice puts the card listeners back first: a received card arriving with a found card had found them cleared.
   - DT_Enemy reads back 40 (from 2) at 2000%, yet drops felt unchanged; where the game reads the chance is being researched.
+- Card speed is two options since Dominic's test 33 request:
+  - `enemy_card_drop_rate` (100-10000%): sets the DT_Enemy chances, each capped at 100.
+  - `weapon_card_progression` (100-2000%): drives the weapon widget's progress hook.
+  - Older seeds fall back to `card_multiplier`.

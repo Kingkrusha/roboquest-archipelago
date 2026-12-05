@@ -530,7 +530,9 @@ function Logic:apply_card_multiplier()
         self.card_multiplier_tries = self.card_multiplier_tries - 1
         return
     end
-    local percent = self:option("card_multiplier", 100)
+    -- Dominic (test 33): enemy drops and weapon progression are separate options; card_multiplier is the
+    -- older seeds' one option for both.
+    local percent = self:option("enemy_card_drop_rate", self:option("card_multiplier", 100))
     if percent == 100 then
         self.card_multiplier_done = true
         return
@@ -551,7 +553,7 @@ function Logic:weapon_card_percent()
     if not self:has_slot_data() then
         return 100
     end
-    return self:option("card_multiplier", 100)
+    return self:option("weapon_card_progression", self:option("card_multiplier", 100))
 end
 
 -- Keys: the game spawns no key pickup while the player has its door, so the door lists of the key rows

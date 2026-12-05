@@ -57,7 +57,8 @@ Every card and Data Log is its own item and its own check, named the way the gam
 "Scout Pawn Card", "Data Log: The Punisher". With Card Filler on (off by default), cards are filler items too
 (never a boss's card). A received card shows the game's card notification but only joins your compendium once you
 find or earn it yourself, because the game only drops cards you don't have; received items never send checks.
-Card Multiplier makes cards come faster in the game. Weapon cards of weapons that only drop from Act 2 on are Act
+Enemy Card Drop Rate makes enemies drop their card more often (5000 or more: nearly every kill) and Weapon Card
+Progression makes weapon cards fill up in fewer kills. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.
 
 Traps (off by default): Trap Percentage turns that share of the filler into traps. A Stun, Blind or Hack Trap puts

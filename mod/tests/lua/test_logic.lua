@@ -513,9 +513,11 @@ test("locked classes say where they are", function()
 end)
 
 test("cards need fewer kills when the seed asks for it", function()
-    local _, _, game = setup({ card_multiplier = 300 })
+    local _, _, game = setup({ enemy_card_drop_rate = 300 })
     check_eq(game.card_percent, 300, "multiplier applied")
-    local _, _, plain = setup({ card_multiplier = 100 })
+    local _, _, older = setup({ card_multiplier = 400 })
+    check_eq(older.card_percent, 400, "an older seed's one card option still works")
+    local _, _, plain = setup({ enemy_card_drop_rate = 100 })
     check_eq(plain.card_percent, nil, "100% leaves the game alone")
 end)
 
@@ -1302,13 +1304,13 @@ test("a received weapon card's notification reaching the weapon widget is not an
 end)
 
 test("enemy card chances are written again at each stage; weapon cards use the same percent (test 32)", function()
-    local logic, _, game = setup({ card_multiplier = 2000 })
-    check_eq(game.card_percent, 2000, "applied")
-    check_eq(logic:weapon_card_percent(), 2000, "weapon card progress percent")
+    local logic, _, game = setup({ enemy_card_drop_rate = 10000, weapon_card_progression = 2000 })
+    check_eq(game.card_percent, 10000, "applied")
+    check_eq(logic:weapon_card_percent(), 2000, "weapon card progress percent, its own option")
     game.card_percent = nil
     logic:on_stage_start(true)
     logic:tick(1)
-    check_eq(game.card_percent, 2000, "written again for the stage")
+    check_eq(game.card_percent, 10000, "written again for the stage")
 end)
 
 test("the starting class shows no unlock splash, a received class does (test 32)", function()
