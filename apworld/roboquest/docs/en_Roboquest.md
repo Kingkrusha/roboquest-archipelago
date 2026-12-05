@@ -40,9 +40,7 @@ Each type has its own toggle: Wrenches, Power Cells (both 3 to 6 by default, set
 options) and Random Items (within the pickup rarity range) are on by default. If every type is off, the filler
 is Wrenches.
 
-With Data Log Filler and Data Log Checks both on (the default), all 51 data logs are randomized: every log is an
-item and every log pickup is a check. Papy Pawn counts the logs you have received (5 for his first reward, 35 for
-the Metal Detector). With either option off, the data logs stay vanilla and are not checks.
+Data logs and compendium cards are never items.
 
 ## What are the checks?
 
@@ -54,10 +52,9 @@ the Metal Detector). With either option off, the data logs stay vanilla and are 
   drops (the first time it is beaten) or when it dies.
 
 Every card and Data Log is its own check, named the way the game names it: "Hornet Bow Card", "Scout Pawn Card",
-"Data Log: The Punisher". Weapon cards are only checks, earned as in the game. With Card Filler on (off by
-default), enemy cards are filler items too (never a boss's card). A received enemy card shows the game's card
-notification but only joins your compendium once you find it yourself, because the game only drops cards you
-don't have; received items never send checks.
+"Data Log: The Punisher". They are only checks: a log or card you pick up or earn unlocks as in the game, with the
+game's own notification, and sends its check. Papy Pawn counts the logs you have picked up (5 for his first reward,
+35 for the Metal Detector). With Data Log Checks off, the data logs are not checks.
 Enemy Card Drop Rate makes enemies drop their card more often (5000 or more: nearly every kill) and Weapon Card
 Progression makes weapon cards fill up in fewer kills. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.

@@ -795,7 +795,7 @@ function Logic:on_splash(kind, value)
         end
     elseif kind == "story" then
         -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound).
-        hide = value == "None" or (self.ids.DATA_LOG[value] ~= nil and self:option("data_log_checks", 0) ~= 0)
+        hide = value == "None" or (self.ids.DATA_LOG[value] ~= nil and self:logs_are_items())
     end
     return hide and "hide" or nil
 end
@@ -1554,6 +1554,18 @@ function Logic:granted_crystal_rows()
     return rows
 end
 
+-- Whether data logs are Archipelago items, so a log pickup is only a check (seeds before test 35: with the
+-- data log checks on). Dominic (test 34): logs are checks only; a pickup unlocks its log as in the game.
+function Logic:logs_are_items()
+    return self:option("data_log_checks", 0) ~= 0 and self:option("data_log_items", 1) ~= 0
+end
+
+-- Whether enemy cards are Archipelago items (seeds before test 35: Card Filler on). Dominic (test 34): cards
+-- are checks only, and a card found in the game shows its own notification.
+function Logic:cards_are_items()
+    return self:option("card_items", 1) ~= 0 and self:option("card_filler", 0) ~= 0
+end
+
 -- Returns "block" when the game's unlock of this log should be stopped before it happens (the log
 -- comes from a Data Log item, so the pickup is only a check): the game layer then hands the unlock a row
 -- that doesn't exist, which also stops the splashes that follow it (test 11: hiding them failed).
@@ -1567,7 +1579,7 @@ function Logic:on_story(row)
     local block = false
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
-    elseif self.ids.DATA_LOG[row] and self:option("data_log_checks", 0) ~= 0 then
+    elseif self.ids.DATA_LOG[row] and self:logs_are_items() then
         -- Test 8: the pickup is a check; the log itself comes from a Data Log item, not from the pickup.
         if self.game.in_run() and not self.no_story_block then
             block = true
@@ -1618,7 +1630,7 @@ end
 -- in the next stage saw its log unlocked and hid itself, and the check was out of reach).
 function Logic:story_pickup_wanted_back(row)
     local location = self.ids.DATA_LOG[row]
-    if not location or self:option("data_log_checks", 0) == 0 or not self.awarded_logs[row] then
+    if not location or not self:logs_are_items() or not self.awarded_logs[row] then
         return false
     end
     local id = self.ids.LOCATIONS[location]
@@ -1629,7 +1641,7 @@ end
 -- sent from Archipelago (a log that was sent keeps its pickup until the pickup is found).
 function Logic:story_pickup_unwanted(row)
     local location = self.ids.DATA_LOG[row]
-    if not location or self:option("data_log_checks", 0) == 0 or self.awarded_logs[row] then
+    if not location or not self:logs_are_items() or self.awarded_logs[row] then
         return false
     end
     local id = self.ids.LOCATIONS[location]
@@ -1792,9 +1804,9 @@ function Logic:record_card(card, category)
     end
 end
 
--- Returns "hide" when the game's card notification should not show: with the card checks on, a card
--- found in the game is a check sent to Archipelago (test 19: found cards were announced, received ones
--- were not; Dominic wants it the other way round).
+-- Returns "hide" when the game's card notification should not show: when cards are also items, a card
+-- found in the game is only a check sent to Archipelago (test 19: found cards were announced, received ones
+-- were not; Dominic wanted it the other way round). With cards checks only (test 34), it shows.
 function Logic:on_card(card, category)
     if self.granting then
         return "show" -- a card the mod gives is recorded by apply_card
@@ -1805,7 +1817,7 @@ function Logic:on_card(card, category)
         self:on_boss_card(card)
     end
     local is_card = category == self.names.COMPENDIUM.Weapons or category == self.names.COMPENDIUM.Enemies
-    if is_card and self:option("card_checks", 0) ~= 0 then
+    if is_card and self:option("card_checks", 0) ~= 0 and self:cards_are_items() then
         return "hide"
     end
     return "show"

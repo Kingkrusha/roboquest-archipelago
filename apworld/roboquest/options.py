@@ -83,16 +83,6 @@ class RandomItemFiller(DefaultOnToggle):
     display_name = "Random Item Filler"
 
 
-class DataLogFiller(DefaultOnToggle):
-    """
-    With Data Log Checks also on, all 51 data logs are randomized: each is an item named after its log
-    ("Data Log: The Punisher") and receiving one unlocks that log. Papy Pawn counts the logs you have received.
-    With this off, the data logs stay vanilla and Data Log Checks has no effect.
-    """
-
-    display_name = "Data Log Filler"
-
-
 class WrenchFillerMinimum(Range):
     """The fewest Wrenches a Wrench filler item gives."""
 
@@ -199,7 +189,8 @@ class GrindAchievements(Toggle):
 class DataLogChecks(Toggle):
     """
     Picking up each of the 51 data logs is a check, named by the log's title ("Data Log: The Punisher").
-    These checks only exist when Data Log Filler is also on; with Data Log Filler off, the logs stay vanilla.
+    The logs are never items: picking one up unlocks it as in the game and sends its check. Papy Pawn counts
+    the logs you have picked up.
     """
 
     display_name = "Data Log Checks"
@@ -211,6 +202,7 @@ class CardChecks(Toggle):
     Every compendium card is a check, named after its weapon or enemy ("Hornet Bow Card", "Scout Pawn Card"):
     83 weapon cards (Buddy Bot's can't be earned) and 95 enemy cards. A weapon's card is earned by kills with
     it, so weapons that only drop from Act 2 on are Act 2 checks; an enemy's card needs a stage it appears in.
+    Cards are never items: a card you earn goes into your compendium as in the game and sends its check.
     """
 
     display_name = "Card Checks"
@@ -312,23 +304,6 @@ class WeaponCardProgression(Range):
     default = 300
 
 
-class CardFiller(Toggle):
-    """
-    Enemy compendium cards are filler items, each a named card ("Scout Pawn Card") that is in the pool at most
-    once, never a boss's card (those drop in the boss fights). Weapon cards are never items: with Card Checks on
-    they are checks, earned as in the game.
-
-    On: receiving an enemy card shows the game's card notification, but the card only goes into your compendium
-    once you find it yourself. The game only drops cards you don't have yet, so a card added on arrival could
-    never drop again and its check (with Card Checks on) would be out of reach. Received cards never send checks.
-    Off: cards are not items at all; with Card Checks on they are only checks, and the filler is the other types.
-
-    Cards come faster in the game as set by Enemy Card Drop Rate and Weapon Card Progression.
-    """
-
-    display_name = "Card Filler"
-
-
 class EarlyBasecampUnlocks(DefaultOnToggle):
     """
     Smithing Joe, Bazaar Bob and Chef Paul are placed among the first things you can reach (Archipelago's
@@ -428,7 +403,6 @@ class RoboquestOptions(PerGameCommonOptions):
     wrench_filler: WrenchFiller
     power_cell_filler: PowerCellFiller
     random_item_filler: RandomItemFiller
-    data_log_filler: DataLogFiller
     wrench_filler_minimum: WrenchFillerMinimum
     wrench_filler_maximum: WrenchFillerMaximum
     power_cell_filler_minimum: PowerCellFillerMinimum
@@ -452,7 +426,6 @@ class RoboquestOptions(PerGameCommonOptions):
     boss_wrench_bonus: BossWrenchBonus
     enemy_card_drop_rate: EnemyCardDropRate
     weapon_card_progression: WeaponCardProgression
-    card_filler: CardFiller
     trap_percentage: TrapPercentage
     stun_trap_weight: StunTrapWeight
     blind_trap_weight: BlindTrapWeight
@@ -487,8 +460,6 @@ option_groups = [
             WrenchFiller,
             PowerCellFiller,
             RandomItemFiller,
-            DataLogFiller,
-            CardFiller,
             WrenchFillerMinimum,
             WrenchFillerMaximum,
             PowerCellFillerMinimum,

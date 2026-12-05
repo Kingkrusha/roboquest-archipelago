@@ -120,8 +120,9 @@ def create_optional_locations(world: RoboquestWorld) -> None:
 
 
 def data_logs_randomized(world: RoboquestWorld) -> bool:
-    # Dominic (2026-12-03): with Data Log Filler off the logs stay where they are, and so do their checks.
-    return bool(world.options.data_log_checks and world.options.data_log_filler)
+    # Dominic (test 34): data logs are checks only, never items (a received log stopped its pickup from
+    # being placed: The Oracle in test 33).
+    return bool(world.options.data_log_checks)
 
 
 def create_events(world: RoboquestWorld) -> None:

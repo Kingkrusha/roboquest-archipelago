@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "enemy_card_drop_rate", "weapon_card_progression", "card_filler", "trap_duration", "death_link", "achievement_ids", "class_locations", "data_log_checks" },
+    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "enemy_card_drop_rate", "weapon_card_progression", "trap_duration", "death_link", "achievement_ids", "class_locations", "data_log_checks", "data_log_items", "card_items" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,
@@ -765,7 +765,7 @@ return {
     KEY_ITEMS = { "Ruins Key", "Quarry Key", "Tech Room Key", "Tech Lab Key", "Fusion Core Key", "Art Gallery Ticket", "Stadium Ticket", "Cinema Ticket" },
     BASECAMP_NPCS = { "Collector", "Burger Bill" },
     SPECIAL_WEAPONS = { "Buddy Bot", "Shovel", "Captain Mc Slice" },
-    COMPENDIUM_FILLER = { "Data Log", "Enemy Card" },
+    COMPENDIUM_FILLER = { "Data Log", "Weapon Card", "Enemy Card" },
     PICKUP_FILLER = { "Random Item", "Power Cells", "Wrench" },
     TRAPS = { "Stun Trap", "Blind Trap", "Hack Trap", "Corrupted Item Trap" },
     ENDLESS_MODE = "Endless Mode",

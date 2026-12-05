@@ -668,6 +668,23 @@ test("a Data Log item unlocks that log; its pickup stays a check", function()
     check(logic.awarded_logs.Slim_Ruins_01, "remembered as awarded")
 end)
 
+test("with data logs checks only, a pickup unlocks its log as in the game and sends its check (test 34)", function()
+    local logic, rqap, game = setup({ data_log_checks = 1, data_log_items = 0 })
+    logic.settle_ticks = 0
+    game.running = true
+    logic:on_stage_start(false)
+    game.stories["Slim_Ruins_01"] = true
+    check_eq(logic:on_story("Slim_Ruins_01"), nil, "the game's unlock goes ahead")
+    logic:tick(0)
+    check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is a check")
+    check_eq(logic:on_splash("story", "Slim_Ruins_01"), nil, "its splash shows")
+    check(not logic:story_pickup_unwanted("Slim_Ruins_01"), "the pickup is left to the game")
+    check(not logic:story_pickup_wanted_back("Slim_Ruins_01"), "nothing brought back")
+    game.running = false
+    logic:tick(1)
+    check(game.stories["Slim_Ruins_01"], "kept at the basecamp")
+end)
+
 test("a data log pickup is a check and the log is taken back at the basecamp unless it was awarded", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     logic.settle_ticks = 0
@@ -1065,9 +1082,11 @@ test("a data log pickup that paid nothing within the wait takes nothing back", f
     check_eq(game.wrenches, 30, "too late to be the pickup's")
 end)
 
-test("a found card's notification is hidden only while it is a check", function()
-    local logic = setup({ card_checks = 1 })
-    check_eq(logic:on_card("LongBow", names.COMPENDIUM.Weapons), "hide", "found card with card checks on")
+test("a found card's notification is hidden only while cards are also items", function()
+    local logic = setup({ card_checks = 1, card_filler = 1 })
+    check_eq(logic:on_card("LongBow", names.COMPENDIUM.Weapons), "hide", "found card with card items (older seeds)")
+    local checks_only = setup({ card_checks = 1, card_items = 0 })
+    check_eq(checks_only:on_card("GunPawn", names.COMPENDIUM.Enemies), "show", "checks only (test 34)")
     local plain = setup()
     check_eq(plain:on_card("LongBow", names.COMPENDIUM.Weapons), "show", "card checks off")
     logic.granting = true
