@@ -466,3 +466,9 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - Test 32: a received weapon card's notification calls CurrentWeaponWatcher:OnUpgradeCompendiumEntry, which the
   mod watches for earned weapon cards, so each one sent its own check (chains). While the notification is
   shown (Logic.card_notice) that row is not taken as earned.
+- Test 32 feedback:
+  - Class texts read "Unlocked by <player>'s <location>".
+  - The starting class's unlock splash is skipped.
+  - Splashes that had no widget (title screen, basecamp) now show at the basecamp through the mod's copy of the unlock widget, not only in a run.
+  - Card speed: DT_Enemy drop chances are written again at every stage, and one row is read back into the log ("Enemy cards drop ..."). If the read-back shows a copy, AddRow is tried.
+  - Weapon cards: the multiplier of IncreaseCompendiumWeaponCompletion is scaled in a hook. The DT_Weapons multiplier is 1 everywhere and is no longer touched. Unconfirmed that the hook fires; the first calls are logged.

@@ -490,11 +490,9 @@ function Logic:class_description(class)
     if not found.location then
         return nil
     end
-    local own = found.player == nil or found.player == self.rqap.config().slot
-    if own then
-        return "Unlocked by the Archipelago location " .. found.location
-    end
-    return ("Unlocked by the Archipelago location %s in %s's world"):format(found.location, found.player)
+    -- Dominic (test 32): "Unlocked by <player>'s <location>", the player whose world holds the check.
+    local player = found.player or self.rqap.config().slot
+    return ("Unlocked by %s's %s"):format(player, found.location)
 end
 
 function Logic:apply_class_descriptions()
@@ -537,14 +535,23 @@ function Logic:apply_card_multiplier()
         self.card_multiplier_done = true
         return
     end
-    local changed, problem = self.game.set_card_multiplier(percent)
+    local changed, problem, sample = self.game.set_card_multiplier(percent)
     if problem then
         self.card_multiplier_tries = Logic.DESCRIPTION_RETRY_TICKS
         self:log_once("card_multiplier", "Card drop rates not changed yet: " .. tostring(problem))
     else
         self.card_multiplier_done = true
-        self:log(("Cards come %d%% as fast (%d rows changed)"):format(percent, changed))
+        self:log(("Enemy cards drop %d%% as often (%d rows changed; %s)"):format(percent, changed,
+            tostring(sample or "nothing read back")))
     end
+end
+
+-- How much faster weapon cards fill up from kills, in percent (the game adds to a weapon's card per kill).
+function Logic:weapon_card_percent()
+    if not self:has_slot_data() then
+        return 100
+    end
+    return self:option("card_multiplier", 100)
 end
 
 -- Keys: the game spawns no key pickup while the player has its door, so the door lists of the key rows
@@ -693,6 +700,9 @@ function Logic:grant_once(key, fn, splash, present)
     if type(splash) == "function" then
         splash = splash()
     end
+    if splash and splash[1] == "class" and splash[2] == self:starting_class_row() then
+        splash = nil -- test 32 (Dominic): the starting class showed its unlock splash in the first run
+    end
     if self:grant(fn) then
         granted[key] = true
         self.rqap.set("granted", granted)
@@ -730,10 +740,20 @@ end
 
 -- The game is showing its unlock splash. During a grant this is the item arriving, so the mod doesn't
 -- show it again. Otherwise "hide" when it is for something the mod takes back.
+function Logic:starting_class_row()
+    if not self:has_slot_data() then
+        return nil
+    end
+    return self.class_row_by_name[self:starting_class()]
+end
+
 function Logic:on_splash(kind, value)
     if self.granting then
         if kind == "story" and self.quiet_stories then
             return "hide" -- logs unlocked again after a reset of all of them
+        end
+        if kind == "class" and value ~= nil and value == self:starting_class_row() then
+            return "hide" -- the starting class is owned from the start, nothing to announce (test 32)
         end
         self.splashed = self.splashed or {}
         self.splashed[kind .. ":" .. tostring(value)] = true
@@ -948,6 +968,9 @@ end
 -- bought at the basecamp to it; the ones received from Archipelago are applied the same way.
 -- EXPERIMENTAL: assumes CreateMetaReward(row, false) applies an upgrade the way the board does.
 function Logic:on_stage_start(first_of_run)
+    -- Test 32: cards came no faster in the runs; the data tables may be loaded again with each map, so the
+    -- drop chances are written again at each stage (as the basecamp does for every table change).
+    self.card_multiplier_done = false
     if self.game.remove_camp_popups then
         self.game.remove_camp_popups() -- the in-game screen has its own
     end
@@ -1013,7 +1036,9 @@ end
 Logic.SPLASH_RETRY_SECONDS = 5
 Logic.SPLASH_TRIES = 6
 function Logic:show_pending_splashes()
-    if #self.pending_splashes == 0 or not self.game.in_run() then
+    -- Test 32: at the basecamp too (the mod's copy of the unlock widget shows them there).
+    local at_camp = self.game.at_basecamp and self.game.at_basecamp() and self.camp_ticks >= self.settle_ticks
+    if #self.pending_splashes == 0 or not (self.game.in_run() or at_camp) then
         return
     end
     if self.now < (self.next_splash_try or 0) then

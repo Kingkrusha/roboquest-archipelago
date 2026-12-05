@@ -507,8 +507,8 @@ test("locked classes say where they are", function()
         Ranger = { location = "Over There", player = "Friend" },
     } })
     check_eq(game.class_texts.Recon, "Your starting class", "start")
-    check_eq(game.class_texts.Commando, "Unlocked by the Archipelago location Data Log: Canyon 1", "own world")
-    check_eq(game.class_texts.Sentinel, "Unlocked by the Archipelago location Over There in Friend's world", "other world")
+    check_eq(game.class_texts.Commando, "Unlocked by Tester's Data Log: Canyon 1", "own world")
+    check_eq(game.class_texts.Sentinel, "Unlocked by Friend's Over There", "other world")
     check_eq(game.class_texts.Magus, nil, "slot_data uses apworld class names")
 end)
 
@@ -1299,4 +1299,33 @@ test("a received weapon card's notification reaching the weapon widget is not an
     check_eq(#rqap.sent, 0, "no check from the received card")
     logic:on_weapon_card("LongBow") -- earned by kills later
     check(sent_names(rqap)["Hornet Bow Card"], "earning it is its check")
+end)
+
+test("enemy card chances are written again at each stage; weapon cards use the same percent (test 32)", function()
+    local logic, _, game = setup({ card_multiplier = 2000 })
+    check_eq(game.card_percent, 2000, "applied")
+    check_eq(logic:weapon_card_percent(), 2000, "weapon card progress percent")
+    game.card_percent = nil
+    logic:on_stage_start(true)
+    logic:tick(1)
+    check_eq(game.card_percent, 2000, "written again for the stage")
+end)
+
+test("the starting class shows no unlock splash, a received class does (test 32)", function()
+    local logic, rqap, game = setup({ starting_class = 2, class_locations = { Recon = { start = true } } })
+    game.running = true
+    logic.stage_upgrades = {}
+    local start_row = logic:starting_class_row()
+    check(start_row ~= nil, "starting class row known")
+    receive(logic, rqap, { "Class: Recon", "Class: Commando" }, 1)
+    local start_shown, other_shown = false, false
+    for _, s in ipairs(game.splashes) do
+        if s == "class:" .. start_row then start_shown = true end
+        if s == "class:" .. logic.class_row_by_name.Commando then other_shown = true end
+    end
+    check(not start_shown, "no splash for the starting class")
+    check(other_shown, "a received class still announced")
+    logic.granting = true
+    check_eq(logic:on_splash("class", start_row), "hide", "the game's own splash for it is hidden while granting")
+    logic.granting = false
 end)

@@ -996,6 +996,7 @@ local bound_widget -- defined with the delegate code below
 local broadcast_splash -- defined with the delegate code below
 local show_class_screen -- defined with the delegate code below
 local splash_handler_calls -- defined with the splash control below
+local camp_host -- defined with the basecamp popups below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now. The
@@ -1034,8 +1035,19 @@ function A.show_unlock(kind, value)
     end
     -- Test 19: at the basecamp the player's text widget is not on screen (a class from a basecamp purchase
     -- showed nothing). The logic tries again later, in a run.
-    local ok_view, in_view = pcall(function() return widget:IsInViewport() end)
-    if ok_view and in_view == false then
+    local ok_view, on_screen = pcall(function() return widget:IsInViewport() end)
+    if ok_view and on_screen == false then
+        -- Test 32 (Dominic): what arrived before the first run only showed once it started. At the
+        -- basecamp the mod's own copy of the unlock text widget shows it (as for Data Logs).
+        local host = A.at_basecamp() and camp_host("unlock")
+        if host then
+            local shown, err = pcall(SPLASH[kind], host, value)
+            log("Basecamp popups: " .. kind .. " " .. tostring(value)
+                .. (shown and " shown" or (" not shown: " .. tostring(err))))
+            if shown then
+                return true
+            end
+        end
         log("No unlock splash for " .. kind .. " " .. tostring(value) .. " now: its widget is not on screen")
         return false
     end
@@ -1633,15 +1645,17 @@ end
 -- Compendium cards come faster: enemies drop their card more often (the chance is a percentage per
 -- kill), and each kill with a weapon counts for more towards its card.
 -- Like DT_PlayerClasses, each row struct wraps its data in one member (Enemy, Weapon).
+-- Test 32: CompendiumProgressionMultiplier is 1 for every weapon and changing it did nothing, so weapon
+-- cards are sped up in IncreaseCompendiumWeaponCompletion's call instead (see Game.install).
 local CARD_TABLES = {
     { path = "/Game/Data/DT_Enemy.DT_Enemy", member = "Enemy", field = "CompendiumCardLootChance", cap = 100 },
-    { path = "/Game/Data/DT_Weapons.DT_Weapons", member = "Weapon", field = "CompendiumProgressionMultiplier" },
 }
 local card_originals = {} -- table path -> row -> the game's own value
 
--- Returns how many rows were changed and, if a table could not be changed, why.
+-- Returns how many rows were changed, if a table could not be changed why, and one row read back (test 32:
+-- Dominic saw no change at 2000%; the log only counted the writes).
 function A.set_card_multiplier(percent)
-    local changed, problem = 0, nil
+    local changed, problem, sample = 0, nil, nil
     for _, spec in ipairs(CARD_TABLES) do
         local table_object = find_table(spec.path)
         local ok, err = pcall(function()
@@ -1662,8 +1676,24 @@ function A.set_card_multiplier(percent)
                     end
                     if type(original) == "number" and original > 0 then
                         local value = math.max(1, math.floor(original * percent / 100 + 0.5))
-                        data[spec.field] = spec.cap and math.min(spec.cap, value) or value
+                        value = spec.cap and math.min(spec.cap, value) or value
+                        data[spec.field] = value
                         changed = changed + 1
+                        if not sample then
+                            -- Read again from the table: if FindRow handed out a copy, the write is lost.
+                            local again = table_object:FindRow(row)
+                            local now = again and again[spec.member] and again[spec.member][spec.field]
+                            if now ~= value and table_object.AddRow then
+                                local added = pcall(function() table_object:AddRow(row, found) end)
+                                again = table_object:FindRow(row)
+                                now = again and again[spec.member] and again[spec.member][spec.field]
+                                sample = ("%s %s: %s -> %s, reads back %s after AddRow (%s)"):format(row, spec.field,
+                                    tostring(original), tostring(value), tostring(now), added and "ok" or "failed")
+                            else
+                                sample = ("%s %s: %s -> %s, reads back %s"):format(row, spec.field,
+                                    tostring(original), tostring(value), tostring(now))
+                            end
+                        end
                     end
                 end
             end
@@ -1672,7 +1702,7 @@ function A.set_card_multiplier(percent)
             problem = problem or (spec.path:match("([%w_]+)$") .. ": " .. tostring(err))
         end
     end
-    return changed, problem
+    return changed, problem, sample
 end
 
 -- Each DT_Collectables key row lists its door in OtherRewardsToCheck, and the game spawns no key pickup
@@ -2503,7 +2533,7 @@ local function find_class(path)
     return nil
 end
 
-local function camp_host(key)
+camp_host = function(key)
     local widget = camp_hosts[key]
     if valid(widget) and in_view(widget) then
         return widget
@@ -2654,6 +2684,24 @@ function Game.install(logic, now)
             suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
         end
     end, function() restore_delegate_later("card") end)
+    -- Test 32: weapon cards came no faster at 2000% (the table's multiplier is 1 for every weapon and
+    -- changing it did nothing). Each kill adds to a weapon's card through this call, whose Multiplier is
+    -- scaled here. UNCONFIRMED that the game calls it where a hook sees it; the first calls are logged.
+    local completion_calls = 0
+    add_hook(MODULE .. "AGameInstance:IncreaseCompendiumWeaponCompletion", function(_, name, multiplier)
+        local percent = logic.weapon_card_percent and logic:weapon_card_percent() or 100
+        local ok, before = pcall(function() return multiplier:get() end)
+        local after = before
+        if ok and type(before) == "number" and percent ~= 100 then
+            after = math.max(1, math.floor(before * percent / 100 + 0.5))
+            pcall(function() multiplier:set(after) end)
+        end
+        completion_calls = completion_calls + 1
+        if completion_calls <= 3 then
+            log(("Weapon card progress for %s: multiplier %s -> %s"):format(to_text(param(name)), tostring(before),
+                tostring(after)))
+        end
+    end)
     -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget
     -- listens to DelegateOnUpgradeCompendiumEntry, and a dynamic delegate calls its listeners through
     -- ProcessEvent, so this sees a card the moment it is earned (the save scan is the fallback).
