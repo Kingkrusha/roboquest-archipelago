@@ -322,8 +322,18 @@ N.CLASS_SPOT_REWARD = {
 }
 
 -- Item pickups that go once their check is done (test 19: Buddy Bot kept spawning after his check).
+-- Test 35: he still came back, freed and swapped again: he is an enemy first (BP_EnemyBuddyBot_C), which
+-- goes too. UNCONFIRMED that putting the enemy away is harmless.
 N.ITEM_PICKUP = {
     BP_Interactive_Weapon_BuddyBot_C = "Buddy Bot",
+    BP_EnemyBuddyBot_C = "Buddy Bot",
+}
+
+-- Class unlock spot pickups (asset list: Interactive/Reward/Class) that go once their spot's check is done.
+-- Test 35: the lost javelin was picked up again after its check and the class taken back again.
+N.CLASS_SPOT_PICKUP = {
+    BP_Interactive_UnlockClass_Sentinel_C = "Ranger",
+    BP_Interactive_UnlockClass_Magus_C = "Elementalist",
 }
 
 -- Special weapons that are swapped for a random weapon when picked up before Archipelago sent them, so

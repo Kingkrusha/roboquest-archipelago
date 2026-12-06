@@ -167,6 +167,18 @@ test("Buddy Bot picked up before he was received is swapped for another weapon, 
     logic:tick(3)
     check_eq(#game.swaps, 1, "only once")
     check(logic:item_pickup_unwanted("BP_Interactive_Weapon_BuddyBot_C"), "pickup goes after the check")
+    check(logic:item_pickup_unwanted("BP_EnemyBuddyBot_C"), "and his enemy form (test 35)")
+end)
+
+test("a class spot pickup goes once its check is done (test 35: the lost javelin came back)", function()
+    local logic = setup()
+    local watched = table.concat(logic:watched_pickup_classes(), ",")
+    check(watched:find("BP_Interactive_UnlockClass_Sentinel_C", 1, true), "the javelin is looked for")
+    check(watched:find("BP_EnemyBuddyBot_C", 1, true), "Buddy Bot's enemy form is looked for")
+    check(not logic:item_pickup_unwanted("BP_Interactive_UnlockClass_Sentinel_C"), "wanted before its check")
+    logic:check("Class Unlock Spot: Ranger")
+    check(logic:item_pickup_unwanted("BP_Interactive_UnlockClass_Sentinel_C"), "goes after its check")
+    check(not logic:item_pickup_unwanted("BP_Interactive_UnlockClass_Magus_C"), "the Elementalist spot stays")
 end)
 
 test("Buddy Bot is kept once he was received", function()
@@ -664,7 +676,7 @@ test("a received Data Log shows its popup without the log; its pickup unlocks it
     -- A log already unlocked shows no popup.
     game.stories.Slim_Ruins_01 = true
     receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" }, 2)
-    check(not game.story_noticed.Slim_Ruins_01, "no popup for a log already unlocked")
+    check(game.story_noticed.Slim_Ruins_01, "the popup shows for a log already unlocked too (test 35)")
     check_eq(#rqap.sent, 1, "still nothing sent for receiving")
 end)
 

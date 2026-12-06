@@ -616,8 +616,23 @@ end
 -- An item pickup in the level (Buddy Bot): true once its check is done, so it no longer spawns.
 function Logic:item_pickup_unwanted(class)
     local item = self.names.ITEM_PICKUP[class]
-    local location = item and self.ids.LOCATIONS[self.ids.GADGET_FIND[item] or self.ids.QUEST[item] or ""]
+    local spot = self.names.CLASS_SPOT_PICKUP and self.names.CLASS_SPOT_PICKUP[class]
+    local name = item and (self.ids.GADGET_FIND[item] or self.ids.QUEST[item]) or (spot and self.ids.CLASS_SPOT[spot])
+    local location = name and self.ids.LOCATIONS[name]
     return location ~= nil and self.rqap.is_checked(location)
+end
+
+-- The classes item_pickup_unwanted knows (each looked up by name: FindAllOf only finds an exact class).
+function Logic:watched_pickup_classes()
+    local classes = {}
+    for class in pairs(self.names.ITEM_PICKUP) do
+        classes[#classes + 1] = class
+    end
+    for class in pairs(self.names.CLASS_SPOT_PICKUP or {}) do
+        classes[#classes + 1] = class
+    end
+    table.sort(classes)
+    return classes
 end
 
 -- Received items -----------------------------------------------------------------------------------
@@ -1300,8 +1315,10 @@ function Logic:apply_data_log(name, row)
     self.received_logs[row] = true
     self.rqap.set("received_logs", self.received_logs)
     if game.is_story_unlocked(row) then
+        -- Test 35: the popup still shows (Historic Footsteps arrived after its pickup was found and showed nothing).
         self:log(name .. ": " .. row .. " is already unlocked")
-    elseif game.show_story_notice then
+    end
+    if game.show_story_notice then
         local ok, shown, why = pcall(function()
             return self:grant(function() return game.show_story_notice(row) end)
         end)

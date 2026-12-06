@@ -2156,6 +2156,27 @@ local function log_key_pickups()
             end
         end
     end
+    -- Test 35: FindAllOf("Interactive") found nothing (exact classes only), so Buddy Bot and the class spots
+    -- came back after their checks. Each class the logic watches is looked up by name.
+    local watched = logic_ref and logic_ref.watched_pickup_classes and logic_ref:watched_pickup_classes() or {}
+    for _, class in ipairs(watched) do
+        local ok, actors = pcall(FindAllOf, class)
+        if ok and type(actors) == "table" then
+            for _, actor in ipairs(actors) do
+                if valid(actor) then
+                    kinds[class] = (kinds[class] or 0) + 1
+                    if logic_ref:item_pickup_unwanted(class) then
+                        local id = tostring(address(actor))
+                        if Game.put_away(actor) and not key_seen[id] then
+                            key_seen[id] = true
+                            log(("Item pickup %s in %s put away: its check is done"):format(class,
+                                tostring(A.current_level())))
+                        end
+                    end
+                end
+            end
+        end
+    end
     local listed = {}
     for name, count in pairs(kinds) do
         listed[#listed + 1] = name .. " x" .. count
@@ -2564,6 +2585,15 @@ end
 -- the unlock text. UNCONFIRMED that this shows the popup and unlocks nothing; the result is logged.
 function A.show_story_notice(row)
     restore_delegate("story")
+    if A.at_basecamp() then
+        -- Test 35: the basecamp copies listen to the delegate by themselves, and each showed the popup
+        -- (two "+3 wrenches"). Only the unlock text copy is called there.
+        local host = camp_hosts.unlock or camp_host("unlock")
+        if host and valid(host) and pcall(function() host:OnUnlockedStory(FName(row)) end) then
+            return true
+        end
+        return false, "no basecamp unlock widget"
+    end
     local called, listeners = 0, 0
     local ok, delegate = pcall(function() return player_controller().DelegateOnUnlockStory end)
     local bindings = ok and delegate ~= nil and read_bindings(delegate) or nil
@@ -2685,7 +2715,6 @@ function A.splash_ready(kind)
             return true
         end
         if A.at_basecamp() then
-            camp_host("story") -- the data log reader, if it listens by itself
             if camp_host("unlock") then
                 return true -- unlock_story calls it directly
             end

@@ -563,6 +563,10 @@ test("a received data log calls the story popup listeners on screen with its row
     off_screen.OnUnlockedStory = function() calls[#calls + 1] = "off screen" end
     local story = fake_delegate({ { text, "OnUnlockedStory" }, { off_screen, "OnUnlockedStory" } })
     local Game = load_game({ class = fake_delegate({}), story = story })
+    Game.adapter.at_basecamp = function() return true end
+    local at_camp = Game.adapter.show_story_notice("Scientist_Oasis_01")
+    check(not at_camp and #calls == 0, "at the basecamp only the unlock text copy, not every listener (test 35: two popups)")
+    Game.adapter.at_basecamp = function() return false end
     local ok = Game.adapter.show_story_notice("Scientist_Oasis_01")
     check(ok, "shown")
     check_eq(#calls, 1, "one call")
