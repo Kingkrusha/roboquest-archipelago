@@ -2197,8 +2197,35 @@ local function look_at_splashes()
     end
 end
 
+-- Extra weapon card progress waiting for the game's own increase to be over (see the
+-- OnIncreaseCompendiumWeaponCompletion hook): row -> amount.
+local weapon_progress = { pending = {}, adding = false, calls = 0 }
+function Game.add_weapon_progress()
+    if not next(weapon_progress.pending) then
+        return
+    end
+    local pending = weapon_progress.pending
+    weapon_progress.pending = {}
+    for row, extra in pairs(pending) do
+        weapon_progress.calls = weapon_progress.calls + 1
+        local ok, err = true, nil
+        if card_owned(row, 0) == true then
+            err = "skipped, the card is owned"
+        else
+            weapon_progress.adding = true
+            ok, err = pcall(function() game_instance():IncreaseCompendiumWeaponCompletion(FName(row), extra) end)
+            weapon_progress.adding = false
+        end
+        if weapon_progress.calls <= 3 or not ok then
+            log(("Weapon card progress for %s: %s"):format(row, ok and not err and ("added " .. extra .. " more")
+                or tostring(err)))
+        end
+    end
+end
+
 -- Shows and expires on-screen messages. Call from the game thread.
 function Game.update_overlay()
+    Game.add_weapon_progress()
     Overlay.update(clock(), game_instance())
     watch_splash()
     refresh_swapped_weapon()
@@ -2746,26 +2773,21 @@ function Game.install(logic, now)
     -- Test 32/33: weapon cards came no faster at 2000%. The table's multiplier is 1 for every weapon, and
     -- the game calls IncreaseCompendiumWeaponCompletion natively (a hook on it never fired in test 33). The
     -- weapon widget hears of each increase through a delegate (a ProcessEvent call a hook sees), so the
-    -- mod adds the rest of the multiplier there: at 2000% each kill counts 19 times more.
-    -- UNCONFIRMED that the widget hears every kill; the first calls are logged.
-    local completion_calls, adding = 0, false
+    -- mod adds the rest of the multiplier: at 2000% each kill counts 19 times more.
+    -- Test 35: adding it inside the delegate call completed the card there, and the game's own call then
+    -- completed it again: two card notifications. So the extra is added a moment later (Game.add_weapon_progress,
+    -- next tick), once the game's call is over, and not at all for a card the player has by then.
     add_hook(MODULE .. "CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion", function(_, name)
-        if adding then
+        if weapon_progress.adding then
             return -- the mod's own extra increase coming back
         end
         local percent = logic.weapon_card_percent and logic:weapon_card_percent() or 100
         local extra = math.floor((percent - 100) / 100 + 0.5)
         local row = to_text(param(name))
-        completion_calls = completion_calls + 1
         if extra < 1 or not row or row == "" or row == "None" then
             return
         end
-        adding = true
-        local ok, err = pcall(function() game_instance():IncreaseCompendiumWeaponCompletion(FName(row), extra) end)
-        adding = false
-        if completion_calls <= 3 or not ok then
-            log(("Weapon card progress for %s: %s"):format(row, ok and ("added " .. extra .. " more") or tostring(err)))
-        end
+        weapon_progress.pending[row] = (weapon_progress.pending[row] or 0) + extra
     end)
     -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget
     -- listens to DelegateOnUpgradeCompendiumEntry, and a dynamic delegate calls its listeners through

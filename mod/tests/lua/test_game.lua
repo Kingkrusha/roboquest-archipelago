@@ -653,7 +653,7 @@ test("a taken-back key's entry leaves the run's key display; other keys stay (te
     check(not Game.adapter.refresh_collectables({ "TechRoomKey" }), "nothing for a key not on display")
 end)
 
-test("each weapon card increase the widget hears gets the rest of the multiplier, once (test 33)", function()
+test("each weapon card increase the widget hears gets the rest of the multiplier once, after the game's call (tests 33, 35)", function()
     local Game, hooks = load_game({ class = fake_delegate({}) }, { weapon_card_percent = function() return 2000 end })
     local hook = hooks["/Script/RoboQuest.CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion"]
     check(hook ~= nil, "hooked")
@@ -672,7 +672,13 @@ test("each weapon card increase the widget hears gets the rest of the multiplier
         end
     end)(FindFirstOf)
     hook.pre({}, { get = function() return "LongBow" end })
-    check_eq(#calls, 1, "one extra increase, not a loop")
+    check_eq(#calls, 0, "nothing inside the game's own call (test 35: the card was completed twice)")
+    Game.add_weapon_progress()
+    check_eq(#calls, 1, "one extra increase a moment later, not a loop")
     check_eq(calls[1][1], "LongBow", "for that weapon")
     check_eq(calls[1][2], 19, "19 more at 2000%")
+    function gi:IsCompendiumEntryUpgraded() return true end
+    hook.pre({}, { get = function() return "LongBow" end })
+    Game.add_weapon_progress()
+    check_eq(#calls, 1, "nothing more once the card is owned")
 end)
