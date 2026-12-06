@@ -44,7 +44,11 @@ With Data Log Filler and Data Log Checks both on (the default), all 51 data logs
 item and every log pickup is a check. A received log shows the game's data log popup, and the log joins your
 compendium when you pick up its pickup (the game never places the pickup of a log you already have). Papy Pawn
 counts the logs you have picked up (5 for his first reward, 35 for the Metal Detector). With either option off,
-the data logs stay vanilla and are not checks. Compendium cards are never items.
+the data logs stay vanilla and are not checks.
+
+With Card Filler on (off by default), compendium cards are filler items too, each named card at most once and never
+a boss's card. A received card shows the game's card notification but only joins your compendium once you find or
+earn it yourself, since the game only drops cards you don't have; received items never send checks.
 
 ## What are the checks?
 
