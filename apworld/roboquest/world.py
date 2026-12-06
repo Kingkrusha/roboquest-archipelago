@@ -28,6 +28,10 @@ class RoboquestWorld(World):
     origin_region_name = data.BASECAMP
 
     def generate_early(self) -> None:
+        # Which stage's crystal the game gets for the first, second, ... Power Crystal received (the colors
+        # come in this order; with the fixed order the blue one always came first).
+        self.power_crystal_order = list(data.POWER_CRYSTAL_STAGES)
+        self.random.shuffle(self.power_crystal_order)
         if self.options.early_basecamp_unlocks:
             # Archipelago's standard early items: placed in the first spheres, in any world.
             early = self.multiworld.early_items[self.player]
@@ -92,6 +96,7 @@ class RoboquestWorld(World):
         slot_data["data_log_checks"] = int(locations.data_logs_randomized(self))
         # Whether cards are items (seeds before test 36 lack it: Card Filler alone says so).
         slot_data["card_items"] = int(bool(self.options.card_filler))
+        slot_data["power_crystal_order"] = list(self.power_crystal_order)
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

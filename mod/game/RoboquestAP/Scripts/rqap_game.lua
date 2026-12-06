@@ -997,6 +997,8 @@ local broadcast_splash -- defined with the delegate code below
 local show_class_screen -- defined with the delegate code below
 local splash_handler_calls -- defined with the splash control below
 local camp_host -- defined with the basecamp popups below
+local play_unlock_sound -- defined with the pickup sounds below
+local place_camp_unlock -- defined with the basecamp popups below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now. The
@@ -1084,6 +1086,7 @@ local splash = {
     end_next = nil,     -- what the splash that HideMe just started from the queue is, when it is unwanted
     waiting_since = nil,
     next_watch = 0,
+    sounds_after = {}, -- queued crystal splashes: { left = splashes ahead of it, since, what }
 }
 
 -- Lua sees a new wrapper for each lookup of the same object, so objects are told apart by address.
@@ -1327,6 +1330,15 @@ local function after_splash_call(widget, call)
         splash.queue[#splash.queue] = call.unwanted
         log(("Splash for %s queued (%d waiting)%s"):format(what, queued,
             call.unwanted and ", it is ended as soon as it starts" or ""))
+        if call.kind == "crystal" and not call.unwanted then
+            -- It starts once the splashes ahead of it have left the queue (watch_splash).
+            local started = math.max(0, (splash.sound_queue or call.queued) - call.queued)
+            for _, sound in ipairs(splash.sounds_after) do
+                sound.left = sound.left - started -- splashes that started since the last tick
+            end
+            splash.sounds_after[#splash.sounds_after + 1] = { left = queued, since = clock(), what = what }
+            splash.sound_queue = queued
+        end
         return
     end
     sync_queue(queued)
@@ -1346,6 +1358,9 @@ local function after_splash_call(widget, call)
         end_splash(widget, what)
     else
         log("Splash for " .. what .. " shown")
+        if call.kind == "crystal" then
+            play_unlock_sound(what)
+        end
     end
 end
 
@@ -1379,6 +1394,21 @@ local function watch_splash()
     end
     if not widget then
         return
+    end
+    if #splash.sounds_after > 0 then
+        local queued = queue_length(widget) or 0
+        local started = math.max(0, (splash.sound_queue or queued) - queued)
+        splash.sound_queue = queued
+        local kept = {}
+        for _, sound in ipairs(splash.sounds_after) do
+            sound.left = sound.left - started
+            if sound.left <= 0 then
+                play_unlock_sound(sound.what)
+            elseif clock() - sound.since <= 60 then
+                kept[#kept + 1] = sound
+            end
+        end
+        splash.sounds_after = kept
     end
     if splash.end_next then
         local what = splash.end_next
@@ -2597,6 +2627,23 @@ local function play_pickup_sound(row)
     return false
 end
 
+-- Dominic (test 36): the power crystal splash came without a sound and should sound like a class unlock. The
+-- unlock widget's sounds by layout (read from WGT_UnlockText's defaults): the class layout plays
+-- SC_Feedback_BlueprintUnlock; the crystal layout's own sound (SC_Feedback_CrystalClaimed) was never heard.
+A.CLASS_UNLOCK_SOUND = "/Game/Audio/Sound/Interface/Feedback/SC_Feedback_BlueprintUnlock.SC_Feedback_BlueprintUnlock"
+
+play_unlock_sound = function(what)
+    local sound = pickup_sound(A.CLASS_UNLOCK_SOUND)
+    if not sound then
+        log_once("sound:unlock:missing", "Unlock sound: " .. A.CLASS_UNLOCK_SOUND .. " is not available")
+        return false
+    end
+    local ok, err = pcall(play_sound, sound)
+    log(("Played the class unlock sound with the splash for %s%s"):format(tostring(what),
+        ok and "" or (": failed, " .. tostring(err))))
+    return ok
+end
+
 -- Connects the game's events to the logic. now() returns seconds.
 
 local function card_bindings()
@@ -2706,6 +2753,38 @@ local function find_class(path)
     return nil
 end
 
+-- Test 36 (Dominic): the basecamp copy of the unlock text was spread across the top of the screen. In the
+-- game's HUD (HUD_Main, read from the paks) it sits in an overlay slot centered horizontally and filling the
+-- height, so it is only as wide as its content, and the HUD moves it 396 down. On the screen the copy
+-- stretched to the full width. It gets the same place: centered, full height, its own width (which changes
+-- with what it shows, so it is set again every tick while the copy is up).
+local CAMP_UNLOCK_OFFSET_Y = 396
+local camp_unlock_width = {} -- widget address -> width last set
+
+place_camp_unlock = function(widget, first)
+    local ok_size, size = pcall(function() return widget:GetDesiredSize() end)
+    local width = ok_size and size and tonumber(size.X) or 0
+    local key = address(widget)
+    if not first and camp_unlock_width[key] == width then
+        return
+    end
+    camp_unlock_width[key] = width
+    local ok, err = pcall(function()
+        -- Each of these resets the anchors, so they go first.
+        widget:SetPositionInViewport({ X = 0, Y = 0 }, false)
+        widget:SetDesiredSizeInViewport({ X = width, Y = 0 })
+        widget:SetAnchorsInViewport({ Minimum = { X = 0.5, Y = 0 }, Maximum = { X = 0.5, Y = 1 } })
+        widget:SetAlignmentInViewport({ X = 0.5, Y = 0 })
+        if first then
+            widget:SetRenderTranslation({ X = 0, Y = CAMP_UNLOCK_OFFSET_Y })
+        end
+    end)
+    if first or not ok then
+        log(("Basecamp popups: unlock widget placed like the HUD's (centered, width %.0f)%s"):format(width,
+            ok and "" or (": failed, " .. tostring(err))))
+    end
+end
+
 camp_host = function(key)
     local widget = camp_hosts[key]
     if valid(widget) and in_view(widget) then
@@ -2735,6 +2814,9 @@ camp_host = function(key)
     end
     camp_hosts[key] = created
     camp_host_born[key] = clock()
+    if key == "unlock" then
+        place_camp_unlock(created, true)
+    end
     local bindings = card_bindings()
     log(("Basecamp popups: created the %s widget (%s); card listeners now: %s"):format(key,
         widget_class_name(created), bindings and describe(bindings) or "?"))
@@ -2744,6 +2826,10 @@ end
 -- Takes away the basecamp copies that have been up for a while.
 function A.expire_camp_popups()
     local now = clock()
+    local unlock = camp_hosts.unlock
+    if unlock and valid(unlock) then
+        place_camp_unlock(unlock, false)
+    end
     for key, widget in pairs(camp_hosts) do
         if now - (camp_host_born[key] or now) >= A.CAMP_POPUP_SECONDS then
             if valid(widget) then

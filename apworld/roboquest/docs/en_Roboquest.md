@@ -11,7 +11,8 @@ Permanent unlocks are shuffled into the multiworld: the six Power Crystals, gadg
 Jetpack), the keys and doors that open locked stages (in Act 3 the Art Gallery, Stadium and Cinema Tickets),
 class unlocks, Basecamp upgrades, the Collector and Burger Bill, the special weapons Buddy Bot, the Shovel and
 Captain Mc Slice, and the quest items Swim Trunks (Johnny), Randy's Nose (Randy) and the Brush (Leonardo). An NPC's
-quest needs its quest item. Stages that are open in the base game stay open.
+quest needs its quest item. Stages that are open in the base game stay open. The Power Crystals arrive in a different
+color order in each seed.
 
 ## Early and late game logic
 

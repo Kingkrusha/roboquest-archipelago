@@ -49,6 +49,13 @@ class TestDefaultFiller(RoboquestTestBase):
         self.assertGreaterEqual(len(data.DATA_LOG_CHECK_ROWS) - len(data.DATA_LOG_REQUIRES), 35)
 
 
+class TestPowerCrystalOrder(RoboquestTestBase):
+    def test_order_is_a_shuffle_of_the_six_stages(self) -> None:
+        order = self.world.fill_slot_data()["power_crystal_order"]
+        self.assertEqual(sorted(order), sorted(data.POWER_CRYSTAL_STAGES))
+        self.assertEqual(order, self.world.fill_slot_data()["power_crystal_order"], "the same every time it is asked")
+
+
 class TestNoDataLogFiller(RoboquestTestBase):
     options = {"data_log_filler": False}
 

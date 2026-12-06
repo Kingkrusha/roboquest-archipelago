@@ -675,7 +675,7 @@ test("a received Data Log shows its popup without the log; its pickup unlocks it
     check_eq(logic:on_splash("story", "None"), "hide", "the row None is still hidden")
     -- A log already unlocked shows no popup.
     game.stories.Slim_Ruins_01 = true
-    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" }, 2)
+    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" }, 10)
     check(game.story_noticed.Slim_Ruins_01, "the popup shows for a log already unlocked too (test 35)")
     check_eq(#rqap.sent, 1, "still nothing sent for receiving")
 end)
@@ -795,6 +795,45 @@ test("a class the game unlocks on its own is a check and is taken back", functio
     check_eq(#rqap.sent, 1, "one check")
 end)
 
+test("the seed's power crystal order decides which crystal comes first (Dominic, test 36)", function()
+    local order = { "Water Corrupted", "Ruins Corrupted", "Oasis Corrupted", "Fields Corrupted",
+        "Electrical Corrupted", "Quarry Corrupted" }
+    local logic, rqap, game = setup({ required_power_crystals = 6, power_crystal_order = order })
+    receive(logic, rqap, { "Power Crystal" })
+    check(game.crystals[logic.level_row_by_stage["Water Corrupted"]], "the first in the seed's order")
+    check(not game.crystals[logic.level_row_by_stage[ids.POWER_CRYSTAL_STAGES[1]]], "not the blue one")
+    receive(logic, rqap, { "Power Crystal", "Power Crystal" })
+    check(game.crystals[logic.level_row_by_stage["Ruins Corrupted"]], "then the second")
+    check_eq(logic:on_splash("crystal", logic.level_row_by_stage["Oasis Corrupted"]), "hide", "the third isn't held yet")
+    -- An order that doesn't name the six stages once each is ignored.
+    local bad = setup({ power_crystal_order = { "Water Corrupted", "Water Corrupted", "Oasis Corrupted",
+        "Fields Corrupted", "Electrical Corrupted", "Quarry Corrupted" } })
+    check_eq(bad:crystal_stages(), ids.POWER_CRYSTAL_STAGES, "duplicates: the fixed order")
+    check_eq(setup():crystal_stages(), ids.POWER_CRYSTAL_STAGES, "older seeds: the fixed order")
+end)
+
+test("a received card or log waits a moment after the game's own notification (test 36)", function()
+    local logic, rqap, game = setup({ card_checks = 1, card_filler = 1, data_log_checks = 1 })
+    logic:on_stage_start(false)
+    logic:on_weapon_card("Foil") -- earned by kills: the game shows its notification
+    receive(logic, rqap, { "Scout Pawn Card" }, 1)
+    check(not (game.noticed or {}).GunPawn, "not on top of the earned card's notification")
+    logic:tick(3)
+    check(not (game.noticed or {}).GunPawn, "still waiting")
+    logic:tick(7)
+    check((game.noticed or {}).GunPawn, "shown once the gap is over")
+    -- A log pickup's popup, then the log its check gave.
+    logic:on_story("Slim_Ruins_01")
+    receive(logic, rqap, { "Scout Pawn Card", "Data Log: The Punisher" }, 8)
+    check(not game.story_noticed.Superbot_Canyon_01, "not right after the pickup's popup")
+    logic:tick(15)
+    check(game.story_noticed.Superbot_Canyon_01, "shown after the gap")
+    -- At the basecamp nothing waits (the game shows nothing of its own there).
+    game.running = false
+    logic.card_heard_at = 20
+    check(not logic:notice_waits(logic.card_heard_at, "x"), "no wait outside a run")
+end)
+
 test("crystals the game adds on its own are taken back unless received", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Power Crystal" })
@@ -891,8 +930,10 @@ test("splashes for things the mod takes back are hidden", function()
     local logic, rqap = setup()
     receive(logic, rqap, { "Class: Engineer" })
     check_eq(logic:on_splash("class", "Sentinel"), "hide", "class not received")
-    check_eq(logic:on_splash("class", "Engineer"), nil, "class received")
-    check_eq(logic:on_splash("class", "Guardian"), nil, "starting class")
+    -- Test 36: Ranger's lost javelin showed the class splash with Ranger owned. Classes only come from Archipelago,
+    -- and the mod shows their splash itself while granting.
+    check_eq(logic:on_splash("class", "Engineer"), "hide", "class received: its spot's pickup is only a check")
+    check_eq(logic:on_splash("class", "Guardian"), "hide", "starting class")
     check_eq(logic:on_splash("reward", names.PERMANENT_REWARD.RoadKey), "hide", "key not received")
     check_eq(logic:on_splash("artefact", "Grapple"), "hide", "gadget not received")
     check_eq(logic:on_splash("crystal", "Oasis_Corrupt"), "hide", "crystal not received")
@@ -1009,7 +1050,7 @@ end)
 test("card checks are not sent while they are off", function()
     local logic, rqap, game = setup({ card_filler = 1 })
     logic:on_card("LongBow", names.COMPENDIUM.Weapons)
-    receive(logic, rqap, { "Scout Pawn Card" })
+    receive(logic, rqap, { "Scout Pawn Card" }, 10)
     check(game.noticed.GunPawn, "the received card is announced")
     check_eq(#rqap.sent, 0, "not sent")
 end)

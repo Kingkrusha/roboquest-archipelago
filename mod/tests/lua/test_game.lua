@@ -119,6 +119,9 @@ function fake_text_widget(hooks)
     function w:OnUnlockedClass(row)
         through("OnUnlockedClass", function(r) display(type(r) == "table" and r:get() or r) end, row)
     end
+    function w:OnUnlockedCrystal(row)
+        through("OnUnlockedCrystal", function(r) display(type(r) == "table" and r:get() or r) end, row)
+    end
     return w
 end
 
@@ -294,6 +297,79 @@ test("an unwanted splash queued behind a wanted one is ended once it starts, the
     check_eq(widget.shown[3], "Engineer", "Engineer started")
     Game.update_overlay()
     check_eq(#widget.ended, 2, "Engineer plays on")
+end)
+
+test("a received crystal's splash plays the class unlock sound when it starts (Dominic, test 36)", function()
+    local played = {}
+    local sound = object({ name = "BlueprintUnlock" })
+    local statics = object({})
+    function statics:PlaySound2D(_, s) played[#played + 1] = s end
+    local Game, hooks = load_game({ class = fake_delegate({}) }, { on_splash = function() return nil end })
+    _G.StaticFindObject = function(path)
+        if path:find("SC_Feedback_BlueprintUnlock", 1, true) then
+            return sound
+        end
+        return statics
+    end
+    local widget = fake_text_widget(hooks)
+    widget:OnUnlockedCrystal(row_param("Oasis_Corrupt"))
+    check_eq(#played, 1, "played with the splash")
+    check_eq(played[1], sound, "the class unlock sound")
+    widget:OnUnlockedClass(row_param("Recon"))
+    widget:OnUnlockedCrystal(row_param("Quarry_Corrupt"))
+    check_eq(#widget.queue, 2, "two waiting")
+    Game.update_overlay()
+    check_eq(#played, 1, "the queued crystal hasn't started")
+    widget:finish() -- the first crystal ends, Recon starts
+    Game.update_overlay()
+    check_eq(#played, 1, "not with the class splash (it has its own)")
+    widget:finish() -- Recon ends, the second crystal starts
+    Game.update_overlay()
+    check_eq(#played, 2, "played when the queued crystal starts")
+    widget:OnUnlockedClass(row_param("Engineer"))
+    Game.update_overlay()
+    check_eq(#played, 2, "nothing for a class splash")
+end)
+
+test("the basecamp unlock text copy is centered and as wide as its content, like in the HUD (test 36)", function()
+    local created
+    local class = object({})
+    local library = object({})
+    function library:Create()
+        created = object({ size = { X = 0, Y = 0 } })
+        function created:AddToViewport() self.in_viewport = true end
+        function created:IsInViewport() return self.in_viewport == true end
+        function created:IsVisible() return true end
+        function created:GetDesiredSize() return self.size end
+        function created:SetPositionInViewport(p) self.position = p; self.anchors = "reset" end
+        function created:SetDesiredSizeInViewport(size) self.viewport_size = size; self.anchors = "reset" end
+        function created:SetAnchorsInViewport(a) self.anchors = a end
+        function created:SetAlignmentInViewport(a) self.alignment = a end
+        function created:SetRenderTranslation(t) self.translation = t end
+        function created:OnUnlockedStory(row) self.story = row end
+        return created
+    end
+    local Game = load_game({ class = fake_delegate({}), story = fake_delegate({}) })
+    _G.StaticFindObject = function(path)
+        if path:find("WidgetBlueprintLibrary", 1, true) then
+            return library
+        elseif path:find("WGT_UnlockText", 1, true) then
+            return class
+        end
+        return nil
+    end
+    Game.adapter.at_basecamp = function() return true end
+    check(Game.adapter.show_story_notice("Scientist_Oasis_01"), "shown at the basecamp")
+    check(created, "the copy was made")
+    check_eq(created.anchors.Minimum.X, 0.5, "anchored at the middle")
+    check_eq(created.anchors.Maximum.X, 0.5, "not stretched across")
+    check_eq(created.anchors.Minimum.Y .. "-" .. created.anchors.Maximum.Y, "0-1", "the full height, as in the HUD's overlay")
+    check_eq(created.alignment.X, 0.5, "centered on its anchor")
+    check_eq(created.translation.Y, 396, "moved down as in the HUD")
+    created.size = { X = 830, Y = 300 } -- the popup is showing: its content has a width now
+    Game.adapter.expire_camp_popups()
+    check_eq(created.viewport_size.X, 830, "its own width")
+    check_eq(created.anchors.Maximum.Y, 1, "the anchors set again after the size")
 end)
 
 test("a skipped unwanted call does not end the splash already on screen", function()

@@ -36,6 +36,10 @@ Logic.FILLER_GIVE_UP_TRIES = 120
 -- Filler that couldn't be given at once is retried in a stage every few seconds; after this many tries it
 -- is dropped (a card becomes Wrenches: the game lists no missing Enemy Card until enemies are met).
 Logic.PENDING_RETRY_SECONDS = 5
+-- Test 36 (Dominic: "double notifications"): a card check's item was often a card whose notification came in the
+-- same second as the earned card's, and a log pickup's check gave a log whose popup followed the pickup's. A
+-- received card or log waits this long after the game's own card notification or log popup (retried on its own).
+Logic.NOTICE_GAP_SECONDS = 6
 Logic.PENDING_GIVE_UP_TRIES = 120
 -- Dominic (test 27): traps fire at once, also while a data log popup is open, and a trap received at
 -- the basecamp is ignored. A trap can't be applied while a stage is loading, so it waits for the stage.
@@ -689,6 +693,28 @@ function Logic:crystal_count()
     return self.counts[self.ids.POWER_CRYSTAL] or 0
 end
 
+-- The stages whose crystals stand for the Power Crystals received, in the order they are given. Dominic (test 36):
+-- the blue crystal always came first, so the seed shuffles the order (slot power_crystal_order); older seeds
+-- and a list that doesn't name the six stages keep the fixed order.
+function Logic:crystal_stages()
+    local order = self.slot_data and self.slot_data.power_crystal_order
+    local fixed = self.ids.POWER_CRYSTAL_STAGES
+    if type(order) ~= "table" or #order ~= #fixed then
+        return fixed
+    end
+    local known, seen = {}, {}
+    for _, stage in ipairs(fixed) do
+        known[stage] = true
+    end
+    for _, stage in ipairs(order) do
+        if not known[stage] or seen[stage] then
+            return fixed
+        end
+        seen[stage] = true
+    end
+    return order
+end
+
 function Logic:required_crystals()
     return self:option("required_power_crystals", self.ids.POWER_CRYSTAL_COUNT)
 end
@@ -801,7 +827,9 @@ function Logic:on_splash(kind, value)
     end
     local hide = false
     if kind == "class" then
-        hide = not self:class_allowed(value)
+        -- Classes only come from Archipelago, and the mod shows their splash while granting. A class spot's
+        -- pickup is a check (test 36: Ranger's lost javelin showed the class splash with Ranger owned).
+        hide = true
     elseif kind == "artefact" then
         local gadget = self.names.ARTEFACT[value]
         hide = gadget ~= nil and not self:owns(gadget)
@@ -888,8 +916,9 @@ function Logic:sync_grants()
         self:check(self.ids.CLASS_SPOT[start_class])
     end
 
-    for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
-        local level = self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]
+    local crystal_stages = self:crystal_stages()
+    for i = 1, math.min(self:crystal_count(), #crystal_stages) do
+        local level = self.level_row_by_stage[crystal_stages[i]]
         self:grant_once("crystal:" .. i, function()
             return game.add_crystal(level, true)
         end, { "crystal", level }, function() return self:in_save("crystals", level) end)
@@ -1318,11 +1347,27 @@ function Logic:apply_filler(name)
     return true
 end
 
+-- Whether a received card's notification or log's popup should wait (NOTICE_GAP_SECONDS after the game's own).
+function Logic:notice_waits(heard_at, name)
+    if not heard_at or not self.game.in_run() then
+        return false
+    end
+    local left = heard_at + Logic.NOTICE_GAP_SECONDS - (self.now or 0)
+    if left <= 0 then
+        return false
+    end
+    self:log(("%s waits %.1f s: the game showed its own notification a moment ago"):format(name, left))
+    return true
+end
+
 -- A "Data Log: <title>" item shows the game's data log popup, but the log is not unlocked: the game never
 -- places the pickup of an unlocked log (The Oracle, test 33), and the pickup is the check. The log joins the
 -- compendium when its pickup is found, which also pays its 3 wrenches (Dominic, test 34: logs stay items).
 function Logic:apply_data_log(name, row)
     local game = self.game
+    if self:notice_waits(self.story_heard_at, name) then
+        return false
+    end
     self.received_logs[row] = true
     self.rqap.set("received_logs", self.received_logs)
     if game.is_story_unlocked(row) then
@@ -1463,6 +1508,9 @@ function Logic:on_weapon_card(row, source)
         return -- the notification of a received card, not a card earned (test 32)
     end
     self:log(("Weapon card earned: %s (%s)"):format(row, source or "weapon widget"))
+    if source == nil then
+        self.card_heard_at = self.now -- the game shows its notification (the save scan's source shows none)
+    end
     self:record_card(row, self.names.COMPENDIUM.Weapons)
 end
 
@@ -1576,12 +1624,13 @@ function Logic:process_crystal(level_row)
     end
 end
 
--- The game's crystals stand for the Power Crystals received: the first N stages' crystals for N
--- received, so the game's own count matches.
+-- The game's crystals stand for the Power Crystals received: the first N stages' crystals (in the seed's
+-- order) for N received, so the game's own count matches.
 function Logic:granted_crystal_rows()
     local rows = {}
-    for i = 1, math.min(self:crystal_count(), #self.ids.POWER_CRYSTAL_STAGES) do
-        rows[self.level_row_by_stage[self.ids.POWER_CRYSTAL_STAGES[i]]] = true
+    local crystal_stages = self:crystal_stages()
+    for i = 1, math.min(self:crystal_count(), #crystal_stages) do
+        rows[self.level_row_by_stage[crystal_stages[i]]] = true
     end
     return rows
 end
@@ -1604,6 +1653,7 @@ function Logic:on_story(row)
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
     end
+    self.story_heard_at = self.now
     self:check(self.ids.DATA_LOG[row])
     return nil
 end
@@ -1833,6 +1883,7 @@ function Logic:on_card(card, category)
     if is_card and self:option("card_checks", 0) ~= 0 and self:cards_are_items() then
         return "hide"
     end
+    self.card_heard_at = self.now
     return "show"
 end
 
@@ -1866,6 +1917,9 @@ end
 function Logic:apply_card(name, card)
     local game = self.game
     local owned = game.card_owned and game.card_owned(card.row, card.category)
+    if not owned and self:notice_waits(self.card_heard_at, name) then
+        return false
+    end
     self:note_received_card(card.row, card.category)
     if owned then
         self:log(name .. ": " .. card.row .. " is already in the compendium")
