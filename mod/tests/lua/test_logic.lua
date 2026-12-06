@@ -181,6 +181,26 @@ test("a class spot pickup goes once its check is done (test 35: the lost javelin
     check(not logic:item_pickup_unwanted("BP_Interactive_UnlockClass_Magus_C"), "the Elementalist spot stays")
 end)
 
+test("Buddy Bot's reward left in the save by a closed game is taken back at the basecamp (test 37)", function()
+    -- The game was closed during the run that picked him up, so the next session finds his reward in the save
+    -- as if it had always been there.
+    local logic, rqap, game = setup(nil, function(g) g.running = false; g.rewards[R.KeyBot] = true end)
+    logic.settle_ticks = 4
+    logic:tick(1)
+    check(game.rewards[R.KeyBot], "not before the basecamp has settled")
+    logic:tick(2)
+    logic:tick(3)
+    logic:tick(4)
+    check(not game.rewards[R.KeyBot], "taken back")
+    -- Received: kept.
+    local kept, kept_rqap, kept_game = setup(nil, function(g) g.running = false end)
+    receive(kept, kept_rqap, { "Buddy Bot" }, 1)
+    kept.settle_ticks = 0
+    kept:tick(2)
+    kept:tick(3)
+    check(kept_game.rewards[R.KeyBot], "kept once received")
+end)
+
 test("Buddy Bot is kept once he was received", function()
     local logic, rqap, game = setup()
     receive(logic, rqap, { "Buddy Bot" })
@@ -667,11 +687,11 @@ test("a received Data Log shows its popup without the log; its pickup unlocks it
     check_eq(#rqap.sent, 0, "receiving a log is not a check")
     check(logic.received_logs[row], "remembered")
     check(not logic:story_pickup_wanted_back(row), "nothing to bring back")
-    check_eq(logic:on_story(row), nil, "the pickup's unlock goes ahead")
+    check_eq(logic:on_story(row), "quiet", "the pickup's unlock goes ahead, without its popup (test 37)")
     game.stories[row] = true
     logic:tick(1)
     check(sent_names(rqap)["Data Log: The Punisher"], "the pickup is the check")
-    check_eq(logic:on_splash("story", row), nil, "its splash shows")
+    check_eq(logic:on_splash("story", row), "hide", "the game's own popup is hidden (test 37)")
     check_eq(logic:on_splash("story", "None"), "hide", "the row None is still hidden")
     -- A log already unlocked shows no popup.
     game.stories.Slim_Ruins_01 = true
@@ -686,10 +706,13 @@ test("a data log pickup unlocks its log as in the game and sends its check (test
     game.running = true
     logic:on_stage_start(false)
     game.stories["Slim_Ruins_01"] = true
-    check_eq(logic:on_story("Slim_Ruins_01"), nil, "the game's unlock goes ahead")
+    check_eq(logic:on_story("Slim_Ruins_01"), "quiet", "the game's unlock goes ahead, without its popup")
     logic:tick(0)
     check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is a check")
-    check_eq(logic:on_splash("story", "Slim_Ruins_01"), nil, "its splash shows")
+    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its popup is hidden: the log is an item (test 37)")
+    local vanilla = setup({ data_log_checks = 0 })
+    check_eq(vanilla:on_story("Slim_Ruins_01"), nil, "logs not randomized: the game's popup stays")
+    check_eq(vanilla:on_splash("story", "Slim_Ruins_01"), nil, "and shows")
     check(not logic:story_pickup_wanted_back("Slim_Ruins_01"), "nothing brought back")
     game.running = false
     logic:tick(1)
@@ -822,12 +845,10 @@ test("a received card or log waits a moment after the game's own notification (t
     check(not (game.noticed or {}).GunPawn, "still waiting")
     logic:tick(7)
     check((game.noticed or {}).GunPawn, "shown once the gap is over")
-    -- A log pickup's popup, then the log its check gave.
-    logic:on_story("Slim_Ruins_01")
+    -- A log pickup shows no popup while logs are items (test 37), so the log its check gave doesn't wait.
+    check_eq(logic:on_story("Slim_Ruins_01"), "quiet", "the pickup's popup is hidden")
     receive(logic, rqap, { "Scout Pawn Card", "Data Log: The Punisher" }, 8)
-    check(not game.story_noticed.Superbot_Canyon_01, "not right after the pickup's popup")
-    logic:tick(15)
-    check(game.story_noticed.Superbot_Canyon_01, "shown after the gap")
+    check(game.story_noticed.Superbot_Canyon_01, "the received log's popup at once")
     -- At the basecamp nothing waits (the game shows nothing of its own there).
     game.running = false
     logic.card_heard_at = 20
@@ -1113,11 +1134,31 @@ test("many new weapon cards at once are a new baseline, not checks", function()
     check(sent_names(rqap)["Hornet Bow Card"], "a card after that counts")
 end)
 
-test("a boss's card is the boss check of the stage it drops in", function()
+test("a boss's card is the boss check of the stage it drops in (seeds before test 38)", function()
     local logic, rqap, game = setup()
     game.level = "Mines"
     logic:on_card("Mole", names.COMPENDIUM.Enemies)
     check(sent_names(rqap)["Defeat the Quarry Boss"], "boss check")
+end)
+
+test("boss checks are one per boss, sent when its card turns up (Dominic, test 37)", function()
+    local logic, rqap, game = setup({ boss_by_card = 1 })
+    logic:scan() -- the profile's baseline
+    game.level = "Oasis"
+    logic:on_boss_killed("Oasis")
+    logic:tick(1)
+    check(not sent_names(rqap)["Defeat the Oasis Boss"], "no check for the stage")
+    game.cards.Tower = true -- the card the boss drops, found by the save scan
+    logic:scan()
+    check(sent_names(rqap)["Defeat Dr. Turret"], "the boss's own check")
+    check_eq(#rqap.sent, 1, "only that one")
+    logic:on_card("Mole", names.COMPENDIUM.Enemies) -- picked up: the card hook sends it at once
+    check(sent_names(rqap)["Defeat Diggy Mole"], "Diggy Mole")
+    -- A boss card the save already had is the baseline, not a check.
+    local other, other_rqap = setup({ boss_by_card = 1 }, function(g) g.cards.Beetle = true end)
+    other:scan()
+    other:scan()
+    check(not sent_names(other_rqap)["Defeat Beetle Royale"], "not a check")
 end)
 
 test("a splash with no widget on screen is shown later in a run", function()

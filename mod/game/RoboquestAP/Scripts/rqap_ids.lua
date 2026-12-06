@@ -2,7 +2,7 @@
 -- Names and IDs must match the apworld exactly; rerun the generator after changing data.py.
 return {
     GAME = "Roboquest",
-    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "enemy_card_drop_rate", "weapon_card_progression", "card_filler", "trap_duration", "death_link", "achievement_ids", "class_locations", "data_log_checks", "card_items", "power_crystal_order" },
+    SLOT_DATA_KEYS = { "goal", "required_power_crystals", "required_classes", "required_difficulty", "wrench_filler_minimum", "wrench_filler_maximum", "power_cell_filler_minimum", "power_cell_filler_maximum", "pickup_min_rarity", "pickup_max_rarity", "boss_checks", "stage_entry_checks", "class_achievements", "stat_achievements", "misc_achievements", "grind_achievements", "data_log_checks", "card_checks", "endless_mode", "starting_class", "skip_tutorial", "wrench_multiplier", "s_rank_wrenches", "a_rank_wrenches", "boss_wrench_bonus", "enemy_card_drop_rate", "weapon_card_progression", "card_filler", "trap_duration", "death_link", "achievement_ids", "class_locations", "data_log_checks", "card_items", "power_crystal_order", "boss_by_card" },
     ITEMS = {
         ["Power Crystal"] = 1381040128,
         ["Grappling Hook"] = 1381040228,
@@ -351,6 +351,15 @@ return {
         ["Defeat the Fusion Core Boss"] = 1381040233,
         ["Defeat the District XIII Boss"] = 1381040234,
         ["Defeat the Harmony Square Boss"] = 1381040235,
+        ["Defeat Diggy Mole"] = 1381040248,
+        ["Defeat Dr. Turret"] = 1381040249,
+        ["Defeat Billy Boom"] = 1381040250,
+        ["Defeat El'Moustiko"] = 1381040251,
+        ["Defeat Sir Catercoaster"] = 1381040252,
+        ["Defeat The Judgeball"] = 1381040253,
+        ["Defeat Duke Nuker"] = 1381040254,
+        ["Defeat Beetle Royale"] = 1381040255,
+        ["Defeat Uncle Jim"] = 1381040256,
         ["The Rift Power Crystal"] = 1381040328,
         ["The Pit Power Crystal"] = 1381040329,
         ["Scrapyard Power Crystal"] = 1381040330,
@@ -797,6 +806,17 @@ return {
         ["Electrical Corrupted"] = "Defeat the Fusion Core Boss",
         ["Bugged City"] = "Defeat the District XIII Boss",
         Nasa = "Defeat the Harmony Square Boss",
+    },
+    BOSS_BY_CARD = {
+        Mole = "Defeat Diggy Mole",
+        Tower = "Defeat Dr. Turret",
+        BoomBoss = "Defeat Billy Boom",
+        Moskito = "Defeat El'Moustiko",
+        Caterpillar = "Defeat Sir Catercoaster",
+        DiscoBall = "Defeat The Judgeball",
+        Duke = "Defeat Duke Nuker",
+        Beetle = "Defeat Beetle Royale",
+        Printer = "Defeat Uncle Jim",
     },
     CRYSTAL_BY_STAGE = {
         ["Oasis Corrupted"] = "The Rift Power Crystal",

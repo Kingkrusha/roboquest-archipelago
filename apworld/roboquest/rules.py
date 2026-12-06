@@ -8,7 +8,7 @@ from rule_builder.rules import (
 
 from . import data
 from .items import class_item_name, classes_goal, crystals_goal, starting_class_name
-from .locations import data_logs_randomized, enabled_achievements
+from .locations import data_logs_randomized, enabled_achievements, enemy_card_check_rows
 from .regions import all_connections, entrance_name
 
 if TYPE_CHECKING:
@@ -99,9 +99,15 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
     if world.options.card_checks:
         for row, item in data.SPECIAL_WEAPON_CARD_NEEDS.items():
             world.set_rule(world.get_location(data.weapon_card_name(row)), Has(item))
-        for row, (_, _, stage_rows) in data.ENEMIES.items():
-            rule = enemy_card_rule(stage_rows)
+        for row in enemy_card_check_rows(world):
+            rule = enemy_card_rule(data.ENEMIES[row][2])
             world.set_rule(world.get_location(data.enemy_card_name(row)), rule)
+
+    if world.options.boss_checks:
+        for row, stages in data.BOSS_CHECKS:
+            if len(stages) > 1:
+                rule = Or(*(CanReachRegion(stage) for stage in stages))
+                world.set_rule(world.get_location(data.boss_card_location_name(row)), rule)
 
     for quest, needs in data.QUEST_REQUIRES.items():
         world.set_rule(world.get_location(f"Quest: {quest}"), HasAll(*needs))

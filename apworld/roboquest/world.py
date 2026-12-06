@@ -97,6 +97,8 @@ class RoboquestWorld(World):
         # Whether cards are items (seeds before test 36 lack it: Card Filler alone says so).
         slot_data["card_items"] = int(bool(self.options.card_filler))
         slot_data["power_crystal_order"] = list(self.power_crystal_order)
+        # Boss checks are one per boss, sent when its card drops (seeds before test 38 lack it: one per stage).
+        slot_data["boss_by_card"] = 1
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

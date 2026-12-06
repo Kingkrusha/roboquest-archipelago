@@ -139,7 +139,7 @@ assert set(STAGE_DISPLAY_NAMES) == set(STAGES_BY_NAME)
 assert set(ENTRY_STAGES) == {s for s in STAGE_ID_SLOTS if s}
 FIRST_STAGE = "Canyon"
 
-# Boss checks, one per stage with a boss tile (the boss is drawn from the act's pool, except El'Moustiko in
+# Before 2026-12-06 (seeds with these location IDs only): boss checks, one per stage with a boss tile (the boss is drawn from the act's pool, except El'Moustiko in
 # the Pit and Duke Nuker in Fusion Core). Iris (two phases on the Moon) is the goal. The old "City Boss" ID
 # is District XIII's; Harmony Square's boss is new.
 BOSSES: tuple[tuple[str, str], ...] = (
@@ -572,6 +572,24 @@ ENEMY_STAGE_ROWS = {
 }
 FINAL_BOSS_CARD = "Iris2"  # drops when the goal is beaten
 
+# Boss checks, one per boss (Dominic, test 37: Oasis, Quarry and the Ruins all draw from one pool, so a check per
+# stage said little). DT_Acts boss pools and DT_Levels boss tiles (read 2026-12-06): the Act 1 pool for the
+# Oasis, Quarry and Ruins boss tiles, Act 2's for the Energy Center, Act 3's for District XIII and Harmony Square,
+# and the Pit and Fusion Core have their own. A boss's enemy card drops the first time it is beaten, so the
+# card is the check. IRIS (the Moon) is the goal. Billy Boom is in the Act 1 pool (UNCONFIRMED when he shows up).
+BOSS_CHECKS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Mole", ("Oasis", "Quarry", "Ruins")),
+    ("Tower", ("Oasis", "Quarry", "Ruins")),
+    ("BoomBoss", ("Oasis", "Quarry", "Ruins")),
+    ("Moskito", ("Quarry Corrupted",)),
+    ("Caterpillar", ("Electrical",)),
+    ("DiscoBall", ("Electrical",)),
+    ("Duke", ("Electrical Corrupted",)),
+    ("Beetle", ("Bugged City", "Nasa")),
+    ("Printer", ("Bugged City", "Nasa")),
+)
+BOSS_CHECK_ROWS = tuple(row for row, _ in BOSS_CHECKS)
+
 
 # ---------------------------------------------------------------------------
 # ID tables
@@ -617,6 +635,10 @@ def boss_location_name(boss: str) -> str:
     return f"Defeat {boss}"
 
 
+def boss_card_location_name(row: str) -> str:
+    return f"Defeat {ENEMIES[row][0]}"
+
+
 def crystal_location_name(stage: str) -> str:
     return f"{STAGE_DISPLAY_NAMES[stage]} Power Crystal"
 
@@ -649,7 +671,8 @@ AVAILABLE_PURCHASE_LOCATIONS = [
 
 _locations = _IdAllocator(BASE_ID)
 _locations.block(0, [s and stage_entry_name(s) for s in STAGE_ID_SLOTS])
-_locations.block(100, [boss_location_name(b) for b, _ in BOSSES])
+_locations.block(100, [boss_location_name(b) for b, _ in BOSSES])  # retired 2026-12-06 (per-stage checks)
+_locations.block(120, [boss_card_location_name(row) for row, _ in BOSS_CHECKS])
 _locations.block(200, [crystal_location_name(s) for s in POWER_CRYSTAL_STAGES])
 _locations.block(300, [f"Find Gadget: {g}" for g in LEVEL_GADGETS])
 _locations.block(400, [key and f"Find {key}" for key in KEY_ID_SLOTS])

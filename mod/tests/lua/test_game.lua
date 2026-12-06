@@ -798,3 +798,57 @@ test("each weapon card increase the widget hears gets the rest of the multiplier
     Game.add_weapon_progress()
     check_eq(#calls, 1, "nothing more once the card is owned")
 end)
+
+test("an earned weapon card's notification is held back while cards are items, and the listeners come back (test 37)", function()
+    local card_delegate = fake_delegate({ { object({}), "OnUpgradeCompendiumEntry" }, { object({}), "OnCardShown" } })
+    local hides = true
+    local Game, hooks, _, advance = load_game({ class = fake_delegate({}) }, {
+        weapon_card_percent = function() return 100 end,
+        hides_found_cards = function() return hides end,
+    })
+    local gi = object({ DelegateOnUpgradeCompendiumEntry = card_delegate })
+    local world = FindFirstOf("World")
+    world.OwningGameInstance = gi
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    local hook = hooks["/Script/RoboQuest.CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion"]
+    hook.pre({}, { get = function() return "LongBow" end })
+    check_eq(card_delegate.cleared, 1, "cleared before the game completes the card")
+    hook.post({}, { get = function() return "LongBow" end })
+    advance(1)
+    Game.update_overlay()
+    check_eq(#card_delegate.listeners, 2, "every listener back afterwards")
+    hides = false -- cards are not items: the game's notification stays
+    hook.pre({}, { get = function() return "LongBow" end })
+    check_eq(card_delegate.cleared, 1, "left alone")
+end)
+
+test("a picked-up data log unlocks without its popup while logs are items; the pickup sound plays (test 37)", function()
+    local delegate = fake_delegate({ { object({}), "OnUnlockedStory" }, { object({}), "OnStoryHud" } })
+    local played = {}
+    local statics = object({})
+    function statics:PlaySound2D(_, s) played[#played + 1] = s end
+    local sound = object({})
+    local Game, hooks, _, advance = load_game({ story = delegate }, { on_story = function() return "quiet" end })
+    _G.StaticFindObject = function(path)
+        if path:find("SC_Pickup_Card", 1, true) then
+            return sound
+        end
+        return statics
+    end
+    local row = { value = "Johnny_Oasis_02" }
+    function row:get() return self.value end
+    function row:set(name) self.value = name end
+    hooks[STORY_HOOK].pre({}, row)
+    check_eq(row.value, "Johnny_Oasis_02", "the log still unlocks")
+    check_eq(delegate.cleared, 1, "its popup's listeners cleared")
+    check_eq(played[1], sound, "the pickup sound stands in")
+    hooks[STORY_HOOK].post()
+    advance(1)
+    Game.update_overlay()
+    check_eq(#delegate.listeners, 2, "listeners back")
+end)

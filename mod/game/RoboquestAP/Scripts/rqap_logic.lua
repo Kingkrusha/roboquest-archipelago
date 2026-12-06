@@ -299,8 +299,12 @@ function Logic:tick(now)
                 self.camp_visits = (self.camp_visits or 0) + 1
             end
             self.camp_ticks = self.camp_ticks + 1
+            if self.camp_ticks >= self.settle_ticks and not self.camp_reconciled then
+                self.camp_reconciled = self:reconcile_special_weapons()
+            end
         else
             self.camp_ticks = 0
+            self.camp_reconciled = false
         end
         self:apply_revocations()
         self:apply_save_revocations()
@@ -849,8 +853,9 @@ function Logic:on_splash(kind, value)
             hide = true -- the pickup is a check; the item comes from Archipelago
         end
     elseif kind == "story" then
-        -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound).
-        hide = value == "None"
+        -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound). While logs are
+        -- items, the game's own popup (a pickup) is hidden; received logs show theirs while granting (test 37).
+        hide = value == "None" or self:logs_are_items()
     end
     return hide and "hide" or nil
 end
@@ -1451,6 +1456,7 @@ function Logic:scan()
     end
     self.rqap.set("seen", snapshot)
     self:scan_weapon_cards()
+    self:scan_boss_cards()
     return true
 end
 
@@ -1560,6 +1566,24 @@ function Logic:process_permanent_reward(value)
     end
 end
 
+-- Test 37: Buddy Bot's reward, held back until the basecamp (revoke_after_run), stayed when the game was closed
+-- during the run: the list only lives in memory, and the next session took the save as it found it. Once
+-- the basecamp has settled, each special weapon's reward in the save is checked against the items received.
+function Logic:reconcile_special_weapons()
+    if not (self.items_known and self:has_slot_data()) or not self.game.has_permanent_reward then
+        return false
+    end
+    for value, item in pairs(self.item_by_reward) do
+        if self.special_weapon[item] and not self:owns(self.names.REWARD_ITEM_NAME[item] or item)
+            and self.game.has_permanent_reward(value) then
+            self:log(("%s's reward (%s) is in the save but the item wasn't received; taking it back"):format(item,
+                tostring(value)))
+            self.revoke_rewards[value] = true
+        end
+    end
+    return true
+end
+
 -- Special weapons picked up before Archipelago sent them: swapped for a random weapon (the check is
 -- sent by the reward). Tried every second until the weapon is in the player's hands.
 Logic.SWAP_TRIES = 15
@@ -1641,6 +1665,16 @@ function Logic:cards_are_items()
     return self:option("card_items", 1) ~= 0 and self:option("card_filler", 0) ~= 0
 end
 
+-- Dominic (test 37): while cards and logs are Archipelago items, only a received one shows its notification; a
+-- card found or earned, or a log picked up, is a check and shows nothing.
+function Logic:hides_found_cards()
+    return self:option("card_checks", 0) ~= 0 and self:cards_are_items()
+end
+
+function Logic:logs_are_items()
+    return self:option("data_log_checks", 0) ~= 0
+end
+
 -- A data log pickup's unlock: its check. The game unlocks the log as usual, with its popup and its 3 wrenches
 -- (test 35 build: a received log only shows its popup, so the pickup is what unlocks it). Never "block" now.
 function Logic:on_story(row)
@@ -1653,8 +1687,11 @@ function Logic:on_story(row)
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
     end
-    self.story_heard_at = self.now
     self:check(self.ids.DATA_LOG[row])
+    if self:logs_are_items() then
+        return "quiet" -- the log unlocks as in the game, without its popup (Dominic, test 37)
+    end
+    self.story_heard_at = self.now
     return nil
 end
 
@@ -1776,7 +1813,9 @@ function Logic:on_boss_killed(level_row)
     self.boss_level = level_row
     local stage = self.names.LEVEL[level_row]
     self:log("Boss defeated in " .. tostring(level_row))
-    if stage then
+    if self:bosses_by_card() then
+        self.dirty = true -- the boss's card is the check: the save scan looks for it
+    elseif stage then
         self:check(self.ids.BOSS_BY_STAGE[stage])
     end
     local bonus = self:option("boss_wrench_bonus", 0)
@@ -1880,7 +1919,7 @@ function Logic:on_card(card, category)
         self:on_boss_card(card)
     end
     local is_card = category == self.names.COMPENDIUM.Weapons or category == self.names.COMPENDIUM.Enemies
-    if is_card and self:option("card_checks", 0) ~= 0 and self:cards_are_items() then
+    if is_card and self:hides_found_cards() then
         return "hide"
     end
     self.card_heard_at = self.now
@@ -1893,8 +1932,46 @@ function Logic:on_boss_card(card)
     local level = self.game.current_level()
     local stage = level and self.names.LEVEL[level]
     self:log(("Boss card %s looted in %s"):format(tostring(card), tostring(level)))
-    if stage and self.ids.BOSS_BY_STAGE[stage] then
+    if self:bosses_by_card() then
+        self:check(self.ids.BOSS_BY_CARD[card])
+    elseif stage and self.ids.BOSS_BY_STAGE[stage] then
         self:check(self.ids.BOSS_BY_STAGE[stage])
+    end
+end
+
+-- Dominic (test 37): Oasis, Quarry and the Ruins draw their boss from one pool, so boss checks are one per boss
+-- (slot boss_by_card; older seeds have one per stage). A boss's card drops the first time it is beaten and is
+-- never an Archipelago item, so a boss card that is new in the compendium is that boss's check. The first
+-- answer of a profile is the baseline.
+function Logic:bosses_by_card()
+    return self:option("boss_by_card", 0) ~= 0
+end
+
+function Logic:scan_boss_cards()
+    if not self:bosses_by_card() or not self.game.card_owned or not self.ids.BOSS_BY_CARD then
+        return
+    end
+    local owned = {}
+    for row in pairs(self.ids.BOSS_BY_CARD) do
+        if self.game.card_owned(row, self.names.COMPENDIUM.Enemies) == true then
+            owned[row] = true
+        end
+    end
+    local seen = self.rqap.get("seen_boss_cards")
+    if not seen then
+        self.rqap.set("seen_boss_cards", owned)
+        return
+    end
+    local changed = false
+    for _, row in ipairs(sorted_keys(owned)) do
+        if not seen[row] then
+            changed = true
+            self:log("Boss card " .. row .. " is in the compendium now")
+            self:check(self.ids.BOSS_BY_CARD[row])
+        end
+    end
+    if changed then
+        self.rqap.set("seen_boss_cards", owned)
     end
 end
 

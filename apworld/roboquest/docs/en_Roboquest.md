@@ -57,12 +57,15 @@ earn it yourself, since the game only drops cards you don't have; received items
   finding the special weapons and quest items, Basecamp purchases). A quest item that arrives before its pickup
   was found sends the pickup's check, since the game no longer spawns a pickup for an item you have.
 - Optionally: first entry to each stage, first kill of each boss, achievements (class, stat, other, counter),
-  data logs, compendium cards, and Endless Mode achievements. A boss check is sent when the boss's enemy card
-  drops (the first time it is beaten) or when it dies.
+  data logs, compendium cards, and Endless Mode achievements. Boss checks are one per boss ("Defeat Diggy Mole",
+  "Defeat Dr. Turret", ...), not per stage: the Oasis, Quarry and the Ruins draw their boss from the same pool.
+  A boss check is sent when the boss's enemy card drops (the first time it is beaten); with boss checks on, a
+  boss's card is not a card check of its own.
 
 Every card and Data Log is its own check, named the way the game names it: "Hornet Bow Card", "Scout Pawn Card",
-"Data Log: The Punisher". A log or card you pick up or earn unlocks as in the game, with the game's own
-notification, and sends its check.
+"Data Log: The Punisher". A log or card you pick up or earn unlocks as in the game and sends its check. While logs
+(or, with Card Filler, cards) are items, only a received one shows its notification; one you pick up or earn
+shows none.
 Enemy Card Drop Rate makes enemies drop their card more often (5000 or more: nearly every kill) and Weapon Card
 Progression makes weapon cards fill up in fewer kills. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.

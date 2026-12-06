@@ -14,7 +14,7 @@ LOCATION_NAME_TO_ID = data.LOCATION_NAME_TO_ID
 
 LOCATION_NAME_GROUPS = {
     "Stage Entries": {data.stage_entry_name(s) for s in data.ENTRY_STAGES},
-    "Bosses": {data.boss_location_name(b) for b, _ in data.BOSSES},
+    "Bosses": {data.boss_card_location_name(row) for row in data.BOSS_CHECK_ROWS},
     "Power Crystals": {data.crystal_location_name(s) for s in data.POWER_CRYSTAL_STAGES},
     "Gadgets": {f"Find Gadget: {g}" for g in data.LEVEL_GADGETS},
     "Quest Items": {f"Find {item}" for item in data.QUEST_ITEMS},
@@ -98,8 +98,9 @@ def create_optional_locations(world: RoboquestWorld) -> None:
             _add(world, stage, [data.stage_entry_name(stage)])
 
     if options.boss_checks:
-        for boss, stage in data.BOSSES:
-            _add(world, stage, [data.boss_location_name(boss)])
+        # A boss that one stage has is in that stage; one drawn from a pool is wherever it may come up (rules.py).
+        for row, stages in data.BOSS_CHECKS:
+            _add(world, stages[0] if len(stages) == 1 else data.BASECAMP, [data.boss_card_location_name(row)])
 
     for achievement in enabled_achievements(world):
         (location,) = _add(world, achievement.region, [achievement.name])
@@ -116,7 +117,14 @@ def create_optional_locations(world: RoboquestWorld) -> None:
         for row in data.WEAPON_CARD_CHECK_ROWS:
             region = data.ACT_2_START if data.WEAPONS[row][1] >= 2 else "Canyon"
             _add(world, region, [data.weapon_card_name(row)])
-        _add(world, data.BASECAMP, [data.enemy_card_name(row) for row in data.ENEMIES])
+        _add(world, data.BASECAMP, [data.enemy_card_name(row) for row in enemy_card_check_rows(world)])
+
+
+def enemy_card_check_rows(world: RoboquestWorld) -> tuple[str, ...]:
+    # With boss checks on, a boss's card is its boss check (the card drops when it is first beaten).
+    if world.options.boss_checks:
+        return tuple(row for row in data.ENEMIES if row not in data.BOSS_CHECK_ROWS)
+    return tuple(data.ENEMIES)
 
 
 def data_logs_randomized(world: RoboquestWorld) -> bool:

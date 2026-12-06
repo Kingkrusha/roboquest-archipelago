@@ -35,7 +35,7 @@ class TestDefaults(RoboquestTestBase):
 
     def test_location_names_are_on_screen_names(self) -> None:
         names = {location.name for location in self.multiworld.get_locations(self.player)}
-        self.assertTrue({"Enter Aqua Station", "The Pit Power Crystal", "Defeat the District XIII Boss",
+        self.assertTrue({"Enter Aqua Station", "The Pit Power Crystal", "Defeat Uncle Jim",
                          "Find Ruins Key", "Find Gadget: Explorer Slippers"} <= names)
         self.assertFalse({"Enter Road", "Enter Hidden Gulch", "Find Road Key", "Enter Art Gallery", "Enter Stadium",
                           "Enter Cinema"} & names)

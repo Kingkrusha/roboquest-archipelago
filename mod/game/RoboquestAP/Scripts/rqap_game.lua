@@ -999,6 +999,7 @@ local splash_handler_calls -- defined with the splash control below
 local camp_host -- defined with the basecamp popups below
 local play_unlock_sound -- defined with the pickup sounds below
 local place_camp_unlock -- defined with the basecamp popups below
+local hide_earned_card, release_earned_card -- defined after the delegate control below
 local splash_checks = {} -- { at =, widget =, kind =, value = }: the widget looked at again a second after the call
 
 -- Shows the game's splash for something the mod just unlocked. False if there is no splash now. The
@@ -2320,9 +2321,11 @@ function Game.add_weapon_progress()
         if card_owned(row, 0) == true then
             err = "skipped, the card is owned"
         else
+            hide_earned_card()
             weapon_progress.adding = true
             ok, err = pcall(function() game_instance():IncreaseCompendiumWeaponCompletion(FName(row), extra) end)
             weapon_progress.adding = false
+            release_earned_card()
         end
         if weapon_progress.calls <= 3 or not ok then
             log(("Weapon card progress for %s: %s"):format(row, ok and not err and ("added " .. extra .. " more")
@@ -2566,6 +2569,20 @@ local function restore_delegate_later(label)
     if entry then
         entry.ready_at = clock() + RESTORE_DELAY
     end
+end
+
+-- Dominic (test 37): an earned weapon card is a check while cards are items, so the game's notification is not
+-- shown. The game completes a card natively, right after it tells the weapon widget of the increase (the
+-- delegate a hook sees, test 35), so the card notification's listeners are cleared for that moment. The save
+-- scan finds the earned card instead of the weapon widget's listener.
+hide_earned_card = function()
+    if logic_ref and logic_ref.hides_found_cards and logic_ref:hides_found_cards() then
+        suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
+    end
+end
+
+release_earned_card = function()
+    restore_delegate_later("card")
 end
 
 restore_stale_delegates = function()
@@ -2953,6 +2970,7 @@ function Game.install(logic, now)
         if weapon_progress.adding then
             return -- the mod's own extra increase coming back
         end
+        hide_earned_card()
         local percent = logic.weapon_card_percent and logic:weapon_card_percent() or 100
         local extra = math.floor((percent - 100) / 100 + 0.5)
         local row = to_text(param(name))
@@ -2960,7 +2978,7 @@ function Game.install(logic, now)
             return
         end
         weapon_progress.pending[row] = (weapon_progress.pending[row] or 0) + extra
-    end)
+    end, function() restore_delegate_later("card") end)
     -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget
     -- listens to DelegateOnUpgradeCompendiumEntry, and a dynamic delegate calls its listeners through
     -- ProcessEvent, so this sees a card the moment it is earned (the save scan is the fallback).
@@ -2988,7 +3006,16 @@ function Game.install(logic, now)
             -- unlock was stopped, while the listeners were still cleared, so its splash never showed.
             restore_delegate("story")
         end
-        if logic:on_story(name) == "block" then
+        local wanted = logic:on_story(name)
+        if wanted == "quiet" then
+            -- Dominic (test 37): a picked-up log is a check, so it unlocks without its popup (the received log
+            -- shows one). Its listeners are cleared for this broadcast; the pickup's sound stands in.
+            if suppress_delegate(player_controller(), "DelegateOnUnlockStory", "story") then
+                story_block_until = math.max(story_block_until, clock() + 3)
+                log("Data log " .. name .. " unlocks without its popup (its pickup is a check)")
+                play_pickup_sound(name)
+            end
+        elseif wanted == "block" then
             local ok, err = pcall(function() row:set(FName("None")) end)
             if ok then
                 blocked_stories[name] = clock()

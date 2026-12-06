@@ -133,9 +133,11 @@ class TestCardFiller(RoboquestTestBase):
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         self.assertIn("Hornet Bow Card", names)
         self.assertIn("Scout Pawn Card", names)
-        self.assertIn("Diggy Mole Card", names)
+        self.assertNotIn("Diggy Mole Card", names, "a boss's card is its boss check")
+        self.assertIn("Defeat Diggy Mole", names)
+        self.assertIn("IRIS Card", names)
         self.assertNotIn("Buddybot Card", names)
-        self.assertEqual(len([n for n in names if n.endswith(" Card")]), 83 + 95)
+        self.assertEqual(len([n for n in names if n.endswith(" Card")]), 83 + 95 - len(data.BOSS_CHECKS))
 
     def test_card_logic(self) -> None:
         # Act 2 weapons, special weapons, and enemies only in locked stages.
@@ -150,6 +152,24 @@ class TestCardFiller(RoboquestTestBase):
         card = self.world.create_item("Scout Pawn Card")
         location = self.multiworld.get_location("Hornet Bow Card", self.player)
         self.assertTrue(location.can_fill(self.multiworld.state, card, check_access=False))
+
+
+class TestBossChecks(RoboquestTestBase):
+    def test_one_check_per_boss(self) -> None:
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        bosses = {data.boss_card_location_name(row) for row in data.BOSS_CHECK_ROWS}
+        self.assertEqual(bosses, {"Defeat Diggy Mole", "Defeat Dr. Turret", "Defeat Billy Boom", "Defeat El'Moustiko",
+                                  "Defeat Sir Catercoaster", "Defeat The Judgeball", "Defeat Duke Nuker",
+                                  "Defeat Beetle Royale", "Defeat Uncle Jim"})
+        self.assertTrue(bosses <= names)
+        self.assertNotIn(data.boss_location_name("the Oasis Boss"), names, "no per-stage checks")
+        self.assertEqual(self.world.fill_slot_data()["boss_by_card"], 1)
+
+    def test_boss_logic(self) -> None:
+        self.collect_all_but(["Quarry Key", "Fusion Core Key"])
+        self.assertTrue(self.can_reach_location("Defeat Diggy Mole"))
+        self.assertFalse(self.can_reach_location("Defeat El'Moustiko"), "the Pit needs the Quarry Key")
+        self.assertTrue(self.can_reach_location("Defeat Beetle Royale"))
 
 
 class TestCardFillerOnlyCards(RoboquestTestBase):
