@@ -1861,8 +1861,127 @@ function A.clear_key_door_checks(rows)
     return changed
 end
 
+-- DeathLink. Test 38 (the first multiworld): a received death did nothing. The mod called
+-- ACharacter:OnServerApplyDamage, and read from the game's code that call only passes the damage on to
+-- OnMulticastApplyDamage, which skips the locally controlled player: that player takes its own damage in
+-- IDamageable::OnApplyDamage, an interface function a UE4SS call can't reach safely unless the player's
+-- blueprint overrides it. When a hit empties the health, the game empties the Health stat (EStat 0) and
+-- calls ACharacter:OnMulticastDeath, which triggers the death with the last hit's damage info (or, a moment
+-- later, a default one naming the player). The mod does the same and looks again 2 s later; if the player
+-- still lives, it tries the blueprint's OnApplyDamage when there is one.
+local STAT_HEALTH = 0
+local DEATH_CHECK_SECONDS = 2
+local death_check = nil
+
+-- The player's stat component (an AStatManager, which holds the health).
+local function stat_manager(player)
+    local class = StaticFindObject("/Script/RoboQuest.AStatManager")
+    if valid(class) then
+        local ok, component = pcall(function() return player:GetComponentByClass(class) end)
+        if ok and valid(component) then
+            return component
+        end
+    end
+    local ok, all = pcall(FindAllOf, "AStatManager")
+    local found = nil
+    if ok and all then
+        each_element(all, function(component)
+            if not found and valid(component) then
+                local ok_owner, owner = pcall(function() return component:GetOwner() end)
+                if ok_owner and valid(owner) and owner:GetAddress() == player:GetAddress() then
+                    found = component
+                end
+            end
+        end)
+    end
+    return found
+end
+
+-- "health 0.0, dead true", and whether the player is dead.
+local function death_state(player, stats)
+    local health = "unreadable"
+    if stats then
+        local ok, value = pcall(function() return stats:GetStatCurrentValue(STAT_HEALTH) end)
+        if ok and value ~= nil then
+            health = tostring(value)
+        end
+    end
+    local ok, dead = pcall(function() return player.bIsDead end)
+    return ("health %s, dead %s"):format(health, ok and tostring(dead) or "unreadable"), ok and dead == true
+end
+
+-- The OnApplyDamage of the player's blueprint classes (the player's class and its blueprint parents), if one
+-- overrides the interface's; nil when none does. Native classes are not asked: there the function is the
+-- interface's own, which can't be called on the player.
+local function blueprint_damage_function(player)
+    local ok, class = pcall(function() return player:GetClass() end)
+    for _ = 1, 6 do
+        if not ok or not valid(class) then
+            return nil
+        end
+        local ok_name, full = pcall(function() return class:GetFullName() end)
+        local path = ok_name and type(full) == "string" and full:match("^%S+%s+(.+)$") or nil
+        if not path or path:find("^/Script/") then
+            return nil
+        end
+        local fn = StaticFindObject(path .. ":OnApplyDamage")
+        if valid(fn) then
+            return fn
+        end
+        ok, class = pcall(function() return class:GetSuperStruct() end)
+    end
+    return nil
+end
+
 function A.kill_player()
-    return (call("OnServerApplyDamage", local_player(), "OnServerApplyDamage", 1000000.0, 0.0, nil, 0, 0.0, 0.0))
+    local player = local_player()
+    if not player then
+        log("DeathLink: no player to destroy")
+        return false
+    end
+    local stats = stat_manager(player)
+    local before, dead = death_state(player, stats)
+    if dead then
+        log("DeathLink: the player is down already (" .. before .. ")")
+        return true
+    end
+    if stats then
+        call("MinimiseStat", stats, "MinimiseStat", STAT_HEALTH)
+    else
+        log("DeathLink: the player's stat component wasn't found; the health stays as it is")
+    end
+    local ok = call("OnMulticastDeath", player, "OnMulticastDeath")
+    log(("DeathLink: OnMulticastDeath called; before %s, after %s"):format(before, (death_state(player, stats))))
+    death_check = { player = player, stats = stats, at = clock() + DEATH_CHECK_SECONDS }
+    return ok
+end
+
+local function check_death()
+    if not death_check or clock() < death_check.at then
+        return
+    end
+    local check = death_check
+    death_check = nil
+    if not valid(check.player) then
+        return
+    end
+    local state, dead = death_state(check.player, check.stats)
+    if dead then
+        log("DeathLink: the player is down (" .. state .. ")")
+        return
+    end
+    if check.fallback_tried then
+        log("DeathLink: the player still lives after both ways (" .. state .. ")")
+        return
+    end
+    if blueprint_damage_function(check.player) then
+        local player = check.player
+        local ok = call("OnApplyDamage", player, "OnApplyDamage", 1000000.0, 0.0, player, 0, 0.0, 0.0)
+        log(("DeathLink: still alive (%s); the blueprint's OnApplyDamage was called (%s)"):format(state, tostring(ok)))
+        death_check = { player = player, stats = check.stats, at = clock() + DEATH_CHECK_SECONDS, fallback_tried = true }
+    else
+        log("DeathLink: the player still lives (" .. state .. "); the player blueprint has no OnApplyDamage to try")
+    end
 end
 
 function A.current_level()
@@ -2341,6 +2460,7 @@ function Game.update_overlay()
     watch_splash()
     refresh_swapped_weapon()
     check_trap_status()
+    check_death()
     restore_stale_delegates()
     look_at_splashes()
     if key_scan_at and clock() >= key_scan_at then
@@ -2578,6 +2698,12 @@ end
 hide_earned_card = function()
     if logic_ref and logic_ref.hides_found_cards and logic_ref:hides_found_cards() then
         suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
+        -- With the notification held back, its listener doesn't hear of the card either, so the save scan
+        -- is what finds it. Test 38: earned card checks then waited for the periodic scan (up to 5 s);
+        -- the next tick's scan sees the card the game completes right after this broadcast.
+        if logic_ref.mark_dirty then
+            logic_ref:mark_dirty()
+        end
     end
 end
 

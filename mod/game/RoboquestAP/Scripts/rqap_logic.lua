@@ -25,6 +25,7 @@ Logic.RANK_NAMES = { [0] = "S", "A", "B", "C", "D", "E" }
 -- scan at once, so this only catches unlocks no hook saw. Test 21 felt choppy: it was 2 s, with two
 -- full save reads and a rewrite of the state file each time.
 Logic.SCAN_EVERY_TICKS = 20
+Logic.DEATHLINK_ECHO_SECONDS = 30
 Logic.BASECAMP_SETTLE_TICKS = 48 -- 12 s at the basecamp before data logs are reset (test 11 crashed in its first frame)
 local DATA_LOG_WRENCHES = 3     -- what a data log pays
 local DATA_LOG_WRENCH_WAIT = 5  -- seconds after a stopped pickup unlock in which its wrenches are taken back
@@ -2121,7 +2122,9 @@ function Logic:receive_death(death, now)
     self:notify(("DeathLink: %s died%s"):format(death.source or "someone",
         (death.cause and death.cause ~= "") and (" (" .. death.cause .. ")") or ""))
     if self.game.in_run() then
-        self.deathlink_pending_until = (now or 0) + 10
+        -- The death this causes is not sent back. The window is long enough for a death that waits for the
+        -- game's death animation; after a DeathLink the run is over, so no death of the player's own falls in it.
+        self.deathlink_pending_until = (now or 0) + Logic.DEATHLINK_ECHO_SECONDS
         self:grant(function() return self.game.kill_player() end)
     end
 end

@@ -852,3 +852,125 @@ test("a picked-up data log unlocks without its popup while logs are items; the p
     Game.update_overlay()
     check_eq(#delegate.listeners, 2, "listeners back")
 end)
+
+-- The player for the DeathLink tests: a stat component holding the health, and the game's death call
+-- (ACharacter:OnMulticastDeath), which marks the player dead unless `stays_alive`.
+local function deathlink_player(class_chain, stays_alive)
+    local player = FindFirstOf("World").GameState:GetLocalPlayerRef()
+    local stats = object({ health = 80, minimised = {} })
+    function stats:GetStatCurrentValue(stat) return stat == 0 and self.health or 5 end
+    function stats:MinimiseStat(stat)
+        self.minimised[#self.minimised + 1] = stat
+        if stat == 0 then self.health = 0 end
+    end
+    player.bIsDead = false
+    player.deaths, player.damage, player.server_damage = 0, {}, 0
+    function player:GetComponentByClass(class) return class and class.name == "AStatManager" and stats or nil end
+    function player:OnMulticastDeath()
+        self.deaths = self.deaths + 1
+        if not stays_alive then self.bIsDead = true end
+    end
+    function player:OnServerApplyDamage() self.server_damage = self.server_damage + 1 end
+    function player:OnApplyDamage(amount, impact, instigator) self.damage[#self.damage + 1] = { amount, instigator } end
+    -- class_chain: full names from the player's class up, as GetFullName gives them.
+    local classes = {}
+    for index, full in ipairs(class_chain) do
+        classes[index] = object({ full = full })
+    end
+    for index, class in ipairs(classes) do
+        function class:GetFullName() return self.full end
+        function class:GetSuperStruct() return classes[index + 1] end
+    end
+    function player:GetClass() return classes[1] end
+    return player, stats
+end
+
+local function deathlink_objects(functions)
+    _G.StaticFindObject = function(path)
+        if path == "/Script/RoboQuest.AStatManager" then
+            return object({ name = "AStatManager" })
+        end
+        if functions[path] then
+            return object({})
+        end
+        return nil
+    end
+end
+
+test("a DeathLink empties the player's health and calls the game's own death, not the server damage call (test 38)", function()
+    local Game, _, _, advance = load_game({ class = fake_delegate({}) })
+    local logs = {}
+    RQAP.log = function(text) logs[#logs + 1] = text end
+    deathlink_objects({})
+    local player, stats = deathlink_player({ "BlueprintGeneratedClass /Game/Blueprint/Player/BP_APlayer.BP_APlayer_C" })
+    check(Game.adapter.kill_player(), "the call went through")
+    check_eq(stats.minimised[1], 0, "the Health stat (EStat 0) emptied")
+    check_eq(player.deaths, 1, "OnMulticastDeath called once")
+    check_eq(player.server_damage, 0, "OnServerApplyDamage is not used: it skips the local player")
+    check(logs[#logs]:find("before health 80, dead false, after health 0, dead true", 1, true), "both states logged: " .. logs[#logs])
+    advance(2)
+    Game.update_overlay()
+    check(logs[#logs]:find("the player is down", 1, true), "checked again a moment later")
+    check_eq(#player.damage, 0, "no fallback needed")
+    check(Game.adapter.kill_player(), "a second death while down")
+    check_eq(player.deaths, 1, "not called again for a player already down")
+end)
+
+test("a DeathLink that leaves the player alive tries the player blueprint's OnApplyDamage once (test 38)", function()
+    local Game, _, _, advance = load_game({ class = fake_delegate({}) })
+    local logs = {}
+    RQAP.log = function(text) logs[#logs + 1] = text end
+    deathlink_objects({ ["/Game/Blueprint/Player/BP_APlayer.BP_APlayer_C:OnApplyDamage"] = true })
+    local player = deathlink_player({
+        "BlueprintGeneratedClass /Game/Blueprint/Player/BP_Player_Ranger.BP_Player_Ranger_C",
+        "BlueprintGeneratedClass /Game/Blueprint/Player/BP_APlayer.BP_APlayer_C",
+        "Class /Script/RoboQuest.Character_Player",
+    }, true)
+    Game.adapter.kill_player()
+    check_eq(#player.damage, 0, "the game's death is tried first")
+    advance(2)
+    Game.update_overlay()
+    check_eq(#player.damage, 1, "then the blueprint's damage, found on a parent blueprint")
+    check(player.damage[1][1] >= 1000000, "enough to destroy")
+    check_eq(player.damage[1][2], player, "the player as the instigator, as the game's own default death info has it")
+    advance(2)
+    Game.update_overlay()
+    check_eq(#player.damage, 1, "only once")
+    check(logs[#logs]:find("still lives after both ways", 1, true), "reported: " .. logs[#logs])
+end)
+
+test("a DeathLink never calls the interface's OnApplyDamage on a player whose blueprint doesn't override it (test 38)", function()
+    local Game, _, _, advance = load_game({ class = fake_delegate({}) })
+    local logs = {}
+    RQAP.log = function(text) logs[#logs + 1] = text end
+    deathlink_objects({ ["/Script/RoboQuest.Character_Player:OnApplyDamage"] = true })
+    local player = deathlink_player({
+        "BlueprintGeneratedClass /Game/Blueprint/Player/BP_APlayer.BP_APlayer_C",
+        "Class /Script/RoboQuest.Character_Player",
+    }, true)
+    Game.adapter.kill_player()
+    advance(2)
+    Game.update_overlay()
+    check_eq(#player.damage, 0, "native classes are not asked")
+    check(logs[#logs]:find("no OnApplyDamage to try", 1, true), "reported: " .. logs[#logs])
+end)
+
+test("an earned weapon card held back from its notification asks for a save scan at once (test 38)", function()
+    local dirty = 0
+    local Game, hooks = load_game({ class = fake_delegate({}) }, {
+        weapon_card_percent = function() return 100 end,
+        hides_found_cards = function() return true end,
+        mark_dirty = function() dirty = dirty + 1 end,
+    })
+    local gi = object({ DelegateOnUpgradeCompendiumEntry = fake_delegate({ { object({}), "OnUpgradeCompendiumEntry" } }) })
+    local world = FindFirstOf("World")
+    world.OwningGameInstance = gi
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    hooks["/Script/RoboQuest.CurrentWeaponWatcher:OnIncreaseCompendiumWeaponCompletion"].pre({}, { get = function() return "LongBow" end })
+    check_eq(dirty, 1, "the next tick's scan finds the card, not the periodic one up to 5 s later")
+end)
