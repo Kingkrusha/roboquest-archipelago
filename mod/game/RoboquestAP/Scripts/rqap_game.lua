@@ -1648,20 +1648,71 @@ end
 -- Test 32: CompendiumProgressionMultiplier is 1 for every weapon and changing it did nothing, so weapon
 -- cards are sped up in IncreaseCompendiumWeaponCompletion's call instead (see Game.install).
 local CARD_TABLES = {
-    { path = "/Game/Data/DT_Enemy.DT_Enemy", member = "Enemy", field = "CompendiumCardLootChance", cap = 100 },
+    { path = "/Game/Data/DT_Enemy.DT_Enemy", member = "Enemy", field = "CompendiumCardLootChance", cap = 100,
+      state_property = "DT_Enemy" },
 }
+
+-- Every loaded copy of a table, the game state's own first (AGameState.DT_Enemy). Tests 34-35: three of four
+-- first stages of a run dropped no enemy card although the table the mod found read back 100. The table is
+-- likely loaded again with each map, and StaticFindObject may still hand out the old copy for a while.
+local function table_copies(spec)
+    local copies, seen = {}, {}
+    local function add(candidate)
+        if candidate and valid(candidate) then
+            local key = tostring(address(candidate))
+            if not seen[key] then
+                seen[key] = true
+                copies[#copies + 1] = candidate
+            end
+        end
+    end
+    if spec.state_property then
+        local gs = game_state()
+        local ok, own = pcall(function() return gs and gs[spec.state_property] end)
+        if ok then
+            add(own)
+        end
+    end
+    add(find_table(spec.path))
+    local name = spec.path:match("%.([%w_]+)$")
+    local ok, tables = pcall(FindAllOf, "DataTable")
+    if ok and type(tables) == "table" then
+        for _, candidate in ipairs(tables) do
+            local named, full = pcall(function() return candidate:GetFullName() end)
+            if named and type(full) == "string" and full:match("[/.:]" .. name .. "$") then
+                add(candidate)
+            end
+        end
+    end
+    return copies
+end
+
+-- Which copy of the enemy table the game state uses now (its address), nil when it can't be read. The logic
+-- writes the chances again as soon as this changes (a new map), not a second or two later.
+function A.card_table_key()
+    local gs = game_state()
+    local ok, own = pcall(function() return gs and gs.DT_Enemy end)
+    if ok and own and valid(own) then
+        return tostring(address(own))
+    end
+    return nil
+end
 local card_originals = {} -- table path -> row -> the game's own value
+-- One changed row, read back by card_rates_intact. Test 35: it was declared below set_card_multiplier, so
+-- the write went to a global and the check never ran ("Enemy card chances were back" never logged).
+local card_sample -- { path =, member =, field =, row =, value = }
 
 -- Returns how many rows were changed, if a table could not be changed why, and one row read back (test 32:
 -- Dominic saw no change at 2000%; the log only counted the writes).
 function A.set_card_multiplier(percent)
     local changed, problem, sample = 0, nil, nil
     for _, spec in ipairs(CARD_TABLES) do
-        local table_object = find_table(spec.path)
+      local copies = table_copies(spec)
+      if #copies == 0 then
+          problem = problem or (spec.path:match("([%w_]+)$") .. ": not loaded")
+      end
+      for copy_index, table_object in ipairs(copies) do
         local ok, err = pcall(function()
-            if not table_object then
-                error("not loaded")
-            end
             local originals = card_originals[spec.path] or {}
             card_originals[spec.path] = originals
             for _, name in ipairs(table_object:GetRowNames()) do
@@ -1678,12 +1729,14 @@ function A.set_card_multiplier(percent)
                         local value = math.max(1, math.floor(original * percent / 100 + 0.5))
                         value = spec.cap and math.min(spec.cap, value) or value
                         data[spec.field] = value
-                        changed = changed + 1
+                        if copy_index == 1 then
+                            changed = changed + 1
+                        end
                         if not card_sample or card_sample.path == spec.path and card_sample.row == row then
                             card_sample = { path = spec.path, member = spec.member, field = spec.field, row = row,
                                 value = value }
                         end
-                        if not sample then
+                        if not sample and copy_index == 1 then
                             -- Read again from the table: if FindRow handed out a copy, the write is lost.
                             local again = table_object:FindRow(row)
                             local now = again and again[spec.member] and again[spec.member][spec.field]
@@ -1705,6 +1758,10 @@ function A.set_card_multiplier(percent)
         if not ok then
             problem = problem or (spec.path:match("([%w_]+)$") .. ": " .. tostring(err))
         end
+      end
+      if #copies > 1 and sample then
+          sample = sample .. (", %d copies of the table"):format(#copies)
+      end
     end
     return changed, problem, sample
 end
@@ -1712,12 +1769,12 @@ end
 -- Whether the drop chances the mod wrote are still in the table (test 34: no enemy card dropped in the first
 -- stage of a run, so the game may load the table again with a map). One changed row is read; nil when the
 -- table or row can't be read now.
-local card_sample -- { path =, member =, field =, row =, value = }
 function A.card_rates_intact()
     if not card_sample then
         return nil
     end
-    local table_object = find_table(card_sample.path)
+    local spec = CARD_TABLES[1]
+    local table_object = table_copies(spec)[1]
     if not table_object then
         return nil
     end
@@ -2821,8 +2878,15 @@ function Game.install(logic, now)
     -- Test 26: weapon cards earned by kills never reach OnLootCompendiumCard. The current weapon widget
     -- listens to DelegateOnUpgradeCompendiumEntry, and a dynamic delegate calls its listeners through
     -- ProcessEvent, so this sees a card the moment it is earned (the save scan is the fallback).
+    local upgrade_heard = {}
     add_hook(MODULE .. "CurrentWeaponWatcher:OnUpgradeCompendiumEntry", function(_, card, category)
         local name, cat = to_text(param(card)), param(category)
+        -- Test 35: each earned weapon card showed its notification twice; a second broadcast is logged.
+        local key = tostring(cat) .. ":" .. tostring(name)
+        upgrade_heard[key] = (upgrade_heard[key] or 0) + 1
+        if upgrade_heard[key] == 2 then
+            log(("Card notification for %s heard a second time"):format(key))
+        end
         if cat == 0 and logic.on_weapon_card then
             logic:on_weapon_card(name)
         end

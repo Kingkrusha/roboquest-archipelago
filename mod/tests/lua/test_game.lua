@@ -553,6 +553,42 @@ test("a widget inside the on-screen HUD counts as on screen; a hidden HUD or a w
     check(not A.in_view(card), "the HUD not on screen")
 end)
 
+test("enemy card chances go into the game state's own table and every loaded copy; a reset is noticed (tests 34-35)", function()
+    local Game = load_game({ class = fake_delegate({}) })
+    local function fake_table(id)
+        local rows = { SmallBot = { Enemy = { CompendiumCardLootChance = 2 } }, Boss = { Enemy = { CompendiumCardLootChance = 0 } } }
+        local t = object({ rows = rows })
+        function t:GetAddress() return id end
+        function t:GetFullName() return "DataTable /Game/Data/DT_Enemy.DT_Enemy" end
+        function t:GetRowNames() return { "SmallBot", "Boss" } end
+        function t:FindRow(row) return rows[row] end
+        return t
+    end
+    local own, stale = fake_table(1), fake_table(2)
+    local state = object({ DT_Enemy = own })
+    local world = object({ GameState = state })
+    _G.FindFirstOf = (function(original)
+        return function(class)
+            if class == "World" then return world end
+            return original(class)
+        end
+    end)(FindFirstOf)
+    _G.StaticFindObject = function(path) return path:find("DT_Enemy", 1, true) and stale or nil end
+    local A = Game.adapter
+    check_eq(A.card_table_key(), "1", "the game state's copy")
+    local changed, problem = A.set_card_multiplier(10000)
+    check(not problem, "no problem: " .. tostring(problem))
+    check_eq(changed, 1, "one row with a chance")
+    check_eq(own.rows.SmallBot.Enemy.CompendiumCardLootChance, 100, "the game state's copy is written")
+    check_eq(stale.rows.SmallBot.Enemy.CompendiumCardLootChance, 100, "and the other copy")
+    check_eq(own.rows.Boss.Enemy.CompendiumCardLootChance, 0, "no chance stays none")
+    check_eq(A.card_rates_intact(), true, "read back")
+    own.rows.SmallBot.Enemy.CompendiumCardLootChance = 2
+    check_eq(A.card_rates_intact(), false, "a reset is noticed (test 35: the check never ran)")
+    state.DT_Enemy = fake_table(3)
+    check_eq(A.card_table_key(), "3", "a new map's copy")
+end)
+
 test("a received data log calls the story popup listeners on screen with its row, unlocking nothing (test 34)", function()
     local hud = widget_in(nil)
     hud.top = true

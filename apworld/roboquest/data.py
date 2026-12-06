@@ -309,9 +309,11 @@ SUPERBOT_LOCATIONS = ("Class Unlock Spot: Superbot", "Quest: Superbot")
 SUPERBOT_NEEDS = ("Hero Cape",)
 SUPERBOT_NEEDS_ONE_OF = (GRAPPLING_HOOK, JETPACK)
 
-# Dominic (test 34): cards are checks only, never items (as items they clashed with the game's own
-# notifications). Their item IDs, and those of the old unnamed filler kinds, stay reserved for older seeds.
-COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
+# Filler kinds that stand for one of many named items (Dominic, 2026-12-02: every card is its own item):
+# each card kind becomes a "<name> Card" not in the pool yet. Dominic (test 35): cards can be items again
+# (test 34's double notification was the mod's weapon progress, not the items).
+CARD_FILLER = ("Weapon Card", "Enemy Card")
+COMPENDIUM_FILLER = ("Data Log",) + CARD_FILLER
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
 # Traps (Dominic, 2026-11-30): they replace a share of the filler (trap_percentage).
 TRAPS = ("Stun Trap", "Blind Trap", "Hack Trap", "Corrupted Item Trap")

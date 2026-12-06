@@ -1294,3 +1294,16 @@ test("enemy card chances are written again when the game has put its own back (t
     logic:tick(10)
     check_eq(game.card_percent, 10000, "written again once reset")
 end)
+
+test("enemy card chances are written as soon as a new map brings its own table (tests 34-35)", function()
+    local key = "a"
+    local logic, _, game = setup({ enemy_card_drop_rate = 10000 })
+    function game.card_table_key() return key end
+    logic:tick(1)
+    game.card_percent = nil
+    logic:tick(1.25)
+    check_eq(game.card_percent, nil, "same table: nothing to do")
+    key = "b"
+    logic:tick(1.5)
+    check_eq(game.card_percent, 10000, "the new copy is written on the next tick")
+end)

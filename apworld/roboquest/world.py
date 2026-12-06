@@ -48,7 +48,7 @@ class RoboquestWorld(World):
         return items.create_item_with_correct_classification(self, name)
 
     def get_filler_item_name(self) -> str:
-        return items.get_random_filler_item_name(self)
+        return items.extra_filler_item_name(self)
 
     def fill_slot_data(self) -> Mapping[str, Any]:
         slot_data = self.options.as_dict(
@@ -79,6 +79,7 @@ class RoboquestWorld(World):
             "boss_wrench_bonus",
             "enemy_card_drop_rate",
             "weapon_card_progression",
+            "card_filler",
             "trap_duration",
             "death_link",
         )
@@ -89,8 +90,8 @@ class RoboquestWorld(World):
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
         slot_data["data_log_checks"] = int(locations.data_logs_randomized(self))
-        # Dominic (test 34): cards are checks only. Seeds without this key had them as items with Card Filler on.
-        slot_data["card_items"] = 0
+        # Whether cards are items (seeds before test 36 lack it: Card Filler alone says so).
+        slot_data["card_items"] = int(bool(self.options.card_filler))
         return slot_data
 
     def class_locations(self) -> dict[str, dict[str, Any]]:

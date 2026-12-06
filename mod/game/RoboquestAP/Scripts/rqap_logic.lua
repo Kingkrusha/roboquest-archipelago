@@ -526,6 +526,17 @@ end
 Logic.CARD_RATE_CHECK_SECONDS = 2
 
 function Logic:apply_card_multiplier()
+    if self.game.card_table_key then
+        -- Tests 34-35: a new map brings a new game state with its own copy of the table, and the stage's first
+        -- enemies may be set up before "Run started"; the chances are written as soon as the copy changes.
+        local key = self.game.card_table_key()
+        if key and key ~= self.card_table_key then
+            if self.card_table_key then
+                self.card_multiplier_done = false
+            end
+            self.card_table_key = key
+        end
+    end
     if self.card_multiplier_done and self.game.card_rates_intact and (self.now or 0) >= (self.next_card_rate_check or 0) then
         -- Test 34: the first stage of a run dropped no enemy cards; the table is checked every few seconds and
         -- written again as soon as the game has put its own values back.
