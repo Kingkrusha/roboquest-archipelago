@@ -1081,6 +1081,24 @@ test("a splash with no widget on screen is shown later in a run", function()
     check(table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "shown in the run")
 end)
 
+test("a splash that can't show at the basecamp keeps its tries for the run (test 35: the Ruins Key)", function()
+    local logic, rqap, game = setup()
+    logic.settle_ticks = 0
+    game.running = false
+    game.at_basecamp = function() return true end
+    game.no_splash_widget = true
+    receive(logic, rqap, { "Jetpack" })
+    for t = 1, 60, 5 do
+        logic:tick(t)
+    end
+    check_eq(#logic.pending_splashes, 1, "still waiting after many basecamp tries")
+    game.at_basecamp = function() return false end
+    game.running = true
+    game.no_splash_widget = false
+    logic:tick(70)
+    check(table.concat(game.splashes, ","):find("artefact:Jetpack", 1, true), "shown in the run")
+end)
+
 test("Data Logs and cards are given at the basecamp when their splash can show there (test 22)", function()
     local logic, rqap, game = setup({ card_filler = 1 })
     game.running = false

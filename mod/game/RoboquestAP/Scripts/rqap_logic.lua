@@ -1060,8 +1060,11 @@ function Logic:show_pending_splashes()
     end
     self.next_splash_try = self.now + Logic.SPLASH_RETRY_SECONDS
     local entry = self.pending_splashes[1]
-    entry.tries = entry.tries + 1
     local shown = self:grant(function() return self.game.show_unlock(entry.splash[1], entry.splash[2]) end)
+    if not shown and not self.game.in_run() then
+        return -- test 35: a key received at the basecamp used up its tries there and never showed in the run
+    end
+    entry.tries = entry.tries + 1
     if shown or entry.tries >= Logic.SPLASH_TRIES then
         table.remove(self.pending_splashes, 1)
         self:log((shown and "Showed the unlock splash for " or "Gave up on the unlock splash for ") .. entry.key)
