@@ -189,11 +189,11 @@ test("the starting class's spot is checked at the start", function()
     check(sent_names(rqap)["Class Unlock Spot: Commando"], "Commando spot")
 end)
 
-test("a received log's pickup is wanted back until its check is done (test 29: Judged!)", function()
-    local logic, rqap, game = setup()
-    receive(logic, rqap, { "Data Log: The Punisher" })
-    check(logic:story_pickup_wanted_back("Superbot_Canyon_01"), "received, not found: bring the pickup back")
-    check(not logic:story_pickup_wanted_back("Slim_Ruins_01"), "not received: the game shows it anyway")
+test("a log an older build unlocked from an item keeps its pickup wanted back until its check is done", function()
+    local logic = setup()
+    logic.awarded_logs.Superbot_Canyon_01 = true
+    check(logic:story_pickup_wanted_back("Superbot_Canyon_01"), "awarded, not found: bring the pickup back")
+    check(not logic:story_pickup_wanted_back("Slim_Ruins_01"), "not awarded: the game shows it anyway")
     logic:check("Data Log: The Punisher")
     check(not logic:story_pickup_wanted_back("Superbot_Canyon_01"), "found: no longer")
 end)
@@ -644,32 +644,32 @@ test("one-shot items apply once, in a run", function()
     check_eq(game.item_rarities[1], 3, "the top roll is the highest rarity")
 end)
 
-test("a Data Log item unlocks that log; its pickup stays a check", function()
+test("a received Data Log shows its popup without the log; its pickup unlocks it and is the check (test 34)", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
-    receive(logic, rqap, { "Data Log: The Punisher" })
-    local row = "Superbot_Canyon_01"
-    check(game.stories[row], "that log is unlocked")
-    check_eq(#rqap.sent, 0, "awarding a log is not a check")
-    -- The game replays unlocked logs at the basecamp.
-    game.running = false
-    logic:tick(1)
-    logic:on_story(row)
-    check_eq(#rqap.sent, 0, "a replay at the basecamp is not finding it")
-    -- In a stage, picking up its pickup is.
     game.running = true
     logic:on_stage_start(false)
-    logic:on_story(row)
-    check(sent_names(rqap)["Data Log: The Punisher"], "finding the pickup counts")
-    -- A log that is already unlocked gives nothing more.
+    receive(logic, rqap, { "Data Log: The Punisher" })
+    local row = "Superbot_Canyon_01"
+    check(game.story_noticed[row], "the popup is shown")
+    check(not game.stories[row], "the log is not unlocked, so the game still places its pickup (The Oracle)")
+    check_eq(#rqap.sent, 0, "receiving a log is not a check")
+    check(logic.received_logs[row], "remembered")
+    check(not logic:story_pickup_wanted_back(row), "nothing to bring back")
+    check_eq(logic:on_story(row), nil, "the pickup's unlock goes ahead")
+    game.stories[row] = true
+    logic:tick(1)
+    check(sent_names(rqap)["Data Log: The Punisher"], "the pickup is the check")
+    check_eq(logic:on_splash("story", row), nil, "its splash shows")
+    check_eq(logic:on_splash("story", "None"), "hide", "the row None is still hidden")
+    -- A log already unlocked shows no popup.
     game.stories.Slim_Ruins_01 = true
-    local wrenches = game.wrenches or 0
-    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" })
-    check_eq(game.wrenches or 0, wrenches, "nothing instead")
-    check(logic.awarded_logs.Slim_Ruins_01, "remembered as awarded")
+    receive(logic, rqap, { "Data Log: The Punisher", "Data Log: Genius Investment" }, 2)
+    check(not game.story_noticed.Slim_Ruins_01, "no popup for a log already unlocked")
+    check_eq(#rqap.sent, 1, "still nothing sent for receiving")
 end)
 
-test("with data logs checks only, a pickup unlocks its log as in the game and sends its check (test 34)", function()
-    local logic, rqap, game = setup({ data_log_checks = 1, data_log_items = 0 })
+test("a data log pickup unlocks its log as in the game and sends its check (test 34)", function()
+    local logic, rqap, game = setup({ data_log_checks = 1 })
     logic.settle_ticks = 0
     game.running = true
     logic:on_stage_start(false)
@@ -678,55 +678,10 @@ test("with data logs checks only, a pickup unlocks its log as in the game and se
     logic:tick(0)
     check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is a check")
     check_eq(logic:on_splash("story", "Slim_Ruins_01"), nil, "its splash shows")
-    check(not logic:story_pickup_unwanted("Slim_Ruins_01"), "the pickup is left to the game")
     check(not logic:story_pickup_wanted_back("Slim_Ruins_01"), "nothing brought back")
     game.running = false
     logic:tick(1)
     check(game.stories["Slim_Ruins_01"], "kept at the basecamp")
-end)
-
-test("a data log pickup is a check and the log is taken back at the basecamp unless it was awarded", function()
-    local logic, rqap, game = setup({ data_log_checks = 1 })
-    logic.settle_ticks = 0
-    game.running = true
-    logic:on_stage_start(false)
-    game.stories["Slim_Ruins_01"] = true
-    check_eq(logic:on_story("Slim_Ruins_01"), "block", "the game's unlock is stopped")
-    logic:story_block_failed("Slim_Ruins_01") -- ... and when that did not work, the log is taken back
-    logic:tick(0)
-    check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is a check")
-    check(game.stories["Slim_Ruins_01"], "not reset during the stage (test 10 crashed 18 s after a reset)")
-    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "its splash is hidden")
-    -- Logs unlocked again by the reset don't show their splashes.
-    logic.granting, logic.quiet_stories = true, true
-    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "splash of a log unlocked again is hidden")
-    logic.granting, logic.quiet_stories = false, false
-    game.running = false
-    logic:tick(1)
-    check(not game.stories["Slim_Ruins_01"], "taken back at the basecamp")
-    -- An awarded log stays through a reset.
-    game.running = true
-    logic:on_stage_start(true)
-    receive(logic, rqap, { "Data Log: The Punisher" })
-    local row = next(game.stories)
-    check(row, "the log was awarded")
-    game.stories["Slim_Ruins_01"] = true
-    logic:on_story("Slim_Ruins_01")
-    game.running = false
-    logic:tick(2)
-    check(game.stories[row], "an awarded log stays")
-    check(not game.stories["Slim_Ruins_01"], "a picked up one goes")
-    -- With the checks off the pickup keeps its vanilla effect.
-    local logic2, _, game2 = setup({ data_log_checks = 0 })
-    logic2.settle_ticks = 0
-    game2.running = true
-    logic2:on_stage_start(false)
-    game2.stories["Slim_Ruins_01"] = true
-    logic2:on_story("Slim_Ruins_01")
-    game2.running = false
-    logic2:tick(0)
-    check(game2.stories["Slim_Ruins_01"], "kept when data log checks are off")
-    check_eq(logic2:on_splash("story", "Slim_Ruins_01"), nil, "splash shown when checks are off")
 end)
 
 test("data logs are only reset once the basecamp has settled", function()
@@ -755,37 +710,7 @@ test("data logs are only reset once the basecamp has settled", function()
     check(game.stories["Slim_Ruins_01"], "the wait starts again after a run")
 end)
 
-test("a data log pickup's unlock is stopped in a run only, and not for a log that was awarded", function()
-    local logic, rqap, game = setup({ data_log_checks = 1 })
-    game.running = true
-    logic:on_stage_start(false)
-    check_eq(logic:on_story("Slim_Ruins_01"), "block", "stopped in a run")
-    logic:tick(0)
-    check(sent_names(rqap)["Data Log: Genius Investment"], "the pickup is still a check")
-    check(not logic.revoke_stories["Slim_Ruins_01"], "nothing to take back when it was stopped")
-    receive(logic, rqap, { "Data Log: The Punisher" })
-    local row
-    for story in pairs(game.stories) do
-        row = story
-    end
-    check(row and logic.awarded_logs[row], "a log was awarded")
-    check(logic:on_story(row) ~= "block", "an awarded log is left alone")
-    local logic2, _, game2 = setup({ data_log_checks = 1 })
-    game2.running = false
-    check(logic2:on_story("Slim_Ruins_01") ~= "block", "not stopped outside a run")
-    check(logic2.revoke_stories["Slim_Ruins_01"], "taken back at the basecamp instead")
-    local logic3 = setup({ data_log_checks = 0 })
-    logic3.game.running = true
-    check(logic3:on_story("Slim_Ruins_01") ~= "block", "left alone when data log checks are off")
-end)
-
-test("a stopped data log unlock hides its splash, which carries the row None", function()
-    local logic = setup({ data_log_checks = 1 })
-    check_eq(logic:on_splash("story", "None"), "hide", "None is hidden")
-    check_eq(logic:on_splash("story", "Slim_Ruins_01"), "hide", "a log's splash is hidden")
-end)
-
-test("a data log pickup goes once its check is done, unless the log was sent from Archipelago", function()
+test("a data log pickup goes once its check is done, unless an older build unlocked the log", function()
     local logic, rqap, game = setup({ data_log_checks = 1 })
     game.running = true
     logic:on_stage_start(false)
@@ -795,16 +720,9 @@ test("a data log pickup goes once its check is done, unless the log was sent fro
     logic:tick(0)
     check(logic:story_pickup_unwanted("Slim_Ruins_01"), "gone after the pickup")
     check(not logic:story_pickup_unwanted("Not_A_Log"), "unknown rows are left alone")
-    -- A log sent from Archipelago keeps its pickup until the pickup is found.
-    receive(logic, rqap, { "Data Log: The Punisher" })
-    local row
-    for story in pairs(game.stories) do
-        if story ~= "Slim_Ruins_01" then
-            row = story
-        end
-    end
-    check(row and logic.awarded_logs[row], "the log was awarded")
-    check(not logic:story_pickup_unwanted(row), "the pickup of a sent log stays")
+    -- A log an older build unlocked from an item keeps its pickup until the pickup is found.
+    logic.awarded_logs.Superbot_Canyon_01 = true
+    check(not logic:story_pickup_unwanted("Superbot_Canyon_01"), "the pickup of an awarded log stays")
     -- With the checks off nothing is removed.
     local logic2 = setup({ data_log_checks = 0 })
     check(not logic2:story_pickup_unwanted("Slim_Ruins_01"), "kept when data log checks are off")
@@ -1052,23 +970,6 @@ test("wrenches: multiplier on what the game gives in a run, bonus for bosses", f
     check_eq(plain.wrenches, 10, "no multiplier without the option")
 end)
 
-test("the wrenches a data log pickup pays are taken back; the log pays them when it arrives", function()
-    local logic, _, game = setup({ data_log_checks = 1 })
-    game.running = true
-    logic:on_stage_start(false)
-    game.wrenches = 20
-    logic:tick(10)
-    check_eq(logic:on_story("Slim_Ruins_01"), "block", "stopped")
-    logic:tick(10.25)
-    check_eq(game.wrenches, 20, "nothing paid yet, nothing taken")
-    game.wrenches = 23 -- the pickup's own reward
-    logic:tick(10.5)
-    check_eq(game.wrenches, 20, "the 3 wrenches are taken back")
-    game.wrenches = 25 -- an enemy drop afterwards
-    logic:tick(11)
-    check_eq(game.wrenches, 25, "only once")
-end)
-
 test("a data log pickup that paid nothing within the wait takes nothing back", function()
     local logic, _, game = setup({ data_log_checks = 1 })
     game.running = true
@@ -1188,10 +1089,10 @@ test("Data Logs and cards are given at the basecamp when their splash can show t
     game.splash_ready = function() return ready, "not on screen" end
     receive(logic, rqap, { "Data Log: The Punisher", "Power Cells", "Scout Pawn Card" }, 1)
     logic:tick(2)
-    check(not game.stories.Superbot_Canyon_01, "waits while the splash can't show")
+    check(not game.story_noticed.Superbot_Canyon_01, "waits while the splash can't show")
     ready = true
     logic:tick(3)
-    check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
+    check(game.story_noticed.Superbot_Canyon_01, "the log's popup is shown at the basecamp")
     check(game.noticed and game.noticed.GunPawn, "the card too: the Power Cells (they need a run) no longer hold it up")
     check_eq(logic.camp_waiting[1], "Power Cells", "the Power Cells wait for the next stage")
 end)
@@ -1203,7 +1104,7 @@ test("filler that must wait for a stage doesn't hold up a Data Log behind it (te
     game.splash_ready = function(kind) return kind == "story", "the card displayer doesn't listen" end
     receive(logic, rqap, { "Hornet Bow Card", "Data Log: The Punisher" }, 1)
     logic:tick(2)
-    check(game.stories.Superbot_Canyon_01, "the log is given at the basecamp")
+    check(game.story_noticed.Superbot_Canyon_01, "the log's popup is shown at the basecamp")
     check(not (game.noticed and game.noticed.LongBow), "the card waits")
     game.running = true
     logic:on_stage_start(true)

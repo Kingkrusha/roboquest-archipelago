@@ -186,7 +186,8 @@ function Logic.new(rqap, game, ids, names)
     self.slot_data = rqap.get("slot_data") or {}
     -- DT_MetaRewards row -> what its basecamp purchase holds (kept for playing offline)
     self.basecamp_scouts = rqap.get("basecamp_scouts") or {}
-    self.awarded_logs = rqap.get("awarded_logs") or {} -- data logs given as filler before their pickup was found
+    self.awarded_logs = rqap.get("awarded_logs") or {} -- data logs unlocked by an item (builds before test 35)
+    self.received_logs = rqap.get("received_logs") or {} -- data logs received as items (popup only, see apply_data_log)
     self.descriptions_pending = next(self.basecamp_scouts) ~= nil
     self.description_tries = 0
     return self
@@ -795,7 +796,7 @@ function Logic:on_splash(kind, value)
         end
     elseif kind == "story" then
         -- "None" is the row a stopped unlock was handed (test 12: it was shown, with its sound).
-        hide = value == "None" or (self.ids.DATA_LOG[value] ~= nil and self:logs_are_items())
+        hide = value == "None"
     end
     return hide and "hide" or nil
 end
@@ -1288,24 +1289,24 @@ function Logic:apply_filler(name)
     return true
 end
 
--- A "Data Log: <title>" item unlocks that log. Its pickup is still in the world and still the check, so
--- the row is remembered (on_story): finding it later counts, a replay at the basecamp doesn't.
+-- A "Data Log: <title>" item shows the game's data log popup, but the log is not unlocked: the game never
+-- places the pickup of an unlocked log (The Oracle, test 33), and the pickup is the check. The log joins the
+-- compendium when its pickup is found, which also pays its 3 wrenches (Dominic, test 34: logs stay items).
 function Logic:apply_data_log(name, row)
     local game = self.game
-    self.awarded_logs[row] = true
-    self.rqap.set("awarded_logs", self.awarded_logs)
+    self.received_logs[row] = true
+    self.rqap.set("received_logs", self.received_logs)
     if game.is_story_unlocked(row) then
         self:log(name .. ": " .. row .. " is already unlocked")
-        self:notify("Archipelago: " .. name)
-        return true
+    elseif game.show_story_notice then
+        local ok, shown, why = pcall(function()
+            return self:grant(function() return game.show_story_notice(row) end)
+        end)
+        self:log(name .. ": " .. ((ok and shown) and "showed the data log popup" or
+            ("no data log popup (" .. tostring(ok and why or shown) .. ")")) .. "; " .. row .. " joins the compendium when its pickup is found")
     end
-    if self:grant(function() return game.unlock_story(row) end) then
-        self:log(name .. " unlocks " .. row .. (self.rqap.is_checked(self.ids.LOCATIONS[self.ids.DATA_LOG[row] or ""] or -1)
-            and " (its pickup was already found)" or ""))
-        self:notify("Archipelago: " .. name)
-        return true
-    end
-    return false
+    self:notify("Archipelago: " .. name)
+    return true
 end
 
 -- Locations ----------------------------------------------------------------------------------------
@@ -1554,21 +1555,14 @@ function Logic:granted_crystal_rows()
     return rows
 end
 
--- Whether data logs are Archipelago items, so a log pickup is only a check (seeds before test 35: with the
--- data log checks on). Dominic (test 34): logs are checks only; a pickup unlocks its log as in the game.
-function Logic:logs_are_items()
-    return self:option("data_log_checks", 0) ~= 0 and self:option("data_log_items", 1) ~= 0
-end
-
 -- Whether enemy cards are Archipelago items (seeds before test 35: Card Filler on). Dominic (test 34): cards
 -- are checks only, and a card found in the game shows its own notification.
 function Logic:cards_are_items()
     return self:option("card_items", 1) ~= 0 and self:option("card_filler", 0) ~= 0
 end
 
--- Returns "block" when the game's unlock of this log should be stopped before it happens (the log
--- comes from a Data Log item, so the pickup is only a check): the game layer then hands the unlock a row
--- that doesn't exist, which also stops the splashes that follow it (test 11: hiding them failed).
+-- A data log pickup's unlock: its check. The game unlocks the log as usual, with its popup and its 3 wrenches
+-- (test 35 build: a received log only shows its popup, so the pickup is what unlocks it). Never "block" now.
 function Logic:on_story(row)
     if self.granting then
         return
@@ -1576,23 +1570,11 @@ function Logic:on_story(row)
     if self.awarded_logs[row] and not (self.game.in_run() and self.stage_upgrades) then
         return -- the game replays unlocked logs at the basecamp; that isn't finding the pickup
     end
-    local block = false
     if self.awarded_logs[row] then
         self:log("Found the pickup of a data log that was already awarded: " .. row)
-    elseif self.ids.DATA_LOG[row] and self:logs_are_items() then
-        -- Test 8: the pickup is a check; the log itself comes from a Data Log item, not from the pickup.
-        if self.game.in_run() and not self.no_story_block then
-            block = true
-        else
-            self.revoke_stories[row] = true
-        end
-    end
-    if block and self.game.take_wrenches and self.game.wrench_amount then
-        -- The pickup pays the log's wrenches by itself; they belong to the log, which comes from the item.
-        self.pickup_wrenches = { base = self.game.wrench_amount(), until_at = (self.now or 0) + DATA_LOG_WRENCH_WAIT }
     end
     self:check(self.ids.DATA_LOG[row])
-    return block and "block" or nil
+    return nil
 end
 
 -- Test 15: a data log pays 3 wrenches when its pickup is grabbed and 3 more when the log arrives as an
@@ -1630,7 +1612,7 @@ end
 -- in the next stage saw its log unlocked and hid itself, and the check was out of reach).
 function Logic:story_pickup_wanted_back(row)
     local location = self.ids.DATA_LOG[row]
-    if not location or not self:logs_are_items() or not self.awarded_logs[row] then
+    if not location or self:option("data_log_checks", 0) == 0 or not self.awarded_logs[row] then
         return false
     end
     local id = self.ids.LOCATIONS[location]
@@ -1641,7 +1623,7 @@ end
 -- sent from Archipelago (a log that was sent keeps its pickup until the pickup is found).
 function Logic:story_pickup_unwanted(row)
     local location = self.ids.DATA_LOG[row]
-    if not location or not self:logs_are_items() or self.awarded_logs[row] then
+    if not location or self:option("data_log_checks", 0) == 0 or self.awarded_logs[row] then
         return false
     end
     local id = self.ids.LOCATIONS[location]

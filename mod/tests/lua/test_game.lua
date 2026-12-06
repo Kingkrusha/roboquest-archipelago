@@ -553,6 +553,22 @@ test("a widget inside the on-screen HUD counts as on screen; a hidden HUD or a w
     check(not A.in_view(card), "the HUD not on screen")
 end)
 
+test("a received data log calls the story popup listeners on screen with its row, unlocking nothing (test 34)", function()
+    local hud = widget_in(nil)
+    hud.top = true
+    local calls = {}
+    local text = widget_in(hud)
+    text.OnUnlockedStory = function(_, row) calls[#calls + 1] = tostring(row) end
+    local off_screen = widget_in(nil)
+    off_screen.OnUnlockedStory = function() calls[#calls + 1] = "off screen" end
+    local story = fake_delegate({ { text, "OnUnlockedStory" }, { off_screen, "OnUnlockedStory" } })
+    local Game = load_game({ class = fake_delegate({}), story = story })
+    local ok = Game.adapter.show_story_notice("Scientist_Oasis_01")
+    check(ok, "shown")
+    check_eq(#calls, 1, "one call")
+    check(calls[1]:find("Scientist_Oasis_01", 1, true), "with its row")
+end)
+
 test("a received card calls the notification inside the HUD with its row (test 30)", function()
     local Game = load_game({ class = fake_delegate({}) })
     local hud = widget_in(nil)

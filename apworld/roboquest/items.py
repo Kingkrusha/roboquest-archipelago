@@ -24,7 +24,7 @@ ALWAYS_PROGRESSION = {
     *(needed for needs in data.QUEST_ITEM_REQUIRES.values() for needed in needs),
     *(needed for needs in data.QUEST_REQUIRES.values() for needed in needs),
 }
-FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS) | set(DATA_LOG_ITEMS)  # old seeds
+FILLER_ITEMS = set(data.PICKUP_FILLER) | set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)  # cards: old seeds
 
 ITEM_NAME_GROUPS = {
     "Power Crystals": {data.POWER_CRYSTAL},
@@ -78,6 +78,9 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if world.options.late_game_logic and (name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS):
         # The late game puzzles need them (rules.py late_game_rule).
         return ItemClassification.progression | ItemClassification.useful
+    if name in DATA_LOG_ITEMS:
+        # It only shows the log's popup; the pickup unlocks the log, so Papy Pawn counts pickups (rules.py).
+        return ItemClassification.filler
     if name in data.TRAPS:
         return ItemClassification.trap
     if name in FILLER_ITEMS:
@@ -159,6 +162,12 @@ def create_all_items(world: RoboquestWorld) -> None:
     names += [f"Basecamp: {n}" for n in data.BASECAMP_NPCS]
     names += data.SPECIAL_WEAPONS
     names += list(data.QUEST_ITEMS)
+    from .locations import data_logs_randomized
+
+    if data_logs_randomized(world):
+        # Every log is its own item (Dominic, 2026-12-03 and test 34). It only shows the game's popup; the
+        # log is unlocked by its pickup, so Papy Pawn counts pickups and the items are filler.
+        names += DATA_LOG_ITEMS
     if world.options.endless_mode:
         names.append(data.ENDLESS_MODE)
 

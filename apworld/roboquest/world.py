@@ -89,9 +89,7 @@ class RoboquestWorld(World):
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
         slot_data["data_log_checks"] = int(locations.data_logs_randomized(self))
-        # Dominic (test 34): logs and cards are checks only. Seeds without these keys had them as items when
-        # their checks were on.
-        slot_data["data_log_items"] = 0
+        # Dominic (test 34): cards are checks only. Seeds without this key had them as items with Card Filler on.
         slot_data["card_items"] = 0
         return slot_data
 

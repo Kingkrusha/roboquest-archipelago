@@ -83,6 +83,18 @@ class RandomItemFiller(DefaultOnToggle):
     display_name = "Random Item Filler"
 
 
+class DataLogFiller(DefaultOnToggle):
+    """
+    With Data Log Checks also on, all 51 data logs are randomized: each is an item named after its log
+    ("Data Log: The Punisher") and each log pickup is a check. Receiving a log shows the game's data log popup;
+    the log joins your compendium when you pick up its pickup (the game never places the pickup of a log you
+    already have, so its check would be out of reach). Papy Pawn counts the logs you have picked up.
+    With this off, the data logs stay vanilla and Data Log Checks has no effect.
+    """
+
+    display_name = "Data Log Filler"
+
+
 class WrenchFillerMinimum(Range):
     """The fewest Wrenches a Wrench filler item gives."""
 
@@ -189,8 +201,7 @@ class GrindAchievements(Toggle):
 class DataLogChecks(Toggle):
     """
     Picking up each of the 51 data logs is a check, named by the log's title ("Data Log: The Punisher").
-    The logs are never items: picking one up unlocks it as in the game and sends its check. Papy Pawn counts
-    the logs you have picked up.
+    These checks only exist when Data Log Filler is also on; with Data Log Filler off, the logs stay vanilla.
     """
 
     display_name = "Data Log Checks"
@@ -403,6 +414,7 @@ class RoboquestOptions(PerGameCommonOptions):
     wrench_filler: WrenchFiller
     power_cell_filler: PowerCellFiller
     random_item_filler: RandomItemFiller
+    data_log_filler: DataLogFiller
     wrench_filler_minimum: WrenchFillerMinimum
     wrench_filler_maximum: WrenchFillerMaximum
     power_cell_filler_minimum: PowerCellFillerMinimum
@@ -460,6 +472,7 @@ option_groups = [
             WrenchFiller,
             PowerCellFiller,
             RandomItemFiller,
+            DataLogFiller,
             WrenchFillerMinimum,
             WrenchFillerMaximum,
             PowerCellFillerMinimum,

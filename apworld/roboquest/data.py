@@ -309,9 +309,8 @@ SUPERBOT_LOCATIONS = ("Class Unlock Spot: Superbot", "Quest: Superbot")
 SUPERBOT_NEEDS = ("Hero Cape",)
 SUPERBOT_NEEDS_ONE_OF = (GRAPPLING_HOOK, JETPACK)
 
-# Dominic (test 34): cards and data logs are checks only, never items (as items they clashed with the game's
-# own unlocks: doubled notifications, and a received log's pickup was never placed). Their item IDs, and
-# those of the old filler kinds, stay reserved for older seeds.
+# Dominic (test 34): cards are checks only, never items (as items they clashed with the game's own
+# notifications). Their item IDs, and those of the old unnamed filler kinds, stay reserved for older seeds.
 COMPENDIUM_FILLER = ("Data Log", "Weapon Card", "Enemy Card")
 PICKUP_FILLER = ("Random Item", "Power Cells", "Wrench")
 # Traps (Dominic, 2026-11-30): they replace a share of the filler (trap_percentage).

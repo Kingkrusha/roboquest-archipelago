@@ -2531,6 +2531,35 @@ function A.show_card_notice(row, category)
     return true
 end
 
+-- The game's data log popup without the log (Dominic, test 34: logs stay items, but the game never places
+-- the pickup of an unlocked log, so The Oracle's check was out of reach in test 33). The listeners of the
+-- controller's story delegate are called as the game would call them; at the basecamp, the mod's copy of
+-- the unlock text. UNCONFIRMED that this shows the popup and unlocks nothing; the result is logged.
+function A.show_story_notice(row)
+    restore_delegate("story")
+    local called, listeners = 0, 0
+    local ok, delegate = pcall(function() return player_controller().DelegateOnUnlockStory end)
+    local bindings = ok and delegate ~= nil and read_bindings(delegate) or nil
+    for _, binding in ipairs(bindings or {}) do
+        listeners = listeners + 1
+        if valid(binding.object) and in_view(binding.object, true) then
+            if pcall(function() binding.object[binding.name](binding.object, FName(row)) end) then
+                called = called + 1
+            end
+        end
+    end
+    local host = camp_hosts.unlock
+    if called == 0 and host and valid(host) and in_view(host) then
+        if pcall(function() host:OnUnlockedStory(FName(row)) end) then
+            called = called + 1
+        end
+    end
+    if called == 0 then
+        return false, ("no data log popup on screen (%d listeners)"):format(listeners)
+    end
+    return true
+end
+
 -- Basecamp popups (Dominic, test 27: Data Logs and cards received at the basecamp waited for the next
 -- run). The basecamp has no in-game screen, so the widgets that show them (the unlock text, the card
 -- displayer and the data log displayer) are not there. The mod creates its own copies there and takes

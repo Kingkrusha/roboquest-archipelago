@@ -8,6 +8,7 @@ class TestEverythingOn(RoboquestTestBase):
         "grind_achievements": True,
         "card_checks": True,
         "endless_mode": True,
+        "data_log_filler": False,
     }
 
     def test_endless_mode_item_exists(self) -> None:
@@ -24,15 +25,17 @@ class TestEverythingOn(RoboquestTestBase):
 
 
 class TestDefaultFiller(RoboquestTestBase):
-    def test_data_logs_are_checks_only(self) -> None:
+    def test_data_logs_are_items_and_checks(self) -> None:
         from ..items import DATA_LOG_ITEMS, ENEMY_CARD_ITEMS, WEAPON_CARD_ITEMS
         pool = [item.name for item in self.multiworld.itempool if item.player == self.player]
-        self.assertFalse(set(pool) & set(DATA_LOG_ITEMS), "data logs are never items (test 34)")
-        self.assertFalse(set(pool) & (set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)))
+        logs = [name for name in pool if name in DATA_LOG_ITEMS]
+        self.assertEqual(sorted(logs), sorted(DATA_LOG_ITEMS), "every Data Log placed once")
+        self.assertEqual(len(DATA_LOG_ITEMS), len(data.DATA_LOG_CHECK_ROWS))
+        self.assertFalse(set(pool) & (set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)), "cards are checks only")
         self.assertTrue({"Wrench", "Power Cells", "Random Item"} <= set(pool))
+        self.assertFalse(self.world.create_item(DATA_LOG_ITEMS[0]).advancement, "Papy Pawn counts pickups")
         slot_data = self.world.fill_slot_data()
         self.assertEqual(slot_data["data_log_checks"], 1)
-        self.assertEqual(slot_data["data_log_items"], 0)
         self.assertEqual(slot_data["card_items"], 0)
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         for row in data.DATA_LOG_CHECK_ROWS:
@@ -44,6 +47,15 @@ class TestDefaultFiller(RoboquestTestBase):
         regions = {data.data_log_region(row) for row in data.DATA_LOG_CHECK_ROWS}
         self.assertGreater(len(regions), 1)
         self.assertGreaterEqual(len(data.DATA_LOG_CHECK_ROWS) - len(data.DATA_LOG_REQUIRES), 35)
+
+
+class TestNoDataLogFiller(RoboquestTestBase):
+    options = {"data_log_filler": False}
+
+    def test_logs_stay_vanilla(self) -> None:
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertNotIn(data.data_log_location_name(data.DATA_LOG_CHECK_ROWS[0]), names)
+        self.assertEqual(self.world.fill_slot_data()["data_log_checks"], 0)
 
 
 class TestEverythingOff(RoboquestTestBase):
