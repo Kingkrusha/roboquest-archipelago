@@ -6,9 +6,8 @@ class TestEverythingOn(RoboquestTestBase):
     options = {
         "misc_achievements": True,
         "grind_achievements": True,
-        "card_checks": True,
         "endless_mode": True,
-        "data_log_filler": False,
+        "data_logs": False,
     }
 
     def test_endless_mode_item_exists(self) -> None:
@@ -31,12 +30,13 @@ class TestDefaultFiller(RoboquestTestBase):
         logs = [name for name in pool if name in DATA_LOG_ITEMS]
         self.assertEqual(sorted(logs), sorted(DATA_LOG_ITEMS), "every Data Log placed once")
         self.assertEqual(len(DATA_LOG_ITEMS), len(data.DATA_LOG_CHECK_ROWS))
-        self.assertFalse(set(pool) & (set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)), "Card Filler is off by default")
+        self.assertFalse(set(pool) & (set(WEAPON_CARD_ITEMS) | set(ENEMY_CARD_ITEMS)), "cards are off by default")
         self.assertTrue({"Wrench", "Power Cells", "Random Item"} <= set(pool))
         self.assertFalse(self.world.create_item(DATA_LOG_ITEMS[0]).advancement, "Papy Pawn counts pickups")
         slot_data = self.world.fill_slot_data()
         self.assertEqual(slot_data["data_log_checks"], 1)
-        self.assertEqual(slot_data["card_items"], 0)
+        self.assertEqual(slot_data["weapon_cards"], 0)
+        self.assertEqual(slot_data["enemy_cards"], 0)
         names = {location.name for location in self.multiworld.get_locations(self.player)}
         for row in data.DATA_LOG_CHECK_ROWS:
             self.assertIn(data.data_log_location_name(row), names)
@@ -56,8 +56,8 @@ class TestPowerCrystalOrder(RoboquestTestBase):
         self.assertEqual(order, self.world.fill_slot_data()["power_crystal_order"], "the same every time it is asked")
 
 
-class TestNoDataLogFiller(RoboquestTestBase):
-    options = {"data_log_filler": False}
+class TestNoDataLogs(RoboquestTestBase):
+    options = {"data_logs": False}
 
     def test_logs_stay_vanilla(self) -> None:
         names = {location.name for location in self.multiworld.get_locations(self.player)}
@@ -71,7 +71,7 @@ class TestEverythingOff(RoboquestTestBase):
         "stage_entry_checks": False,
         "class_achievements": False,
         "stat_achievements": False,
-        "data_log_checks": False,
+        "data_logs": False,
     }
 
     def test_only_vanilla_spots(self) -> None:
@@ -110,9 +110,16 @@ class TestStartingClassElementalist(RoboquestTestBase):
     def test_elementalist(self) -> None:
         self.assertEqual(data.CLASSES[self.world.options.starting_class.value], "Elementalist")
 
+    def test_no_check_at_the_starting_class_spot(self) -> None:
+        # Dominic (2026-12-07): the starting class is owned from the start, so its spot is no check.
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertNotIn("Class Unlock Spot: Elementalist", names)
+        self.assertIn("Class Unlock Spot: Ranger", names)
+        self.assertEqual(self.world.fill_slot_data()["starting_class_spot"], 0)
 
-class TestCardFiller(RoboquestTestBase):
-    options = {"card_filler": True, "card_checks": True}
+
+class TestCards(RoboquestTestBase):
+    options = {"weapon_cards": True, "enemy_cards": True}
 
     def test_cards_are_named_filler(self) -> None:
         from ..items import DATA_LOG_ITEMS, ENEMY_CARD_ITEMS, WEAPON_CARD_ITEMS
@@ -126,8 +133,8 @@ class TestCardFiller(RoboquestTestBase):
         self.assertFalse(set(pool) & {data.enemy_card_name(r) for r, e in data.ENEMIES.items() if e[1]},
                          "never a boss's card")
         slot_data = self.world.fill_slot_data()
-        self.assertEqual(slot_data["card_filler"], 1)
-        self.assertEqual(slot_data["card_items"], 1)
+        self.assertEqual(slot_data["weapon_cards"], 1)
+        self.assertEqual(slot_data["enemy_cards"], 1)
 
     def test_every_card_is_a_check(self) -> None:
         names = {location.name for location in self.multiworld.get_locations(self.player)}
@@ -172,10 +179,10 @@ class TestBossChecks(RoboquestTestBase):
         self.assertTrue(self.can_reach_location("Defeat Beetle Royale"))
 
 
-class TestCardFillerOnlyCards(RoboquestTestBase):
+class TestCardsOnlyFiller(RoboquestTestBase):
     # Only cards as filler: once every card is in the pool the rest becomes Wrenches.
-    options = {"card_filler": True, "card_checks": True, "wrench_filler": False, "power_cell_filler": False,
-               "random_item_filler": False, "data_log_filler": False}
+    options = {"weapon_cards": True, "enemy_cards": True, "wrench_filler": False, "power_cell_filler": False,
+               "random_item_filler": False, "data_logs": False}
 
     def test_each_card_once(self) -> None:
         from ..items import ENEMY_CARD_ITEMS, WEAPON_CARD_ITEMS
@@ -205,3 +212,31 @@ class TestNoFiller(RoboquestTestBase):
     def test_wrenches_when_every_filler_is_off(self) -> None:
         from ..items import filler_pool
         self.assertEqual(filler_pool(self.world), ("Wrench",))
+
+
+class TestWeaponCardsOnly(RoboquestTestBase):
+    options = {"weapon_cards": True}
+
+    def test_only_weapon_cards(self) -> None:
+        from ..items import ENEMY_CARD_ITEMS, WEAPON_CARD_ITEMS
+        pool = {item.name for item in self.multiworld.itempool if item.player == self.player}
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertTrue(pool & set(WEAPON_CARD_ITEMS))
+        self.assertFalse(pool & set(ENEMY_CARD_ITEMS))
+        self.assertIn("Hornet Bow Card", names)
+        self.assertNotIn("Scout Pawn Card", names)
+        slot_data = self.world.fill_slot_data()
+        self.assertEqual((slot_data["weapon_cards"], slot_data["enemy_cards"]), (1, 0))
+
+
+class TestEnemyCardsOnly(RoboquestTestBase):
+    options = {"enemy_cards": True}
+
+    def test_only_enemy_cards(self) -> None:
+        from ..items import ENEMY_CARD_ITEMS, WEAPON_CARD_ITEMS
+        pool = {item.name for item in self.multiworld.itempool if item.player == self.player}
+        names = {location.name for location in self.multiworld.get_locations(self.player)}
+        self.assertTrue(pool & set(ENEMY_CARD_ITEMS))
+        self.assertFalse(pool & set(WEAPON_CARD_ITEMS))
+        self.assertIn("Scout Pawn Card", names)
+        self.assertNotIn("Hornet Bow Card", names)

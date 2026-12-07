@@ -1397,6 +1397,9 @@ function Logic:check(location_name)
     if not location_name then
         return
     end
+    if location_name == self.ids.CLASS_SPOT[self:starting_class()] and self:option("starting_class_spot", 1) == 0 then
+        return -- Dominic (2026-12-07): the starting class's spot is no check (older seeds have one)
+    end
     local id = self.ids.LOCATIONS[location_name]
     if not id then
         self:log("Unknown location " .. location_name)
@@ -1660,16 +1663,38 @@ function Logic:granted_crystal_rows()
     return rows
 end
 
--- Whether enemy cards are Archipelago items (seeds before test 35: Card Filler on). Dominic (test 34): cards
--- are checks only, and a card found in the game shows its own notification.
-function Logic:cards_are_items()
+-- Dominic (2026-12-07): one option per kind of card ("weapon" or "enemy"), weapon_cards and enemy_cards, makes
+-- that kind both items and checks. Older seeds have Card Checks (both kinds checks) and Card Filler (both items).
+function Logic:card_kind_option(kind)
+    local value = self.slot_data and self.slot_data[kind .. "_cards"]
+    if value == nil then
+        return nil
+    end
+    return tonumber(value) ~= 0 and value ~= false
+end
+
+function Logic:card_checks_on(kind)
+    local own = self:card_kind_option(kind)
+    if own ~= nil then
+        return own
+    end
+    return self:option("card_checks", 0) ~= 0
+end
+
+-- Whether cards of the kind are Archipelago items (seeds before test 35: Card Filler on). Dominic (test 34):
+-- cards are checks only, and a card found in the game shows its own notification.
+function Logic:cards_are_items(kind)
+    local own = self:card_kind_option(kind)
+    if own ~= nil then
+        return own
+    end
     return self:option("card_items", 1) ~= 0 and self:option("card_filler", 0) ~= 0
 end
 
 -- Dominic (test 37): while cards and logs are Archipelago items, only a received one shows its notification; a
--- card found or earned, or a log picked up, is a check and shows nothing.
-function Logic:hides_found_cards()
-    return self:option("card_checks", 0) ~= 0 and self:cards_are_items()
+-- card found or earned, or a log picked up, is a check and shows nothing. kind: "weapon" or "enemy".
+function Logic:hides_found_cards(kind)
+    return self:card_checks_on(kind) and self:cards_are_items(kind)
 end
 
 function Logic:logs_are_items()
@@ -1896,7 +1921,7 @@ function Logic:record_card(card, category)
         cards[card] = true
         self.rqap.set(kind .. "_cards", cards)
     end
-    if self:option("card_checks", 0) == 0 then
+    if not self:card_checks_on(kind) then
         return -- test 17: card checks were sent with the card checks off
     end
     local location = self.card_location[category][card]
@@ -1919,8 +1944,9 @@ function Logic:on_card(card, category)
     if category == self.names.COMPENDIUM.Enemies and self.names.BOSS_CARD[card] then
         self:on_boss_card(card)
     end
-    local is_card = category == self.names.COMPENDIUM.Weapons or category == self.names.COMPENDIUM.Enemies
-    if is_card and self:hides_found_cards() then
+    local kind = (category == self.names.COMPENDIUM.Weapons and "weapon")
+        or (category == self.names.COMPENDIUM.Enemies and "enemy") or nil
+    if kind and self:hides_found_cards(kind) then
         return "hide"
     end
     self.card_heard_at = self.now

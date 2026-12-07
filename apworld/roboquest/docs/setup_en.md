@@ -6,7 +6,7 @@ options page, and connecting to a multiworld room.
 ## Required software
 
 - Roboquest (Steam or GOG)
-- [Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases) 0.6.9 or newer
+- [Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases) 0.6.7 or newer
 - The Roboquest Archipelago mod (not released yet)
 
 ## Connecting to a room

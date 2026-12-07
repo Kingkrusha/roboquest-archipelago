@@ -81,8 +81,10 @@ def create_vanilla_item_spots(world: RoboquestWorld) -> None:
     for key, region in data.KEY_SPOT_REGIONS.items():
         _add(world, region, [f"Find {key}"])
     class_regions = {"Ranger": "Oasis", "Superbot": "Moon"}  # Ranger: the Hidden Sanctuary next to Johnny
+    start = data.CLASSES[world.options.starting_class.value]
     for c in data.UNLOCKABLE_CLASSES:
-        _add(world, class_regions.get(c, "Canyon"), [f"Class Unlock Spot: {c}"])
+        if c != start:  # Dominic (2026-12-07): the starting class's spot is no check, it is owned from the start
+            _add(world, class_regions.get(c, "Canyon"), [f"Class Unlock Spot: {c}"])
     for item, (_, region) in data.QUEST_ITEMS.items():
         _add(world, region, [f"Find {item}"])
     for quest in data.NPC_QUESTS:
@@ -111,12 +113,14 @@ def create_optional_locations(world: RoboquestWorld) -> None:
         for row in data.DATA_LOG_CHECK_ROWS:
             _add(world, data.data_log_region(row), [data.data_log_location_name(row)])
 
-    if options.card_checks:
+    if options.weapon_cards:
         # A weapon's card is earned by kills with it, so it is where the weapon drops: LootLevel 2 weapons
-        # only from Act 2 on. An enemy's card needs one of the stages it appears in (rules.py).
+        # only from Act 2 on.
         for row in data.WEAPON_CARD_CHECK_ROWS:
             region = data.ACT_2_START if data.WEAPONS[row][1] >= 2 else "Canyon"
             _add(world, region, [data.weapon_card_name(row)])
+    if options.enemy_cards:
+        # An enemy's card needs one of the stages it appears in (rules.py).
         _add(world, data.BASECAMP, [data.enemy_card_name(row) for row in enemy_card_check_rows(world)])
 
 
@@ -128,8 +132,8 @@ def enemy_card_check_rows(world: RoboquestWorld) -> tuple[str, ...]:
 
 
 def data_logs_randomized(world: RoboquestWorld) -> bool:
-    # Dominic (2026-12-03): with Data Log Filler off the logs stay where they are, and so do their checks.
-    return bool(world.options.data_log_checks and world.options.data_log_filler)
+    # Dominic (2026-12-07): one option makes the logs both items and checks; off, they stay as in the game.
+    return bool(world.options.data_logs)
 
 
 def create_events(world: RoboquestWorld) -> None:

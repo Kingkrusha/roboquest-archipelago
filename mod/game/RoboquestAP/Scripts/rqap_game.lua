@@ -2696,7 +2696,7 @@ end
 -- delegate a hook sees, test 35), so the card notification's listeners are cleared for that moment. The save
 -- scan finds the earned card instead of the weapon widget's listener.
 hide_earned_card = function()
-    if logic_ref and logic_ref.hides_found_cards and logic_ref:hides_found_cards() then
+    if logic_ref and logic_ref.hides_found_cards and logic_ref:hides_found_cards("weapon") then
         suppress_delegate(game_instance(), "DelegateOnUpgradeCompendiumEntry", "card")
         -- With the notification held back, its listener doesn't hear of the card either, so the save scan
         -- is what finds it. Test 38: earned card checks then waited for the periodic scan (up to 5 s);

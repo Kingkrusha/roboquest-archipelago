@@ -96,9 +96,10 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
         if item in data.QUEST_ITEM_REQUIRES:
             world.set_rule(world.get_location(f"Find {item}"), HasAll(*data.QUEST_ITEM_REQUIRES[item]))
 
-    if world.options.card_checks:
+    if world.options.weapon_cards:
         for row, item in data.SPECIAL_WEAPON_CARD_NEEDS.items():
             world.set_rule(world.get_location(data.weapon_card_name(row)), Has(item))
+    if world.options.enemy_cards:
         for row in enemy_card_check_rows(world):
             rule = enemy_card_rule(data.ENEMIES[row][2])
             world.set_rule(world.get_location(data.enemy_card_name(row)), rule)

@@ -41,19 +41,20 @@ Each type has its own toggle: Wrenches, Power Cells (both 3 to 6 by default, set
 options) and Random Items (within the pickup rarity range) are on by default. If every type is off, the filler
 is Wrenches.
 
-With Data Log Filler and Data Log Checks both on (the default), all 51 data logs are randomized: every log is an
-item and every log pickup is a check. A received log shows the game's data log popup, and the log joins your
-compendium when you pick up its pickup (the game never places the pickup of a log you already have). Papy Pawn
-counts the logs you have picked up (5 for his first reward, 35 for the Metal Detector). With either option off,
-the data logs stay vanilla and are not checks.
+With Data Logs on (the default), all 51 data logs are randomized: every log is an item and every log pickup is a
+check. A received log shows the game's data log popup, and the log joins your compendium when you pick up its
+pickup (the game never places the pickup of a log you already have). Papy Pawn counts the logs you have picked up
+(5 for his first reward, 35 for the Metal Detector). With it off, the data logs stay as in the game and are not
+checks.
 
-With Card Filler on (off by default), compendium cards are filler items too, each named card at most once and never
-a boss's card. A received card shows the game's card notification but only joins your compendium once you find or
-earn it yourself, since the game only drops cards you don't have; received items never send checks.
+Weapon Cards and Enemy Cards (each off by default) work the same way for compendium cards: each card of that kind
+is a check and a filler item, each named card at most once and never a boss's card. A received card shows the
+game's card notification but only joins your compendium once you find or earn it yourself, since the game only
+drops cards you don't have; received items never send checks.
 
 ## What are the checks?
 
-- Every spot that normally gives one of the items above (crystals, gadgets, keys, class unlocks, NPC quests,
+- Every spot that normally gives one of the items above (crystals, gadgets, keys, class unlocks except your starting class's, NPC quests,
   finding the special weapons and quest items, Basecamp purchases). A quest item that arrives before its pickup
   was found sends the pickup's check, since the game no longer spawns a pickup for an item you have.
 - Optionally: first entry to each stage, first kill of each boss, achievements (class, stat, other, counter),
@@ -63,9 +64,8 @@ earn it yourself, since the game only drops cards you don't have; received items
   boss's card is not a card check of its own.
 
 Every card and Data Log is its own check, named the way the game names it: "Hornet Bow Card", "Scout Pawn Card",
-"Data Log: The Punisher". A log or card you pick up or earn unlocks as in the game and sends its check. While logs
-(or, with Card Filler, cards) are items, only a received one shows its notification; one you pick up or earn
-shows none.
+"Data Log: The Punisher". A log or card you pick up or earn unlocks as in the game and sends its check. Only a
+received log or card shows its notification; one you pick up or earn shows none.
 Enemy Card Drop Rate makes enemies drop their card more often (5000 or more: nearly every kill) and Weapon Card
 Progression makes weapon cards fill up in fewer kills. Weapon cards of weapons that only drop from Act 2 on are Act
 2 checks, and an enemy's card is in logic once a stage it appears in can be reached.

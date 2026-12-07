@@ -95,7 +95,7 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
         return ItemClassification.progression | ItemClassification.useful
     if name in ALWAYS_PROGRESSION:
         return ItemClassification.progression | ItemClassification.useful
-    if name in data.SPECIAL_WEAPON_CARD_NEEDS.values() and world.options.card_checks:
+    if name in data.SPECIAL_WEAPON_CARD_NEEDS.values() and world.options.weapon_cards:
         # The weapon's card is earned by kills with it.
         return ItemClassification.progression | ItemClassification.useful
     if name == "Buddy Bot" and world.options.misc_achievements:
@@ -120,8 +120,10 @@ def filler_pool(world: RoboquestWorld) -> tuple[str, ...]:
         pool += ("Power Cells",)
     if options.random_item_filler:
         pool += ("Random Item",)
-    if options.card_filler:
-        pool += data.CARD_FILLER
+    if options.weapon_cards:
+        pool += ("Weapon Card",)
+    if options.enemy_cards:
+        pool += ("Enemy Card",)
     return pool or ("Wrench",)  # every filler type off: Wrenches
 
 

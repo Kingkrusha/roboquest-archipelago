@@ -37,7 +37,7 @@ game: Roboquest
 Roboquest:
   required_power_crystals: 4
   death_link: true
-  data_log_checks: true
+  data_logs: true
   stat_achievements: true
 """
 

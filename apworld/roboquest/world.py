@@ -72,8 +72,6 @@ class RoboquestWorld(World):
             "stat_achievements",
             "misc_achievements",
             "grind_achievements",
-            "data_log_checks",
-            "card_checks",
             "endless_mode",
             "starting_class",
             "skip_tutorial",
@@ -83,7 +81,8 @@ class RoboquestWorld(World):
             "boss_wrench_bonus",
             "enemy_card_drop_rate",
             "weapon_card_progression",
-            "card_filler",
+            "weapon_cards",
+            "enemy_cards",
             "trap_duration",
             "death_link",
         )
@@ -94,8 +93,8 @@ class RoboquestWorld(World):
         # Where each class item is, for the text on the locked classes in the basecamp.
         slot_data["class_locations"] = self.class_locations()
         slot_data["data_log_checks"] = int(locations.data_logs_randomized(self))
-        # Whether cards are items (seeds before test 36 lack it: Card Filler alone says so).
-        slot_data["card_items"] = int(bool(self.options.card_filler))
+        # The starting class's spot is no location (seeds before 2026-12-07 have one, sent at the start).
+        slot_data["starting_class_spot"] = 0
         slot_data["power_crystal_order"] = list(self.power_crystal_order)
         # Boss checks are one per boss, sent when its card drops (seeds before test 38 lack it: one per stage).
         slot_data["boss_by_card"] = 1

@@ -29,6 +29,9 @@ def load_data():
     return module
 
 
+LEGACY_SLOT_DATA_KEYS = ("card_checks", "card_filler", "card_items", "card_multiplier")
+
+
 def slot_data_keys() -> list[str]:
     tree = ast.parse((WORLD_DIR / "world.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
@@ -41,6 +44,8 @@ def slot_data_keys() -> list[str]:
                     if isinstance(inner.slice, ast.Constant) and isinstance(inner.slice.value, str):
                         keys.append(inner.slice.value)
             if keys:
+                # Keys older seeds still send, which the mod reads for them (the card options before 2026-12-07).
+                keys += [key for key in LEGACY_SLOT_DATA_KEYS if key not in keys]
                 return keys
     raise SystemExit("could not find the slot_data keys in fill_slot_data (world.py)")
 

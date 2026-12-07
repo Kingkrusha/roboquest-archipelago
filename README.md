@@ -23,7 +23,7 @@ are progression; basecamp upgrades, classes and gadgets are useful; filler is Wr
 
 ## Installing the apworld
 
-Requires Archipelago 0.6.9 or newer.
+Requires Archipelago 0.6.7 or newer.
 
 1. Build `roboquest.apworld` (or take it from a release once there is one):
 
