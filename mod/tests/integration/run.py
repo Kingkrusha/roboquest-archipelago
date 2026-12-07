@@ -55,6 +55,13 @@ def slot_data_keys() -> list[str]:
     return gen_lua_data.slot_data_keys()
 
 
+def legacy_slot_data_keys() -> tuple[str, ...]:
+    sys.path.insert(0, str(REPO / "mod" / "tools"))
+    import gen_lua_data  # noqa: E402
+
+    return gen_lua_data.LEGACY_SLOT_DATA_KEYS
+
+
 def load_multidata(path: Path) -> dict:
     raw = path.read_bytes()
     # Format: one version byte, then zlib-compressed pickle (see MultiServer.Context.decompress).
@@ -142,7 +149,9 @@ def main() -> int:
             slot_data = connected["slot_data"]
             assert slot_data["required_power_crystals"] == 4, slot_data
             assert slot_data["death_link"] == 1, slot_data
-            assert set(slot_data_keys()) <= set(slot_data), set(slot_data_keys()) - set(slot_data)
+            # Every key a current seed sends; the legacy ones are only for older seeds.
+            current = set(slot_data_keys()) - set(legacy_slot_data_keys())
+            assert current <= set(slot_data), current - set(slot_data)
             assert slot_data["achievement_ids"]["Achievement: Max Level"] == "MAX_LEVEL_REACHED"
             items = [e for e in events if e["event"] == "items"][-1]["items"]
             assert sorted(items) == expected_items, (len(items), len(expected_items))
