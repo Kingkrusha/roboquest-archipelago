@@ -1,13 +1,27 @@
 # Roboquest Setup Guide
 
-The Roboquest mod is not released yet. This page will cover installing the mod, creating a YAML from the
-options page, and connecting to a multiworld room.
-
 ## Required software
 
-- Roboquest (Steam or GOG)
+- Roboquest on Windows (Steam or GOG)
 - [Archipelago](https://github.com/ArchipelagoMW/Archipelago/releases) 0.6.7 or newer
-- The Roboquest Archipelago mod (not released yet)
+- The Roboquest Archipelago mod (`RoboquestAP-<version>.zip`, which includes UE4SS), from the
+  [project repository](https://github.com/Kingkrusha/roboquest-archipelago)
+
+## Installing the mod
+
+1. Open the game's `RoboQuest\Binaries\Win64` folder (Steam: right-click Roboquest, Manage, Browse local files).
+2. Unzip the mod into it, so `dwmapi.dll` and the `ue4ss` folder sit next to `RoboQuest-Win64-Shipping.exe`.
+3. Recommended: turn off Steam Cloud for Roboquest and keep a copy of `%LOCALAPPDATA%\RoboQuest\Saved\SaveGames`.
+
+The mod plays on its own save and puts your normal save back when the game closes. Each seed gets its own
+fresh save: the first time you connect to a new seed, restart the game when the mod asks. Reset Progress in
+the game's settings only resets the randomizer save, and the mod sets it up again (tutorial skipped,
+starting class, received items given back).
+
+## Creating a YAML
+
+In the Archipelago Launcher, click Generate Template Options, copy `Roboquest.yaml` from
+`Players/Templates` into `Players`, set your slot `name` and change the options you want.
 
 ## Connecting to a room
 

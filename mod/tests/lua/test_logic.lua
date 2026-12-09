@@ -1418,3 +1418,95 @@ test("enemy card chances are written as soon as a new map brings its own table (
     logic:tick(1.5)
     check_eq(game.card_percent, 10000, "the new copy is written on the next tick")
 end)
+
+-- Progress reset from the game's settings (Dominic, 2026-12-09) -----------------------------------------
+
+local function reset_game(game)
+    game.rewards, game.artefacts, game.crystals = {}, {}, {}
+    game.classes = { Guardian = true } -- a new save starts with the Guardian
+    game.selected_class = "Guardian"
+    game.tutorial = false
+    game.running = false -- reset from the settings menu, outside a run
+end
+
+local RESET_ITEMS = { "Class: Recon", "Ruins Key", "Jetpack", "Grappling Hook", "Class: Elementalist", "Power Crystal", "Wrench" }
+
+test("a progress reset sets the fresh save up again: tutorial skipped, starting class, items given quietly", function()
+    local logic, rqap, game = setup({ skip_tutorial = 1, starting_class = 2 }, function(game)
+        game.classes.Guardian = true
+    end)
+    receive(logic, rqap, RESET_ITEMS)
+    logic:tick(0)
+    check_eq(game.selected_class, "Recon", "Recon selected at the start")
+    local wrenches, applied = game.wrenches, rqap.get("items_applied")
+    local sent = #rqap.sent
+    game.splashes, game.announced, game.messages = {}, {}, {}
+
+    reset_game(game)
+    for _ = 1, Logic.RESET_TICKS + 1 do
+        logic:tick(0)
+    end
+    check(game.tutorial, "tutorial skipped again")
+    check(game.classes.Recon and game.classes.Magus, "classes given again")
+    check(not game.classes.Guardian, "the Guardian taken back again")
+    check_eq(game.selected_class, "Recon", "the starting class selected again")
+    check(game.artefacts.Jetpack and game.artefacts.Grapple, "gadgets given again")
+    check(game.rewards[R.RoadDoor], "key door open again")
+    check(game.crystals.Oasis_Corrupt, "crystal given again")
+    check_eq(#game.splashes + #game.announced, 0, "nothing announced again: " .. table.concat(game.splashes, ",") .. " / " .. table.concat(game.announced, ","))
+    check_eq(game.wrenches, wrenches, "Wrenches not given twice")
+    check_eq(rqap.get("items_applied"), applied, "one-time items stay applied")
+    check_eq(#rqap.sent, sent, "no checks from the reset")
+    check(table.concat(game.messages, "\n"):find("progress reset", 1, true), "the player is told")
+
+    -- Once set up again, nothing more happens.
+    local calls = #game.calls
+    for _ = 1, 10 do
+        logic:tick(0)
+    end
+    check_eq(#game.calls, calls, "set up once")
+end)
+
+test("a reset the tutorial can't show (it was kept) is seen from the save losing its unlocks", function()
+    local logic, rqap, game = setup({ skip_tutorial = 0, starting_class = 2 }, function(game)
+        game.classes.Guardian = true
+    end)
+    receive(logic, rqap, RESET_ITEMS)
+    for _ = 1, Logic.SCAN_EVERY_TICKS + 1 do
+        logic:tick(0)
+    end
+    local sent = #rqap.sent
+    reset_game(game)
+    logic.dirty = true -- the game made new save files
+    logic:tick(0)
+    logic:tick(0)
+    check(not game.tutorial, "the tutorial stays when the seed keeps it")
+    check(game.classes.Recon and game.artefacts.Jetpack, "items given again")
+    check_eq(game.selected_class, "Recon", "the starting class selected again")
+    check_eq(#rqap.sent, sent, "the lost unlocks are not checks")
+end)
+
+test("the tutorial read as not done for a moment is not a reset", function()
+    local logic, rqap, game = setup({ skip_tutorial = 1 })
+    receive(logic, rqap, { "Jetpack" })
+    local calls = #game.calls
+    game.tutorial = false
+    logic:tick(0)
+    game.tutorial = true
+    for _ = 1, 10 do
+        logic:tick(0)
+    end
+    check_eq(#game.calls, calls, "nothing set up again")
+end)
+
+test("looks_reset needs most unlocks gone", function()
+    local function snap(n)
+        local rewards = {}
+        for i = 1, n do rewards[tostring(i)] = true end
+        return { rewards = rewards }
+    end
+    check(Logic.looks_reset(snap(20), snap(1)), "20 to 1")
+    check(not Logic.looks_reset(snap(20), snap(6)), "20 to 6")
+    check(not Logic.looks_reset(snap(3), snap(0)), "too few to tell")
+    check(not Logic.looks_reset(snap(20), snap(19)), "one taken back")
+end)

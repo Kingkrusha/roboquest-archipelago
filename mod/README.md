@@ -140,7 +140,7 @@ The mod logs to `ue4ss/Mods/RoboquestAP/RoboquestAP.log` and the UE4SS console.
 |---|---|---|
 | `server` | `archipelago.gg:38281` | `host:port`; `ws://` / `wss://` prefixes are fine |
 | `slot`, `password` | | |
-| `profile` | `archipelago` | Names the AP profile. One profile belongs to one seed: use a new name for a new seed |
+| `profile` | `archipelago` | Names the AP profile. One profile belongs to one seed; the mod picks a new one by itself for a new seed (below) |
 | `auto_connect` | `true` | |
 | `separate_save` | `true` | Use the profile's own save files instead of the normal ones |
 | `save_games_dir` | | Empty means `%LOCALAPPDATA%\RoboQuest\Saved\SaveGames` |
@@ -160,6 +160,20 @@ that doesn't happen (the helper was killed or is missing), the next start of the
 notices the swap was still active and recovers before swapping again.
 
 Files live in `ue4ss/Mods/RoboquestAP/profiles/<profile>/` (`ap_state.json` and `SaveGames/`).
+
+**A new seed** gets its own profile, so it starts on a fresh save. When the mod connects to a seed other
+than the one its profile belongs to, it disconnects, writes a new profile name (`<slot>-<seed>`) into
+`config.json` and asks you to restart the game: the save was already swapped in at startup, so the new
+profile's fresh save takes over at the next start. The old profile and its save stay as they were, and
+setting `profile` back in `config.json` returns to that seed.
+
+**Resetting progress** in the game's settings starts the profile's save over (the normal save isn't
+touched while the mod runs). The mod notices (the tutorial is no longer done, or the save lost almost
+every unlock at once, right after the game's `CreateSaveFiles`) and sets the fresh save up as at the
+start of a seed: the tutorial skipped (if the seed skips it), classes the seed hasn't given taken back,
+the starting class selected, and every received unlock given again without its splash. Checks stay sent,
+and one-time items (Wrenches, Power Cells, random items) are not given twice. Log: "The game's progress
+was reset (...)".
 
 **Steam Cloud** syncs the SaveGames folder (`RQProfile.sav` and friends) when the game starts and after
 it exits. The mod swaps the profile's files in after Steam's download at startup. The save guard is
@@ -501,3 +515,6 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   - Generation failed on Archipelago 0.6.7: the manifest asked for 0.6.9, so 0.6.7 read the world as version 0.0.0 and the template's `requires` block never matched. `minimum_ap_version` is now 0.6.7 and the world version 0.2.0 (the options changed).
   - The starting class's Class Unlock Spot is no location any more (slot `starting_class_spot` = 0); older seeds still send it at the start.
   - Options merged: Data Logs (on) replaces Data Log Filler + Data Log Checks; Weapon Cards and Enemy Cards (off) each make that kind items and checks, replacing Card Filler + Card Checks. The mod reads `weapon_cards`/`enemy_cards` per kind and falls back to the old keys for older seeds.
+- Saves (Dominic, 2026-12-09):
+  - A new seed picks a new profile by itself (`<slot>-<seed>`, written into `config.json`) and asks for a restart, instead of refusing the seed until `profile` was changed by hand. Needs a new `main.dll`.
+  - A progress reset from the game's settings sets the fresh save up again (tutorial skip, starting class, received unlocks given again quietly). Lua only.

@@ -62,6 +62,11 @@ namespace rqap
 
         const std::filesystem::path& mod_dir() const { return m_mod_dir; }
 
+        // A seed the current profile doesn't belong to: config.json gets a profile of its own for that seed
+        // (an existing one bound to it, or a new one), used from the next start of the game, since the save
+        // swap happens at start. Returns the profile's name.
+        std::string prepare_profile_for_seed(const std::string& seed);
+
       private:
         std::filesystem::path profile_dir() const;
         void load_profile();
@@ -74,6 +79,9 @@ namespace rqap
         bool m_wrong_seed = false;
         bool m_started = false;
     };
+
+    // The profile name for a seed: "<slot>-<seed>", with characters a folder name can't hold replaced.
+    std::string profile_name_for_seed(const std::string& slot, const std::string& seed);
 
     // "wss://host:port" -> "host:port". APCpp picks wss or ws itself.
     std::string normalize_server_address(std::string address);

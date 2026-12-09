@@ -41,3 +41,36 @@ TEST(config_defaults_are_written)
     CHECK(config.separate_save);
     CHECK(rqap::Config::load(dir.path / "config.json").server == "archipelago.gg:38281");
 }
+
+TEST(profile_name_for_a_seed)
+{
+    CHECK(rqap::profile_name_for_seed("kingkrusha", "02689561587025272279") == "kingkrusha-02689561587025272279");
+    CHECK(rqap::profile_name_for_seed("Robo Quest!", "1") == "Robo_Quest_-1");
+    CHECK(rqap::profile_name_for_seed("", "7") == "archipelago-7");
+}
+
+TEST(a_new_seed_gets_its_own_profile_for_the_next_start)
+{
+    // Dominic (2026-12-09): a new seed shouldn't need a profile name typed into config.json.
+    TempDir dir;
+    write_file(dir.path / "config.json", R"({"slot": "Robo", "profile": "old", "separate_save": false, "auto_connect": false})");
+    rqap::Runtime runtime(dir.path);
+    runtime.start();
+    runtime.profile().bind("111", "Robo");
+    runtime.profile().save();
+    CHECK(runtime.prepare_profile_for_seed("222") == "Robo-222");
+    CHECK(rqap::Config::load(dir.path / "config.json").profile == "Robo-222");
+    CHECK(rqap::Config::load(dir.path / "config.json").slot == "Robo");
+
+    // A profile of that name that belongs to yet another seed is never reused.
+    rqap::Profile taken(dir.path / "profiles" / "Robo-333" / "ap_state.json");
+    taken.bind("999", "Robo");
+    taken.save();
+    CHECK(runtime.prepare_profile_for_seed("333") == "Robo-333-2");
+    // One already bound to the seed is.
+    rqap::Profile mine(dir.path / "profiles" / "Robo-444" / "ap_state.json");
+    mine.bind("444", "Robo");
+    mine.save();
+    CHECK(runtime.prepare_profile_for_seed("444") == "Robo-444");
+    runtime.stop();
+}

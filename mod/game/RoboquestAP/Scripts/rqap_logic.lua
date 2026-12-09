@@ -310,7 +310,9 @@ function Logic:tick(now)
         self:apply_revocations()
         self:apply_save_revocations()
         self:lap("take-backs")
+        self:watch_for_reset()
         self:sync_grants()
+        self.quiet_grants = false -- the grants a progress reset asked for are done
         self:lap("grants")
         if not self.save_set_up and self.items_known and self:has_slot_data() then
             local snapshot = self.game.snapshot()
@@ -774,6 +776,9 @@ function Logic:grant_once(key, fn, splash, present)
     if splash and splash[1] == "class" and splash[2] == self:starting_class_row() then
         splash = nil -- test 32 (Dominic): the starting class showed its unlock splash in the first run
     end
+    if self.quiet_grants then
+        splash = nil -- given again after a progress reset: nothing new to announce
+    end
     if self:grant(fn) then
         granted[key] = true
         self.rqap.set("granted", granted)
@@ -907,6 +912,9 @@ function Logic:sync_grants()
     local game = self.game
     local names = self.names
     self.verify_snapshot = self.verify_grants and (self.tick_snapshot or game.snapshot()) or nil
+    -- Grants go through the player too (its runtime copy, and the game's splash), except the ones a
+    -- progress reset makes again outside a run, which the next run reads from the save.
+    local announce = not (self.quiet_grants and not game.in_run())
 
     if not self:has_slot_data() then
         return -- the starting class isn't known yet
@@ -926,7 +934,7 @@ function Logic:sync_grants()
     for i = 1, math.min(self:crystal_count(), #crystal_stages) do
         local level = self.level_row_by_stage[crystal_stages[i]]
         self:grant_once("crystal:" .. i, function()
-            return game.add_crystal(level, true)
+            return game.add_crystal(level, announce)
         end, { "crystal", level }, function() return self:in_save("crystals", level) end)
     end
 
@@ -934,7 +942,7 @@ function Logic:sync_grants()
         if self:owns(gadget) then
             self:grant_once("gadget:" .. gadget, function()
                 local row = self.artefact_row_by_gadget[gadget]
-                local ok = game.unlock_artefact(row, true)
+                local ok = game.unlock_artefact(row, announce)
                 if names.ITEM_REWARD[gadget] then
                     ok = game.unlock_permanent_reward(names.ITEM_REWARD[gadget]) and ok
                 end
@@ -953,7 +961,7 @@ function Logic:sync_grants()
             -- The door, not the key: a key in the save stops its pickup from spawning (test 5).
             -- The splash still shows the key.
             self:grant_once("door:" .. key, function()
-                return game.unlock_permanent_reward(names.KEY_DOOR[key], true)
+                return game.unlock_permanent_reward(names.KEY_DOOR[key], announce)
             end, { "reward", names.KEY_REWARD[key] }, function() return self:reward_in_save(names.KEY_DOOR[key]) end)
             -- With its door open the game doesn't spawn the key's pickup either (test 6), so finding
             -- the key counts as done.
@@ -978,19 +986,19 @@ function Logic:sync_grants()
         -- No splash of the mod's own: test 8 crashed the game inside OnUnlockedPermanentReward for the
         -- Collector, which has no splash.
         self:grant_once("npc:Collector", function()
-            return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"], true)
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Collector"], announce)
         end, nil, function() return self:reward_in_save(names.ITEM_REWARD["Collector"]) end)
     end
     if self:owns("Basecamp: Burger Bill") then
         self:grant_once("npc:Burger Bill", function()
-            return game.unlock_permanent_reward(names.ITEM_REWARD["Burger Bill"], true)
+            return game.unlock_permanent_reward(names.ITEM_REWARD["Burger Bill"], announce)
         end, nil, function() return self:reward_in_save(names.ITEM_REWARD["Burger Bill"]) end)
     end
     for _, weapon in ipairs(self.ids.SPECIAL_WEAPONS) do
         if self:owns(weapon) then
             local reward = names.ITEM_REWARD[weapon]
             self:grant_once("weapon:" .. weapon, function()
-                return game.unlock_permanent_reward(reward, true)
+                return game.unlock_permanent_reward(reward, announce)
             end, function()
                 -- Test 9 crashed in the mod's own splash when the weapon was found in the same run and
                 -- is the one in use (it stays in the save until the basecamp): then there is no new
@@ -1006,7 +1014,7 @@ function Logic:sync_grants()
         if self:owns(item) then
             local reward = names.ITEM_REWARD[item]
             self:grant_once("quest item:" .. item, function()
-                return game.unlock_permanent_reward(reward, true)
+                return game.unlock_permanent_reward(reward, announce)
             end, { "reward", reward }, function() return self:reward_in_save(reward) end)
             -- A collectable the save has doesn't spawn its pickup (as with keys, test 5), so the pickup's
             -- check would be out of reach.
@@ -1439,6 +1447,10 @@ function Logic:scan()
     self.tick_snapshot = snapshot -- the grant check in this tick reads the same save
     self.dirty = false
     local seen = self.rqap.get("seen")
+    if seen and self.save_set_up and Logic.looks_reset(seen, snapshot) then
+        self:on_save_reset("the save lost almost every unlock")
+        return true
+    end
     if seen then
         local handlers = {
             rewards = function(key) self:process_permanent_reward(tonumber(key)) end,
@@ -2316,6 +2328,69 @@ function Logic:status_text()
         self.rqap.version, self.rqap.status(), config.slot ~= "" and config.slot or "(no slot)", config.server,
         #self.items, progress, self.rqap.goal_done() and "done" or "not done")
         .. (", %s, level %s"):format(self.game.in_run() and "in a run" or "not in a run", tostring(self.game.current_level()))
+end
+
+-- Progress reset in the game's settings (Dominic, 2026-12-09): the game starts its save over, in the AP
+-- profile's separate save while the mod runs (the normal save is not touched). The mod then sets the fresh
+-- save up as at the start of a seed: the tutorial skipped, the starting class, every received item given
+-- again (without their splashes). Checks stay sent, and Wrenches, Power Cells and other one-time filler
+-- are not given twice. A reset shows as the tutorial no longer being done, or the save losing almost every
+-- unlock at once.
+Logic.RESET_MIN_UNLOCKS = 4
+Logic.RESET_TICKS = 4 -- about a second
+local RESET_KINDS = { "rewards", "artefacts", "classes", "crystals" }
+
+function Logic.looks_reset(before, now)
+    local function count(snapshot)
+        local n = 0
+        for _, kind in ipairs(RESET_KINDS) do
+            for _ in pairs(snapshot[kind] or {}) do
+                n = n + 1
+            end
+        end
+        return n
+    end
+    local had, has = count(before), count(now)
+    return had >= Logic.RESET_MIN_UNLOCKS and has * 4 <= had and has <= 2
+end
+
+function Logic:watch_for_reset()
+    if not self.save_set_up or not self.game.tutorial_done then
+        return
+    end
+    local done = self.game.tutorial_done()
+    if done == true then
+        self.last_tutorial_done = true
+        self.tutorial_lost_ticks = 0
+    elseif done == false and self.last_tutorial_done then
+        -- Only a lasting change counts, not one read while the game loads its save.
+        self.tutorial_lost_ticks = (self.tutorial_lost_ticks or 0) + 1
+        if self.tutorial_lost_ticks >= Logic.RESET_TICKS then
+            self:on_save_reset("the tutorial is no longer done")
+        end
+    end
+end
+
+-- The game made new save files (BP_AGameInstance:CreateSaveFiles): compare the save at once.
+function Logic:on_save_files_created()
+    self:log("The game created new save files")
+    self.dirty = true
+end
+
+function Logic:on_save_reset(why)
+    self:log("The game's progress was reset (" .. why .. "): setting the save up again for Archipelago")
+    self.save_set_up = false
+    self.last_tutorial_done = nil
+    self.tutorial_lost_ticks = 0
+    self.rqap.set("granted", nil)
+    self.regranted = {}
+    self.quiet_grants = true
+    self.camp_reconciled = false
+    local snapshot = self.game.snapshot()
+    if snapshot then
+        self.rqap.set("seen", snapshot)
+    end
+    self:notify("Archipelago: progress reset. The tutorial is skipped and your items are given again.")
 end
 
 -- Forget what was granted, so everything received is granted again (e.g. after the save was reset).

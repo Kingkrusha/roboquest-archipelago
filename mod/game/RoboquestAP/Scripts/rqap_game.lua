@@ -3040,6 +3040,12 @@ function Game.install(logic, now)
         end
     end
 
+    -- A progress reset in the settings makes the game start its save over (Dominic, 2026-12-09).
+    add_hook(BP_GAME_INSTANCE .. ":CreateSaveFiles", function() end, function()
+        if logic.on_save_files_created then
+            logic:on_save_files_created()
+        end
+    end)
     add_hook(BP_GAME_INSTANCE .. ":UnlockPermanentReward", function(_, reward)
         local value = param(reward)
         logic:on_permanent_reward(value)

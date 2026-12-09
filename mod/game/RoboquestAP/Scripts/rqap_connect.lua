@@ -155,10 +155,19 @@ local STATUS_TEXT = {
     wrong_seed = "This save profile belongs to another seed. Set a new \"profile\" in config.json and restart the game.",
 }
 
+-- The profile the game started with. A mod build that makes a profile for a new seed by itself (2026-12-09)
+-- writes the new one into config.json when it meets the new seed; an older build leaves it as it was.
+local start_profile = nil
+
 local function status_text(status)
     local text = STATUS_TEXT[status] or tostring(status)
     if status == "connected" then
         text = "Connected as " .. tostring(rqap.config().slot) .. "."
+    elseif status == "wrong_seed" then
+        local profile = rqap.config().profile
+        if start_profile and profile and profile ~= start_profile then
+            text = "This is a new seed. Close the game and start it again to play it on a fresh save."
+        end
     end
     return text
 end
@@ -323,6 +332,8 @@ end
 
 function Connect.install(rqap_, logic_, clock_)
     rqap, logic, clock = rqap_, logic_, clock_
+    local ok, config = pcall(rqap.config)
+    start_profile = ok and type(config) == "table" and config.profile or nil
     if type(RegisterKeyBind) == "function" and type(Key) == "table" then
         pcall(RegisterKeyBind, Key[Connect.KEY], function()
             ExecuteInGameThread(Connect.toggle)

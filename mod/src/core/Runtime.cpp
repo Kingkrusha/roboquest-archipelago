@@ -131,11 +131,16 @@ namespace rqap
         {
             if (!m_profile->bind(result.seed, m_config.slot))
             {
-                log("Profile '" + m_config.profile + "' belongs to seed " + m_profile->seed() + ", but the server runs seed " + result.seed +
-                    ". Set a new profile name in config.json for this seed and restart the game.");
+                // A new seed. The save in use is the old seed's, so nothing is sent this session; the next start
+                // swaps in a fresh save for the new seed (Dominic, 2026-12-09: no editing config.json by hand).
+                const std::string old_profile = m_config.profile;
+                const std::string old_seed = m_profile->seed();
+                const std::string next = prepare_profile_for_seed(result.seed);
+                log("Profile '" + old_profile + "' belongs to seed " + old_seed + ", but the server runs seed " + result.seed +
+                    ". The next start of the game uses profile '" + next + "' with a fresh save for this seed.");
                 m_wrong_seed = true;
                 ApClient::instance().disconnect();
-                update.messages.push_back("This Archipelago profile belongs to a different seed. Use a new profile name in config.json.");
+                update.messages.push_back("Archipelago: this is a new seed. Close the game and start it again to play it on a fresh save.");
                 return update;
             }
             log("Connected to seed " + result.seed);
@@ -220,6 +225,39 @@ namespace rqap
         {
             ApClient::instance().scout(locations);
         }
+    }
+
+    std::string profile_name_for_seed(const std::string& slot, const std::string& seed)
+    {
+        std::string name = (slot.empty() ? std::string("archipelago") : slot) + "-" + seed;
+        for (char& c : name)
+        {
+            const bool plain = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+            if (!plain)
+            {
+                c = '_';
+            }
+        }
+        return name;
+    }
+
+    std::string Runtime::prepare_profile_for_seed(const std::string& seed)
+    {
+        const std::string base = profile_name_for_seed(m_config.slot, seed);
+        std::string name = base;
+        for (int n = 2;; ++n)
+        {
+            Profile candidate(m_mod_dir / "profiles" / name / "ap_state.json");
+            candidate.load();
+            if (candidate.seed().empty() || candidate.seed() == seed)
+            {
+                break; // new, or already this seed's
+            }
+            name = base + "-" + std::to_string(n);
+        }
+        m_config.profile = name;
+        save_config();
+        return name;
     }
 
     std::string normalize_server_address(std::string address)
