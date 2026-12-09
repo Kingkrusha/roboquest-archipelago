@@ -1,0 +1,146 @@
+name: Mod
+
+on:
+  push:
+    branches: [main]
+    paths: ["mod/**", "apworld/**", ".github/workflows/mod.yml"]
+  pull_request:
+    paths: ["mod/**", "apworld/**", ".github/workflows/mod.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # RE-UE4SS commit the mod is built against. The mod DLL only works with the UE4SS built from it.
+  UE4SS_COMMIT: 6eb3d9bc3346ba01f7191612b5812e0e47a3bbe1
+
+jobs:
+  core-linux:
+    name: Core, Lua and server tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # libcairo2-dev: Archipelago's kivymd 2 pulls in pycairo, which Linux builds from source.
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build lua5.4 liblua5.4-dev libcairo2-dev
+
+      - name: Generated Lua data is up to date
+        run: python3 mod/tools/gen_lua_data.py --check
+
+      - name: Build
+        run: |
+          cmake -S mod -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+
+      - name: Native tests
+        run: ./build/rqap_tests
+
+      - name: Lua logic tests
+        run: lua5.4 mod/tests/lua/run.lua
+
+      - name: Lua scripts against the native bridge
+        run: ./build/rqap_lua_host "$RUNNER_TEMP/host" mod/tests/lua/host_main.lua mod/game/RoboquestAP/Scripts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Archipelago
+        run: |
+          git clone --depth 1 https://github.com/ArchipelagoMW/Archipelago.git "$RUNNER_TEMP/Archipelago"
+          python -m pip install -r "$RUNNER_TEMP/Archipelago/requirements.txt" "setuptools>=75,<81"
+
+      - name: Play a seed against a real Archipelago server
+        run: python mod/tests/integration/run.py --archipelago "$RUNNER_TEMP/Archipelago" --harness build/rqap_harness
+
+  core-windows:
+    name: Core and server tests (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+
+      - name: Build
+        run: |
+          cmake -S mod -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          cmake --build build --target rqap_tests rqap_harness
+
+      - name: Native tests
+        run: ./build/rqap_tests.exe
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Archipelago
+        run: |
+          git clone --depth 1 https://github.com/ArchipelagoMW/Archipelago.git "$env:RUNNER_TEMP/Archipelago"
+          python -m pip install -r "$env:RUNNER_TEMP/Archipelago/requirements.txt" "setuptools>=75,<81"
+
+      - name: Play a seed against a real Archipelago server
+        run: python mod/tests/integration/run.py --archipelago "$env:RUNNER_TEMP/Archipelago" --harness build/rqap_harness.exe
+
+  mod-dll:
+    name: UE4SS mod DLL and package (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # UE4SS's Unreal headers (UEPseudo) are private to GitHub accounts linked to Epic Games, so this
+      # job needs a token from such an account in the UEPSEUDO_PAT secret. Without it the job is skipped.
+      - name: Check for UEPseudo access
+        id: access
+        env:
+          UEPSEUDO_PAT: ${{ secrets.UEPSEUDO_PAT }}
+        run: |
+          if ($env:UEPSEUDO_PAT) { "ok=true" >> $env:GITHUB_OUTPUT }
+          else { Write-Host "::notice::UEPSEUDO_PAT is not set, so the mod DLL is not built. See mod/README.md." }
+
+      - uses: actions/checkout@v4
+        if: steps.access.outputs.ok == 'true'
+
+      - uses: actions/checkout@v4
+        if: steps.access.outputs.ok == 'true'
+        with:
+          repository: UE4SS-RE/RE-UE4SS
+          ref: ${{ env.UE4SS_COMMIT }}
+          path: RE-UE4SS
+          submodules: recursive
+          token: ${{ secrets.UEPSEUDO_PAT }}
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: steps.access.outputs.ok == 'true'
+        with:
+          arch: x64
+
+      - uses: seanmiddleditch/gha-setup-ninja@v5
+        if: steps.access.outputs.ok == 'true'
+
+      - name: Build UE4SS and the mod
+        if: steps.access.outputs.ok == 'true'
+        run: |
+          cmake -S mod -B build-dll -G Ninja -DCMAKE_BUILD_TYPE=Game__Shipping__Win64 `
+            -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl `
+            -DRQAP_UE4SS_DIR="${{ github.workspace }}/RE-UE4SS" -DRQAP_BUILD_TESTS=OFF
+          cmake --build build-dll --target RoboquestAP RoboquestAP-SaveGuard UE4SS proxy
+
+      - name: Package
+        if: steps.access.outputs.ok == 'true'
+        run: python mod/tools/package.py --ue4ss-src RE-UE4SS --build-dir build-dll --out "dist/RoboquestAP-${{ github.sha }}.zip"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.access.outputs.ok == 'true'
+        with:
+          name: RoboquestAP-${{ github.sha }}
+          path: dist/*.zip

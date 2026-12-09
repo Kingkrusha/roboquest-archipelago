@@ -28,16 +28,14 @@ def create_all_regions(world: RoboquestWorld) -> None:
 
 def all_connections(world: RoboquestWorld) -> list[tuple[str, str]]:
     """Every (from, to) pair in the region graph. Entrance rules are set in rules.py."""
-    connections: list[tuple[str, str]] = [(data.BASECAMP, stage) for stage in data.ACT_ENTRY_STAGES[1]]
+    connections: list[tuple[str, str]] = [(data.BASECAMP, data.FIRST_STAGE)]
+    # The hubs stand for "the act is reached" (checks that can happen in any of its stages); they lead nowhere.
     hubs = {2: data.ACT_2_START, 3: data.ACT_3_START}
 
     for stage in data.STAGES:
         connections += [(stage.name, target) for target in stage.leads_to]
-        if stage.ends_act:
+        if stage.ends_act and stage.act + 1 in hubs:
             connections.append((stage.name, hubs[stage.act + 1]))
-
-    for act, hub in hubs.items():
-        connections += [(hub, stage) for stage in data.ACT_ENTRY_STAGES[act]]
 
     if world.options.endless_mode:
         connections.append((data.BASECAMP, data.ENDLESS))

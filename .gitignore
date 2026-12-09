@@ -35,3 +35,6 @@ x64/
 Thumbs.db
 .idea/
 .vscode/
+
+# APCpp data package cache (written to the working directory)
+.datapkg-cache/

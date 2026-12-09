@@ -31,7 +31,7 @@ completion is the `Victory` event placed there.
 | Stage unlocks | 1 per locked stage | only stages that already have an unlock condition in the vanilla game (below) |
 
 Locked-stage unlocks, taken from the game's keys, doors and secret doors:
-Mine Key, Road Key, Fields Key, Electrical Key, Secret Water Key, Museum Key, Stadium Key, Cinema Key,
+Mine Key, Road Key, Fields Key, Electrical Key, Secret Water Key, Art Gallery Ticket, Stadium Ticket, Cinema Ticket,
 Electrical Code, Quarry Code, Oasis Time door, Waterfall door, Corrupted City door, Bot Cave, Nasa door.
 Which stage each one opens is confirmed from `DT_Levels` **(DT)**.
 Stages with no vanilla unlock condition stay open and are never gated by an item.
@@ -39,26 +39,25 @@ Stages with no vanilla unlock condition stay open and are never gated by an item
 ### Helpful (useful)
 
 - **Class unlocks**: Commando, Recon, Engineer, Sentinel, Magus, Superbot (Guardian is the starting class).
-- **Other gadgets** (10): Battery Burger, Bunny Crouch, Collier, Fire Boots, Glass Canon, Hero Landing,
-  Pickup Magnet, Free Affix Reroll, Ride Speed Firerate, Story Capsule Detector.
+- **Other gadgets** (10): Fanny Pack (unused in the game), Bunny Crouch, Collier, Fire Boots, Glass Canon, Hero Landing,
+  Battery Burger, Free Affix Reroll, Ride Speed Firerate, Story Detector.
 - **Basecamp upgrades**: 46 meta reward blueprints, roughly 55 upgrades in total (`BP_MetaReward_*` assets, grouped as Affix, Artefact,
-  Chest, Healbot, Merchant, etc.); costs and order come from `DT_MetaRewards` **(DT)**.
+  Chest, Healbot, Merchant, etc.); costs and order come from `DT_MetaRewards` **(DT)**. The world uses only the 47 upgrades
+  on the basecamp board (`DT_MetaRewardBoard`); the other `DT_MetaRewards` rows, the Gadget Bundles among them, are off it.
 - **Basecamp NPC unlocks**: the Collector (`CollectorBasecamp` / Dead Cell Collector quest) and Burger Bill.
   (Bazaar Bob is unlocked by a Basecamp upgrade, so it comes with that item.)
 
-### Filler (default: compendium filler)
+### Filler
 
-- Data Logs (story capsules)
-- Weapon Cards
-- Enemy Cards
+Each filler type has its own toggle (defaults in brackets):
+- Wrenches (on), `wrench_filler_minimum` to `wrench_filler_maximum` (3 to 6)
+- Power Cells (on), `power_cell_filler_minimum` to `power_cell_filler_maximum` (3 to 6)
+- Random Items (on): a random item rolled within `pickup_min_rarity` to `pickup_max_rarity`
+- Data Logs (on)
+- Weapon Cards and Enemy Cards (`card_filler`, off): each unlocks a missing card that is not a boss's
+  (boss cards drop in the boss fights and send the boss checks)
 
-### Filler (alternative: one-time pickups)
-
-With `filler_type: pickups`, the compendium filler is replaced by one-time pickups granted on receipt:
-- a random item rolled within `pickup_min_rarity` to `pickup_max_rarity` (Common / Rare / Legendary,
-  from the game's own `CommonItem` / `RareItem` / `LegendaryItem` reward types)
-- Power Cells
-- Wrenches
+With every type off the filler is Wrenches.
 
 ## Locations (checks)
 
@@ -91,7 +90,7 @@ region off Basecamp, only created when the option is on.
 
 ## Options
 
-`required_power_crystals` (1 to 6, default 6), `filler_type`, `pickup_min_rarity`, `pickup_max_rarity`,
+`goal` (power_crystals, classes or both), `required_power_crystals` (1 to 6, default 6), `required_classes`, `required_difficulty` (default standard), the filler toggles and ranges, `pickup_min_rarity`, `pickup_max_rarity`,
 `boss_checks`, `stage_entry_checks`, `class_achievements`, `stat_achievements`, `misc_achievements`,
 `grind_achievements`, `data_log_checks`, `card_checks`, `endless_mode`, `starting_class`, `death_link`.
 

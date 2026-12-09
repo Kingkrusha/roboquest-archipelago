@@ -1,6 +1,8 @@
 {
 	"game": "Roboquest",
-	"minimum_ap_version": "0.6.9",
-	"world_version": "0.1.0",
+	"version": 7,
+	"compatible_version": 7,
+	"minimum_ap_version": "0.6.7",
+	"world_version": "0.2.0",
 	"authors": ["Kingkrusha"]
 }
