@@ -518,3 +518,4 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
 - Saves (Dominic, 2026-12-09):
   - A new seed picks a new profile by itself (`<slot>-<seed>`, written into `config.json`) and asks for a restart, instead of refusing the seed until `profile` was changed by hand. Needs a new `main.dll`.
   - A progress reset from the game's settings sets the fresh save up again (tutorial skip, starting class, received unlocks given again quietly). Lua only.
+- Late game logic removed (Dominic, 2026-12-13): the Late Game Logic and Late Game Gadgets options are gone. Burger Bill needs nothing; the Dead Cell Collector's quest needs all six Power Crystals. The three Basecamp NPCs and the gadgets are no longer progression because of it (Grappling Hook, Jetpack, Hero Cape, Shovel and Buddy Bot still are). World version 0.3.0; no mod change.

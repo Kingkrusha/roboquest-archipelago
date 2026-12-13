@@ -85,49 +85,37 @@ class TestDefaults(RoboquestTestBase):
         self.assertIn("Basecamp Purchase: Starting Weapon", names)
 
 
-class TestLateGameLogic(RoboquestTestBase):
-    def test_late_puzzles_need_the_early_unlocks_and_gadgets(self) -> None:
-        for needed in (*data.EARLY_UNLOCK_ITEMS, data.GRAPPLING_HOOK, data.JETPACK):
-            self.collect_all_but([needed])
-            for location in data.LATE_LOCATIONS:
-                self.assertFalse(self.can_reach_location(location), f"{location} without {needed}")
-            self.collect_by_name(needed)
-            for location in data.LATE_LOCATIONS:
-                self.assertTrue(self.can_reach_location(location), f"{location} with {needed}")
-            self.multiworld.state = self.multiworld.get_all_state(False)
-            self.multiworld.state.prog_items[self.player].clear()
+class TestLatePuzzles(RoboquestTestBase):
+    """Dominic, 2026-12-13: Burger Bill needs nothing; the Dead Cell Collector needs all six Power Crystals only."""
 
-    def test_late_puzzles_need_the_set_number_of_gadgets(self) -> None:
-        self.collect_all_but(list(data.GADGETS))
-        self.collect_by_name([data.GRAPPLING_HOOK, data.JETPACK, *data.EARLY_UNLOCK_ITEMS])
-        others = [g for g in data.GADGETS if g not in (data.GRAPPLING_HOOK, data.JETPACK)]
-        count = self.world.options.late_game_gadgets.value - 2  # the two core gadgets count too
-        self.collect_by_name(others[: count - 1])
-        self.assertFalse(self.can_reach_location("Quest: Burger Bill"))
-        self.collect_by_name(others[count - 1 : count])
+    def test_collector_needs_all_six_crystals(self) -> None:
+        self.collect_all_but([data.POWER_CRYSTAL, data.VICTORY])
+        crystals = self.get_items_by_name(data.POWER_CRYSTAL)
+        self.collect(crystals[: data.POWER_CRYSTAL_COUNT - 1])
+        self.assertFalse(self.can_reach_location(data.COLLECTOR_QUEST))
+        self.collect(crystals[data.POWER_CRYSTAL_COUNT - 1 :])
+        self.assertTrue(self.can_reach_location(data.COLLECTOR_QUEST))
+
+    def test_no_gadget_or_unlock_gate(self) -> None:
+        self.collect_all_but([*data.GADGETS, *data.EARLY_UNLOCK_ITEMS, data.VICTORY])
         self.assertTrue(self.can_reach_location("Quest: Burger Bill"))
+        self.assertTrue(self.can_reach_location(data.COLLECTOR_QUEST))
 
     def test_early_unlocks_are_early_items(self) -> None:
         early = self.multiworld.early_items[self.player]
         for name in data.EARLY_UNLOCK_ITEMS:
             self.assertEqual(early.get(name), 1, name)
 
-    def test_early_unlocks_are_progression(self) -> None:
-        for name in data.EARLY_UNLOCK_ITEMS:
-            (item,) = self.get_items_by_name(name)
-            self.assertTrue(item.advancement, name)
+    def test_late_game_options_are_gone(self) -> None:
+        self.assertFalse(hasattr(self.world.options, "late_game_logic"))
+        self.assertFalse(hasattr(self.world.options, "late_game_gadgets"))
 
 
-class TestLateGameLogicOff(RoboquestTestBase):
-    options = {"late_game_logic": False, "early_basecamp_unlocks": False}
+class TestEarlyUnlocksOff(RoboquestTestBase):
+    options = {"early_basecamp_unlocks": False}
 
-    def test_nothing_gated_and_nothing_early(self) -> None:
+    def test_nothing_early(self) -> None:
         self.assertEqual(self.multiworld.early_items[self.player], {})
-        self.collect_all_but([data.VICTORY])
-        self.multiworld.state.prog_items[self.player].clear()
-        self.assertTrue(self.can_reach_location("Quest: Burger Bill"))
-        (item,) = self.get_items_by_name("Basecamp: Chef Paul")
-        self.assertFalse(item.advancement)
 
 
 class TestRequiredDifficulty(RoboquestTestBase):

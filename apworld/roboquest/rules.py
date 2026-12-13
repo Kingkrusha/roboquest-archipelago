@@ -61,13 +61,6 @@ def goal_rule(world: RoboquestWorld) -> Rule:
     return rule
 
 
-def late_game_rule(world: RoboquestWorld) -> Rule:
-    return (
-        HasAll(*data.EARLY_UNLOCK_ITEMS, data.GRAPPLING_HOOK, data.JETPACK)
-        & HasFromListUnique(*data.GADGETS, count=world.options.late_game_gadgets.value)
-    )
-
-
 def enemy_card_rule(stage_rows: tuple[str, ...]) -> Rule:
     # Any one stage the enemy appears in (a DT_Levels row that may be one of two stages needs both).
     options = []
@@ -134,9 +127,7 @@ def set_all_location_rules(world: RoboquestWorld) -> None:
         rule = True_() if count <= 5 else And(*(CanReachRegion(region) for region in regions))
         world.set_rule(world.get_location(f"Quest: {quest}"), rule)
 
-    if world.options.late_game_logic:
-        for name in data.LATE_LOCATIONS:
-            world.set_rule(world.get_location(name), late_game_rule(world))
+    world.set_rule(world.get_location(data.COLLECTOR_QUEST), Has(data.POWER_CRYSTAL, count=data.POWER_CRYSTAL_COUNT))
 
 
 def set_completion_condition(world: RoboquestWorld) -> None:

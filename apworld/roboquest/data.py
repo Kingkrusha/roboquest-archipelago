@@ -293,15 +293,12 @@ GADGET_BUNDLE_COUNT = 5
 
 BASECAMP_NPCS = ("Collector", "Burger Bill")
 
-# Early and late game logic (Dominic, 2026-10-12), expressed as access rules and the standard early items
-# setting, controlled by options. The three Basecamp unlocks other upgrades depend on are meant for early
-# checks; the late game puzzles (the Chromatic Cell, Superbot, Burger Bill and the Collector) need them,
-# the Grappling Hook, the Jetpack and most gadgets, so nothing early can sit behind them.
+# The three Basecamp unlocks other upgrades depend on are meant for early checks (Dominic, 2026-10-12), through
+# Archipelago's early items setting (option Early Basecamp Unlocks).
 EARLY_UNLOCK_ITEMS = ("Basecamp: Smithing Joe", "Basecamp: Bazaar Bob", "Basecamp: Chef Paul")
-LATE_LOCATIONS = (
-    "Quest: Burger Bill",
-    "Quest: Dead Cell Collector",
-)
+# The Dead Cell Collector needs all six Power Crystals and nothing else; Burger Bill needs nothing (Dominic,
+# 2026-12-13, replacing the Late Game Logic option).
+COLLECTOR_QUEST = "Quest: Dead Cell Collector"
 # Superbot (Dominic, 2026-12-03): the Grappling Hook or the Jetpack for the Bowtie, the Hero Cape and all six
 # Power Crystals; then the Heroic Core from Alfred (Water) goes to the Moon and Superbot waits at the Basecamp.
 # No other class spot needs anything.
