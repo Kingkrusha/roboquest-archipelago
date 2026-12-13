@@ -330,27 +330,6 @@ class EarlyBasecampUnlocks(DefaultOnToggle):
     display_name = "Early Basecamp Unlocks"
 
 
-class LateGameLogic(DefaultOnToggle):
-    """
-    The late game puzzles (the Chromatic Cell that unlocks the Elementalist, Superbot, Burger Bill and the
-    Collector) need Smithing Joe, Bazaar Bob, Chef Paul, the Grappling Hook, the Jetpack and the number of
-    gadgets set by Late Game Gadgets, so nothing early is placed behind them.
-    """
-
-    display_name = "Late Game Logic"
-
-
-class LateGameGadgets(Range):
-    """
-    How many of the 12 gadgets (the Grappling Hook and Jetpack included) the late game puzzles need.
-    """
-
-    display_name = "Late Game Gadgets"
-    range_start = 0
-    range_end = 12
-    default = 8
-
-
 class TrapPercentage(Range):
     """
     Share of the filler items, in percent, that become traps instead. 0 makes no traps. Progression and
@@ -451,8 +430,6 @@ class RoboquestOptions(PerGameCommonOptions):
     corrupted_item_trap_weight: CorruptedItemTrapWeight
     trap_duration: TrapDuration
     early_basecamp_unlocks: EarlyBasecampUnlocks
-    late_game_logic: LateGameLogic
-    late_game_gadgets: LateGameGadgets
     death_link: DeathLink
 
 
@@ -492,6 +469,6 @@ option_groups = [
         "Traps",
         [TrapPercentage, StunTrapWeight, BlindTrapWeight, HackTrapWeight, CorruptedItemTrapWeight, TrapDuration],
     ),
-    OptionGroup("Logic", [EarlyBasecampUnlocks, LateGameLogic, LateGameGadgets]),
+    OptionGroup("Logic", [EarlyBasecampUnlocks]),
     OptionGroup("Quality of Life", [SkipTutorial, WrenchMultiplier, SRankWrenches, ARankWrenches, BossWrenchBonus, EnemyCardDropRate, WeaponCardProgression]),
 ]

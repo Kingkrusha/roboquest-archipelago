@@ -67,7 +67,7 @@ def crystals_goal(world: RoboquestWorld) -> bool:
 def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
     if name == data.POWER_CRYSTAL:
         if not crystals_goal(world):
-            # Superbot's spot and quest need all six (rules.py), but nothing else does.
+            # Superbot's spot and quest and the Dead Cell Collector need all six (rules.py), nothing else does.
             return ItemClassification.progression_skip_balancing | ItemClassification.useful
         if world.options.required_power_crystals < data.POWER_CRYSTAL_COUNT:
             # Not every crystal is needed, so don't let progression balancing push them early.
@@ -77,9 +77,6 @@ def get_classification(world: RoboquestWorld, name: str) -> ItemClassification:
         return ItemClassification.progression
     if name in PROGRESSION_ITEMS:
         return ItemClassification.progression
-    if world.options.late_game_logic and (name in data.EARLY_UNLOCK_ITEMS or name in data.GADGETS):
-        # The late game puzzles need them (rules.py late_game_rule).
-        return ItemClassification.progression | ItemClassification.useful
     if name in DATA_LOG_ITEMS:
         # It only shows the log's popup; the pickup unlocks the log, so Papy Pawn counts pickups (rules.py).
         return ItemClassification.filler

@@ -17,9 +17,8 @@ color order in each seed.
 ## Early and late game logic
 
 This is plain Archipelago logic, so it works in a multiworld with other games:
-- Late Game Logic (on by default): the late game puzzles (the Chromatic Cell that unlocks the Elementalist, Superbot's
-  spot and quest, Burger Bill and the Collector) need Smithing Joe, Bazaar Bob, Chef Paul, the Grappling Hook, the
-  Jetpack and Late Game Gadgets of the 12 gadgets (8 by default). Nothing needed earlier can be placed behind them.
+- The Dead Cell Collector's quest needs all six Power Crystals. Superbot's spot and quest need the Hero Cape, the
+  Grappling Hook or the Jetpack, and all six Power Crystals. Burger Bill needs nothing.
 - Early Basecamp Unlocks (on by default): Smithing Joe, Bazaar Bob and Chef Paul are early items, placed among the
   first things you can reach, because many other Basecamp upgrades only work once they are unlocked.
 
