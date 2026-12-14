@@ -211,8 +211,8 @@ function Logic:log_once(key, text)
     end
 end
 
--- On screen (Dominic, 0.3.0): only items received and sent (the server's lines), Wrench and Power Cell
--- amounts, the goal and DeathLink. Everything else goes to the log only.
+-- On screen (Dominic, 0.3.0): items received and sent and hints (the server's lines), the connection, Wrench and
+-- Power Cell amounts, the goal and DeathLink. Everything else goes to the log only.
 function Logic:notify(text)
     self:log(text)
     self.game.message(text)
@@ -229,7 +229,7 @@ function Logic:start()
     if config.auto_connect and config.slot ~= "" and config.slot ~= "YourSlotName" then
         self:connect()
     else
-        self:log("Not connected. Press F7 to enter the server and slot (or the console: ap_connect)")
+        self:notify("Archipelago: not connected. Press F7 to enter the server and slot (or the console: ap_connect)")
     end
 end
 
@@ -268,7 +268,7 @@ function Logic:tick(now)
         if update.connected then
             self.slot_data = update.slot_data or {}
             self.rqap.set("slot_data", self.slot_data)
-            self:log("Connected")
+            self:notify("Archipelago: connected")
             self.class_descriptions_done = false
             self.card_multiplier_done = false
             self:scout_basecamp()

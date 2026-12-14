@@ -83,5 +83,6 @@ TEST(only_this_slots_items_show_on_screen)
     CHECK(rqap::shows_on_screen(MessageKind::ItemSent, "Me", "Me"));
     CHECK(!rqap::shows_on_screen(MessageKind::ItemSent, "Friend", "Me"));
     CHECK(!rqap::shows_on_screen(MessageKind::ItemSent, "", ""));
+    CHECK(rqap::shows_on_screen(MessageKind::Hint, "", "Me"));
     CHECK(!rqap::shows_on_screen(MessageKind::Other, "Me", "Me"));
 }

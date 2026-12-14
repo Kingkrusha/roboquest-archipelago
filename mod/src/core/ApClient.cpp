@@ -140,6 +140,7 @@ namespace rqap
         switch (kind)
         {
         case MessageKind::ItemReceived:
+        case MessageKind::Hint:
             return true;
         case MessageKind::ItemSent:
             // The server tells every player about every item sent; only this slot's finds show.
@@ -160,8 +161,8 @@ namespace rqap
 
         const bool authenticated = AP_GetConnectionStatus() == AP_ConnectionStatus::Authenticated;
 
-        // Chat, hints and item lines. Safe from this thread with the APCpp patch. Only this slot's items show on
-        // screen; the rest goes to the log.
+        // Chat, hints and item lines. Safe from this thread with the APCpp patch. Only this slot's items and hints
+        // show on screen; the rest goes to the log.
         while (AP_IsMessagePending())
         {
             if (AP_Message* message = AP_GetLatestMessage())
@@ -171,6 +172,10 @@ namespace rqap
                 if (message->type == AP_MessageType::ItemRecv)
                 {
                     kind = MessageKind::ItemReceived;
+                }
+                else if (message->type == AP_MessageType::Hint)
+                {
+                    kind = MessageKind::Hint;
                 }
                 else if (message->type == AP_MessageType::ItemSend)
                 {
