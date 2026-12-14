@@ -209,7 +209,7 @@ and goal sent, then a reconnect.
 ```powershell
 cmake -S mod -B build-dll -G Ninja -DCMAKE_BUILD_TYPE=Game__Shipping__Win64 -DRQAP_UE4SS_DIR=<RE-UE4SS checkout> -DRQAP_BUILD_TESTS=OFF
 cmake --build build-dll --target RoboquestAP RoboquestAP-SaveGuard UE4SS proxy
-python mod/tools/package.py --ue4ss-src <RE-UE4SS checkout> --build-dir build-dll --out dist/RoboquestAP.zip
+python mod/tools/package.py --ue4ss-src <RE-UE4SS checkout> --build-dir build-dll --out dist   # dist/RoboquestAP-<version>.zip
 ```
 
 RE-UE4SS needs its private `UEPseudo` submodule, which only GitHub accounts linked to an Epic Games
@@ -519,3 +519,4 @@ unlock it sees, so one session's `RoboquestAP.log` answers most of them.
   - A new seed picks a new profile by itself (`<slot>-<seed>`, written into `config.json`) and asks for a restart, instead of refusing the seed until `profile` was changed by hand. Needs a new `main.dll`.
   - A progress reset from the game's settings sets the fresh save up again (tutorial skip, starting class, received unlocks given again quietly). Lua only.
 - Late game logic removed (Dominic, 2026-12-13): the Late Game Logic and Late Game Gadgets options are gone. Burger Bill needs nothing; the Dead Cell Collector's quest needs all six Power Crystals. The three Basecamp NPCs and the gadgets are no longer progression because of it (Grappling Hook, Jetpack, Hero Cape, Shovel and Buddy Bot still are). World version 0.3.0; no mod change.
+- Release prep (Dominic, 2026-12-13): MIT `LICENSE` and `THIRD_PARTY_NOTICES.md` at the repo root; `package.py` puts them and every bundled library's license (UE4SS, APCpp LGPL-2.1, IXWebSocket, JsonCpp, zlib, Mbed TLS) into `RoboquestAP/licenses/` and stops if one is missing. Mod version 0.3.0 (matches the world); CI names the zip `RoboquestAP-<version>.zip`.

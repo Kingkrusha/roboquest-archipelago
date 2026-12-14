@@ -137,7 +137,7 @@ jobs:
 
       - name: Package
         if: steps.access.outputs.ok == 'true'
-        run: python mod/tools/package.py --ue4ss-src RE-UE4SS --build-dir build-dll --out "dist/RoboquestAP-${{ github.sha }}.zip"
+        run: python mod/tools/package.py --ue4ss-src RE-UE4SS --build-dir build-dll --out dist
 
       - uses: actions/upload-artifact@v4
         if: steps.access.outputs.ok == 'true'

@@ -121,6 +121,12 @@ python -m pytest worlds/roboquest
 
 Mod tests and building the mod: see [`mod/README.md`](mod/README.md#building).
 
+## License
+
+MIT (`LICENSE`). The mod zip bundles UE4SS and links APCpp (LGPL-2.1) and its libraries; see
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Their license texts ship in the zip's
+`ue4ss\Mods\RoboquestAP\licenses` folder.
+
 ## Game data
 
 Extracted game files (data tables, asset lists, pak keys) are the game's own content and are not

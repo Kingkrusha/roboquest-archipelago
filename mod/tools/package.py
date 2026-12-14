@@ -7,7 +7,9 @@ Zip layout (unzip into RoboQuest\\RoboQuest\\Binaries\\Win64):
     ue4ss/UE4SS.dll, UE4SS-settings.ini
     ue4ss/Mods/...                  UE4SS's standard mods (console, keybinds, shared Lua helpers)
     ue4ss/Mods/RoboquestAP/         this mod: dlls/main.dll and RoboquestAP-SaveGuard.exe, Scripts/, enabled.txt,
-                                    config.example.json
+                                    config.example.json, licenses/ (this project's and every bundled library's)
+
+--out may be a folder: the zip is then named RoboquestAP-<version>.zip (version from mod/src/core/Version.hpp).
 
 A C++ mod only works with the exact UE4SS build it was compiled against, so the two ship together.
 """
@@ -23,7 +25,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-MOD_DIR = Path(__file__).resolve().parents[1] / "game" / "RoboquestAP"
+REPO = Path(__file__).resolve().parents[2]
+MOD_DIR = REPO / "mod" / "game" / "RoboquestAP"
+VERSION_HPP = REPO / "mod" / "src" / "core" / "Version.hpp"
 DEV_ONLY_MODS = {"ActorDumperMod", "jsbLuaProfilerMod"}
 SETTINGS = {
     "EnableHotReloadSystem": "0",
@@ -38,6 +42,36 @@ def find_one(build_dir: Path, name: str) -> Path:
     return found[0]
 
 
+def mod_version() -> str:
+    match = re.search(r'kVersion\s*=\s*"([^"]+)"', VERSION_HPP.read_text(encoding="utf-8"))
+    if not match:
+        raise SystemExit(f"no kVersion in {VERSION_HPP}")
+    return match.group(1)
+
+
+def license_files(ue4ss_src: Path, build_dir: Path) -> dict[str, Path]:
+    """Every license the zip must carry: this project's and those of what main.dll and UE4SS are built from
+    (THIRD_PARTY_NOTICES.md). Missing ones stop the packaging."""
+    apcpp = build_dir / "_deps" / "apcpp-src"
+    files = {
+        "RoboquestAP-LICENSE.txt": REPO / "LICENSE",
+        "THIRD_PARTY_NOTICES.md": REPO / "THIRD_PARTY_NOTICES.md",
+        "UE4SS-LICENSE.txt": ue4ss_src / "LICENSE",
+        "APCpp-LGPL-2.1.txt": apcpp / "LICENSE",
+        "IXWebSocket-LICENSE.txt": apcpp / "IXWebSocket" / "LICENSE.txt",
+        "JsonCpp-LICENSE.txt": apcpp / "jsoncpp" / "LICENSE",
+        "zlib-LICENSE.txt": apcpp / "zlib" / "LICENSE",
+    }
+    # APCpp unpacks Mbed TLS into its build folder on Windows.
+    mbedtls = sorted(build_dir.rglob("mbedtls-*/LICENSE"))
+    if mbedtls:
+        files["MbedTLS-LICENSE.txt"] = mbedtls[0]
+    missing = [str(path) for path in files.values() if not path.is_file()]
+    if missing:
+        raise SystemExit("license files not found: " + ", ".join(missing))
+    return files
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--ue4ss-src", type=Path, required=True)
@@ -45,6 +79,10 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     assets = args.ue4ss_src / "assets"
+    out = args.out
+    if out.suffix.lower() != ".zip":
+        out = out / f"RoboquestAP-{mod_version()}.zip"
+    licenses = license_files(args.ue4ss_src, args.build_dir)
 
     with tempfile.TemporaryDirectory() as tmp_name:
         root = Path(tmp_name)
@@ -76,13 +114,16 @@ def main() -> int:
         (mod / "dlls").mkdir()
         shutil.copy2(find_one(args.build_dir, "main.dll"), mod / "dlls" / "main.dll")
         shutil.copy2(find_one(args.build_dir, "RoboquestAP-SaveGuard.exe"), mod / "dlls" / "RoboquestAP-SaveGuard.exe")
+        (mod / "licenses").mkdir()
+        for name, path in licenses.items():
+            shutil.copy2(path, mod / "licenses" / name)
 
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(args.out, "w", zipfile.ZIP_DEFLATED) as z:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
             for path in sorted(root.rglob("*")):
                 if path.is_file():
                     z.write(path, path.relative_to(root).as_posix())
-    print(f"wrote {args.out}")
+    print(f"wrote {out}")
     return 0
 
 
