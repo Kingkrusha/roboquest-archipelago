@@ -211,6 +211,8 @@ function Logic:log_once(key, text)
     end
 end
 
+-- On screen (Dominic, 0.3.0): only items received and sent (the server's lines), Wrench and Power Cell
+-- amounts, the goal and DeathLink. Everything else goes to the log only.
 function Logic:notify(text)
     self:log(text)
     self.game.message(text)
@@ -227,7 +229,7 @@ function Logic:start()
     if config.auto_connect and config.slot ~= "" and config.slot ~= "YourSlotName" then
         self:connect()
     else
-        self:notify("Archipelago: not connected. Press F7 to enter the server and slot (or the console: ap_connect)")
+        self:log("Not connected. Press F7 to enter the server and slot (or the console: ap_connect)")
     end
 end
 
@@ -266,7 +268,7 @@ function Logic:tick(now)
         if update.connected then
             self.slot_data = update.slot_data or {}
             self.rqap.set("slot_data", self.slot_data)
-            self:notify("Archipelago: connected")
+            self:log("Connected")
             self.class_descriptions_done = false
             self.card_multiplier_done = false
             self:scout_basecamp()
@@ -1299,7 +1301,7 @@ function Logic:apply_trap(name, trap)
         if row then
             self.corrupted_failures = 0
             self:log("Trap: " .. name .. " gave " .. tostring(row))
-            self:notify("Archipelago: " .. name .. "!")
+            self:log("Trap fired: " .. name)
             return true
         end
         -- Every corrupted item owned, or none could be rolled: a Stun Trap instead (the plan).
@@ -1314,7 +1316,7 @@ function Logic:apply_trap(name, trap)
     local duration = self:option("trap_duration", Logic.TRAP_DURATION)
     if self:grant(function() return game.apply_status(trap.status, duration) end) then
         self:log(("Trap: %s (status %d, %d s)"):format(name, trap.status, duration))
-        self:notify("Archipelago: " .. name .. "!")
+        self:log("Trap fired: " .. name)
         return true
     end
     return false
@@ -1342,7 +1344,7 @@ function Logic:apply_filler(name)
         for rarity = self:roll_rarity(), low, -1 do
             if self:grant(function() return game.give_random_item(rarity) end) then
                 self.item_failures = 0
-                self:notify("Archipelago: a random item")
+                self:log("Gave a random item")
                 return true
             end
         end
@@ -1395,7 +1397,7 @@ function Logic:apply_data_log(name, row)
         self:log(name .. ": " .. ((ok and shown) and "showed the data log popup" or
             ("no data log popup (" .. tostring(ok and why or shown) .. ")")) .. "; " .. row .. " joins the compendium when its pickup is found")
     end
-    self:notify("Archipelago: " .. name)
+    self:log("Given: " .. name)
     return true
 end
 
@@ -1612,7 +1614,7 @@ function Logic:apply_weapon_swaps()
                 self.random)
             if row then
                 self.weapon_swaps[item] = nil
-                self:notify(("Archipelago: %s comes from Archipelago, you got a %s instead"):format(item, row))
+                self:log(("%s comes from Archipelago, swapped for a %s"):format(item, row))
                 if self.game.rescan_pickups then
                     self.game.rescan_pickups()
                 end
@@ -2057,7 +2059,7 @@ function Logic:apply_card(name, card)
         self:log(name .. ": notification " .. (shown and "shown" or ("not shown: " .. tostring(why)))
             .. "; the card joins the compendium once it is found")
     end
-    self:notify("Archipelago: " .. name)
+    self:log("Given: " .. name)
     return true
 end
 
@@ -2390,7 +2392,7 @@ function Logic:on_save_reset(why)
     if snapshot then
         self.rqap.set("seen", snapshot)
     end
-    self:notify("Archipelago: progress reset. The tutorial is skipped and your items are given again.")
+    self:log("Progress reset: the tutorial is skipped and the items are given again")
 end
 
 -- Forget what was granted, so everything received is granted again (e.g. after the save was reset).

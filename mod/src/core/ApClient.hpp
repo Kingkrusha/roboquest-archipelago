@@ -19,6 +19,15 @@ namespace rqap
 
     const char* to_string(ConnectionState state);
 
+    // Which server messages show on screen: an item this slot received, or one it sent to another player.
+    enum class MessageKind
+    {
+        ItemReceived,
+        ItemSent,
+        Other,
+    };
+    bool shows_on_screen(MessageKind kind, const std::string& sender, const std::string& own_name);
+
     struct ConnectionSettings
     {
         std::string server;
@@ -59,7 +68,8 @@ namespace rqap
         // DeathLinks from other players: (source, cause).
         std::vector<std::pair<std::string, std::string>> deaths;
 
-        // Chat and item messages to show the player.
+        // Item messages to show the player: items this slot received, and items it sent to others
+        // (Dominic, 0.3.0: only those on screen). Everything else the server prints is only logged.
         std::vector<std::string> messages;
 
         // Answers to scout().
@@ -106,5 +116,6 @@ namespace rqap
         bool m_started = false;
         bool m_was_authenticated = false;
         std::vector<std::string> m_slot_data_keys;
+        std::string m_own_name; // the slot name, which is also the player's name in item messages
     };
 } // namespace rqap

@@ -140,7 +140,7 @@ namespace rqap
                     ". The next start of the game uses profile '" + next + "' with a fresh save for this seed.");
                 m_wrong_seed = true;
                 ApClient::instance().disconnect();
-                update.messages.push_back("Archipelago: this is a new seed. Close the game and start it again to play it on a fresh save.");
+                // The connection screen opens and says to restart (rqap_connect.lua, status wrong_seed).
                 return update;
             }
             log("Connected to seed " + result.seed);
