@@ -1,6 +1,7 @@
 #include "test.hpp"
 #include "temp_dir.hpp"
 
+#include "core/ApClient.hpp"
 #include "core/Runtime.hpp"
 
 TEST(server_address_normalization)
@@ -73,4 +74,15 @@ TEST(a_new_seed_gets_its_own_profile_for_the_next_start)
     mine.save();
     CHECK(runtime.prepare_profile_for_seed("444") == "Robo-444");
     runtime.stop();
+}
+
+TEST(only_this_slots_items_show_on_screen)
+{
+    using rqap::MessageKind;
+    CHECK(rqap::shows_on_screen(MessageKind::ItemReceived, "", "Me"));
+    CHECK(rqap::shows_on_screen(MessageKind::ItemSent, "Me", "Me"));
+    CHECK(!rqap::shows_on_screen(MessageKind::ItemSent, "Friend", "Me"));
+    CHECK(!rqap::shows_on_screen(MessageKind::ItemSent, "", ""));
+    CHECK(rqap::shows_on_screen(MessageKind::Hint, "", "Me"));
+    CHECK(!rqap::shows_on_screen(MessageKind::Other, "Me", "Me"));
 }

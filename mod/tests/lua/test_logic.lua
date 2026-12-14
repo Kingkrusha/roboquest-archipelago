@@ -1457,7 +1457,9 @@ test("a progress reset sets the fresh save up again: tutorial skipped, starting 
     check_eq(game.wrenches, wrenches, "Wrenches not given twice")
     check_eq(rqap.get("items_applied"), applied, "one-time items stay applied")
     check_eq(#rqap.sent, sent, "no checks from the reset")
-    check(table.concat(game.messages, "\n"):find("progress reset", 1, true), "the player is told")
+    for _, message in ipairs(game.messages) do
+        check(not message:find("reset", 1, true), "no reset line on screen: " .. message)
+    end
 
     -- Once set up again, nothing more happens.
     local calls = #game.calls
@@ -1509,4 +1511,19 @@ test("looks_reset needs most unlocks gone", function()
     check(not Logic.looks_reset(snap(20), snap(6)), "20 to 6")
     check(not Logic.looks_reset(snap(3), snap(0)), "too few to tell")
     check(not Logic.looks_reset(snap(20), snap(19)), "one taken back")
+end)
+
+test("of the mod's own grants only Wrench and Power Cell amounts show on screen, and the connection (Dominic, 0.3.0)", function()
+    local logic, rqap, game = setup({ trap_percentage = 20 })
+    logic:on_stage_start(true)
+    receive(logic, rqap, { "Wrench", "Power Cells", "Random Item", "Stun Trap", "Jetpack" })
+    for _ = 1, 3 do
+        logic:tick(0)
+    end
+    local shown = table.concat(game.messages, "\n")
+    check(shown:find("Wrenches", 1, true), "wrench amount shown: " .. shown)
+    check(shown:find("Power Cells", 1, true), "power cell amount shown")
+    check(not shown:find("random item", 1, true), "no random item line")
+    check(not shown:find("Trap", 1, true), "no trap line")
+    check(shown:find("connected", 1, true), "the connection is shown")
 end)

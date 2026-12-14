@@ -45,6 +45,7 @@ namespace rqap
             m_scouted.clear();
         }
         m_slot_data_keys = settings.slot_data_keys;
+        m_own_name = settings.slot;
         m_was_authenticated = false;
 
         log("Connecting to " + settings.server + " as " + settings.slot);
@@ -134,6 +135,22 @@ namespace rqap
         return ConnectionState::Connecting;
     }
 
+    bool shows_on_screen(MessageKind kind, const std::string& sender, const std::string& own_name)
+    {
+        switch (kind)
+        {
+        case MessageKind::ItemReceived:
+        case MessageKind::Hint:
+            return true;
+        case MessageKind::ItemSent:
+            // The server tells every player about every item sent; only this slot's finds show.
+            return !own_name.empty() && sender == own_name;
+        case MessageKind::Other:
+            break;
+        }
+        return false;
+    }
+
     PollResult ApClient::poll()
     {
         PollResult result;
@@ -144,12 +161,35 @@ namespace rqap
 
         const bool authenticated = AP_GetConnectionStatus() == AP_ConnectionStatus::Authenticated;
 
-        // Chat, hints and "you received X from Y" lines. Safe from this thread with the APCpp patch.
+        // Chat, hints and item lines. Safe from this thread with the APCpp patch. Only this slot's items and hints
+        // show on screen; the rest goes to the log.
         while (AP_IsMessagePending())
         {
             if (AP_Message* message = AP_GetLatestMessage())
             {
-                result.messages.push_back(message->text);
+                MessageKind kind = MessageKind::Other;
+                std::string sender;
+                if (message->type == AP_MessageType::ItemRecv)
+                {
+                    kind = MessageKind::ItemReceived;
+                }
+                else if (message->type == AP_MessageType::Hint)
+                {
+                    kind = MessageKind::Hint;
+                }
+                else if (message->type == AP_MessageType::ItemSend)
+                {
+                    kind = MessageKind::ItemSent;
+                    sender = static_cast<AP_ItemSendMessage*>(message)->sendPlayer;
+                }
+                if (shows_on_screen(kind, sender, m_own_name))
+                {
+                    result.messages.push_back(message->text);
+                }
+                else
+                {
+                    log("Server: " + message->text);
+                }
             }
             AP_ClearLatestMessage();
         }
