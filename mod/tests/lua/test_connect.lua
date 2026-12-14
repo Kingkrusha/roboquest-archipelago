@@ -144,6 +144,26 @@ test("Connect saves what was typed and connects; the panel closes a little after
     check_eq(w.input[#w.input][1], "game", "game input back")
 end)
 
+test("opened while connected, the panel stays until closed (0.3.0 test: it closed before Dominic could type)", function()
+    local Connect, w, b, wait = load({ server = "localhost:38281", slot = "RQTest" })
+    b.state = "connected"
+    w.new_pc()
+    Connect.open()
+    Connect.poll()
+    wait(10)
+    Connect.poll()
+    check(Connect.is_open(), "still open")
+    -- Connecting from it to another server closes it once that one accepts.
+    fields(w)[1].text = "localhost:38282"
+    click(Connect, buttons(w)[1])
+    check_eq(b.connects, 1, "connected again")
+    b.state = "connected"
+    Connect.poll()
+    wait(3)
+    Connect.poll()
+    check(not Connect.is_open(), "closed after the new connection")
+end)
+
 test("an empty slot name isn't sent; Close closes; the saved password is kept when left empty", function()
     local Connect, w, b = load({ server = "localhost:1", slot = "Me", has_password = true })
     w.new_pc()

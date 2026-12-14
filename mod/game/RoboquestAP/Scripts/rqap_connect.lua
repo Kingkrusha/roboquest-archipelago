@@ -30,6 +30,9 @@ local want_open = false -- open as soon as there is a player controller
 local was_cursor = false
 local pressed = {} -- button name -> it was down at the last poll
 local connected_at = nil
+-- Only a connection made from the panel closes it by itself: opened with F7 while already connected, it stays
+-- (Dominic, 0.3.0 test: it closed before he could type).
+local connecting = false
 local last_status = nil
 local serial = 0
 local disabled = false
@@ -178,6 +181,7 @@ function Connect.close()
     end
     open = false
     connected_at = nil
+    connecting = false
     pressed = {}
     if panel and valid(panel.widget) then
         pcall(function() panel.widget:RemoveFromParent() end)
@@ -264,6 +268,7 @@ function Connect.submit()
     log("Connection screen: connecting to " .. server .. " as " .. slot)
     logic:connect()
     connected_at = nil
+    connecting = true
     set_status(status_text(rqap.status()))
 end
 
@@ -309,7 +314,8 @@ function Connect.poll()
     if status ~= last_status then
         last_status = status
         set_status(status_text(status))
-        if status == "connected" then
+        if status == "connected" and connecting then
+            connecting = false
             connected_at = clock()
         end
     end
