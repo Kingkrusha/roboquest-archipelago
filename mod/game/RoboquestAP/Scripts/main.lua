@@ -26,6 +26,7 @@ local Connect = require("rqap_connect")
 local logic = Logic.new(RQAP, Game.adapter, ids, names)
 Game.install(logic, now)
 Connect.install(RQAP, logic, now)
+Game.menu_open = Connect.is_open -- typing a 3 there is not a weapon switch
 RQAP.log("RoboquestAP " .. RQAP.version .. " loaded")
 
 -- Game-thread loop: registers hooks as their classes load, then polls the server.

@@ -20,6 +20,7 @@ local log = function(text)
 end
 
 local Overlay = require("rqap_overlay")
+local FannyPack = require("rqap_fannypack")
 local clock = os.clock
 
 local ok_helpers, UEHelpers = pcall(require, "UEHelpers")
@@ -2459,6 +2460,7 @@ function Game.update_overlay()
     Overlay.update(clock(), game_instance())
     watch_splash()
     refresh_swapped_weapon()
+    FannyPack.update()
     check_trap_status()
     check_death()
     restore_stale_delegates()
@@ -3029,6 +3031,12 @@ function Game.install(logic, now)
     clock = now
     logic_ref = logic
     local last_level, last_level_time = nil, -100
+    FannyPack.install({
+        log = log, clock = clock, valid = valid, address = address, each_element = each_element, world = world,
+        player = local_player, controller = player_controller, at_basecamp = A.at_basecamp,
+        owns = function() return logic.owns ~= nil and logic:owns("Fanny Pack") end,
+        menu_open = function() return Game.menu_open ~= nil and Game.menu_open() end,
+    })
 
     -- A splash the mod doesn't want gets its delegate cleared for the game's call; one the mod does want
     -- (it is granting) makes sure the widgets are listening.
