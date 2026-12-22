@@ -30,11 +30,18 @@ local function setup(count, held)
     _G.ExecuteInGameThread = function(fn) fn() end
     _G.FName = function(name) return { ToString = function() return name end } end
     w.entry_class = object({})
+    w.fallback_icon = object({})
     _G.StaticFindObject = function(path)
         if path:find("Default__WidgetBlueprintLibrary", 1, true) then
             return object({ Create = function(_, _, class)
                 check_eq(class, w.entry_class, "class")
-                return object({ RowHandle = {} })
+                return object({
+                    RowHandle = {}, Row = {},
+                    Image_Icon = { Brush = { ResourceObject = w.fallback_icon } },
+                    OnSelectedArtefact = { Add = function(_, target, fn)
+                        w.bound = { target = target, fn = fn:ToString() }
+                    end },
+                })
             end })
         end
         return w.entry_class
@@ -60,7 +67,7 @@ local function setup(count, held)
 end
 
 local function selector()
-    local s = object({ registered = {} })
+    local s = object({ registered = {}, WidgetParentRef = object({}) })
     local children = { object({ RowHandle = { RowName = FName("Grapple") } }) }
     s.children = children
     s.WBox_ArtefactContents = object({
@@ -118,6 +125,9 @@ test("the gadget area gets one Fanny Pack entry", function()
     check_eq(#s.children, 2, "one entry added")
     check_eq(#s.registered, 1, "registered once")
     check_eq(s.children[2].ArtefactSelectorRef, s, "knows its area")
+    check_eq(w.bound.target, s.WidgetParentRef, "its name goes through the menu's tooltip")
+    check_eq(w.bound.fn, "DisplayArtefactTooltip", "tooltip function")
+    check_eq(s.children[2].Row.IconOutline, w.fallback_icon, "the tooltip gets the entry's icon")
     local again = selector() -- opened again: a new widget
     w.selectors = { again }
     w.tick()

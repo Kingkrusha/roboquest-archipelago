@@ -87,21 +87,35 @@ function FannyPack.switch_to_third()
     return ok_switch and result == true
 end
 
--- Whether the gadget area already has an entry for the row.
-local function has_entry(box)
-    local found = false
+-- The gadget area's entry for the row, nil when it has none.
+local function find_entry(box)
+    local entry
     env.each_element(box:GetAllChildren(), function(child)
         local ok, row = pcall(function() return child.RowHandle.RowName:ToString() end)
         if ok and row == ROW then
-            found = true
+            entry = child
         end
     end)
-    return found
+    return entry
+end
+
+-- The menu shows an entry's name and description in a tooltip, with the icon from its row. The entry shows a
+-- fallback icon for a row without one, the tooltip doesn't, so the row copy the entry holds gets the same
+-- icon. The entry fills that copy a moment after it is added, so this is looked at again.
+local function give_icon(entry)
+    pcall(function()
+        local icon = entry.Image_Icon.Brush.ResourceObject
+        if not env.valid(entry.Row.IconOutline) and env.valid(icon) then
+            entry.Row.IconOutline = icon
+        end
+    end)
 end
 
 local function add_entry(selector)
     local box = selector.WBox_ArtefactContents
-    if has_entry(box) then
+    local present = find_entry(box)
+    if present then
+        give_icon(present)
         return false
     end
     local class = StaticFindObject(ENTRY_CLASS)
@@ -117,6 +131,15 @@ local function add_entry(selector)
     entry.ArtefactSelectorRef = selector
     box:AddChildToWrapBox(entry)
     selector:RegisterEntry(entry)
+    -- The menu connects its entries to the tooltip once, when it opens; this one comes later. The first
+    -- in-game test had no name for that reason.
+    local menu = selector.WidgetParentRef
+    if env.valid(menu) then
+        local ok, err = pcall(function() entry.OnSelectedArtefact:Add(menu, FName("DisplayArtefactTooltip")) end)
+        if not ok then
+            log_once("tooltip", "Fanny Pack: no name in the gadget area: " .. tostring(err))
+        end
+    end
     return true
 end
 
