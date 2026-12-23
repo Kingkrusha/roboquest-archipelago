@@ -22,7 +22,7 @@ function test(name, fn)
     tests[#tests + 1] = { name = name, fn = fn }
 end
 
-for _, file in ipairs({ "test_logic", "test_names", "test_overlay", "test_game", "test_connect" }) do
+for _, file in ipairs({ "test_logic", "test_names", "test_overlay", "test_game", "test_connect", "test_fannypack" }) do
     require(file)
 end
 
